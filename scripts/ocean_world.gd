@@ -44,13 +44,18 @@ var jelly_palette: Array[Color] = [
 	Color("7df9ff"), Color("ff7bd5"), Color("b388ff"), Color("8affc1"),
 ]
 
-# 글자 생물 스폰 (Step 2-1: 잠수 시작 시 임시 테스트 단어)
-const TEST_WORD := "바다"
+# 글자 생물 스폰 (Step 2-2: 잠수 시작 시 임시 테스트 단어를 차례로 — 완성하면 다음 단어)
+const TEST_WORDS := ["바다", "고래"]
+const NEXT_WORD_DELAY := 1.4    # 단어 완성 후 다음 단어가 나타나기까지(초)
 const SPAWN_R_MIN := 220.0      # 다이버(입수 지점)로부터 거리
 const SPAWN_R_MAX := 650.0
 const SPAWN_MIN_Y := 230.0      # 수면(140) 아래 — 방울 꼭대기까지 물속에 들도록
 const SPAWN_GAP := 110.0        # 생물끼리 최소 간격
 const CLAM_ROCKS := ["srock", "krock", "trock", "cave"]   # 조개를 올려놓을 바위 종류
+
+## 단어 진행 (HUD·다음 단계용): 맞힌 음절 수 / 전체, 단어 완성
+signal syllable_captured(word: String, index: int)
+signal word_completed(word: String)
 
 @export var diver_path: NodePath = ^"../CatDiver"
 
@@ -61,6 +66,12 @@ var _cell_water: Array[Color] = []     # 5x5 칸별 물색 (get_biome_at 으로 
 var _water_tex: ImageTexture
 var _creature_layer: Node2D           # 글자 생물들의 부모 (월드 배경·오브젝트 위에 그려진다)
 var _spawn_rng := RandomNumberGenerator.new()
+var _diver: CatDiver
+## 현재 판 데이터 (WordDatabase.make_round 결과) 와 다음에 맞혀야 할 음절 순서
+var current_round := {}
+var next_index := 0
+var _test_word_i := 0
+var _round_gen := 0               # 판이 바뀌면 증가 — 지난 판의 지연 콜백을 무시하기 위함
 
 
 func _ready() -> void:
@@ -71,10 +82,11 @@ func _ready() -> void:
 	_creature_layer = Node2D.new()
 	_creature_layer.name = "Creatures"
 	add_child(_creature_layer)
-	var diver := get_node_or_null(diver_path) as CatDiver
-	if diver:
-		diver.dive_started.connect(_on_dive_started)
-		diver.returned_to_boat.connect(clear_word_creatures)
+	_diver = get_node_or_null(diver_path) as CatDiver
+	if _diver:
+		_diver.dive_started.connect(_on_dive_started)
+		_diver.returned_to_boat.connect(clear_word_creatures)
+		_diver.tool_hit.connect(_on_tool_hit)
 
 
 func _process(delta: float) -> void:
@@ -137,9 +149,45 @@ func _build_water_texture() -> void:
 
 # ───────────────────────── 글자 생물 ─────────────────────────
 
-## 입수 시작: 다이버가 내려갈 입수 지점(DIVE_SPOT)을 기준으로 테스트 단어 생물을 놓는다.
+## 입수 시작: 다이버가 내려갈 입수 지점(DIVE_SPOT)을 기준으로 첫 테스트 단어 생물을 놓는다.
 func _on_dive_started() -> void:
-	spawn_word_creatures(WordDatabase.pick_round(0, TEST_WORD), CatDiver.DIVE_SPOT)
+	_test_word_i = 0
+	spawn_word_creatures(WordDatabase.pick_round(0, TEST_WORDS[0]), CatDiver.DIVE_SPOT)
+
+
+## 도구 명중 판정: 다음 순서 음절이면 포획, 아니면 발음 + 탄성 튕김.
+func _on_tool_hit(c: LetterCreature, _tool: String) -> void:
+	if c.captured or current_round.is_empty() or _diver == null:
+		return
+	var syllables: Array = current_round.syllables
+	var expected: String = syllables[next_index] if next_index < syllables.size() else ""
+	if c.syllable == expected:
+		_diver.play_feedback(true, c.syllable)
+		c.play_capture(_diver)
+		next_index += 1
+		syllable_captured.emit(current_round.word, next_index)
+		if next_index >= syllables.size():
+			_on_word_completed()
+	else:
+		_diver.play_feedback(false, c.syllable)
+		c.play_bounce_back()
+		c.push_away(_diver.global_position)
+
+
+## 단어 완성: 잠시 뒤 낱말 전체를 한 번 읽어 주고 다음 테스트 단어를 다이버 주변에 스폰.
+func _on_word_completed() -> void:
+	var word: String = current_round.word
+	word_completed.emit(word)
+	var gen := _round_gen
+	await get_tree().create_timer(0.6).timeout
+	if gen != _round_gen or _diver == null or not _diver.is_diving:
+		return
+	_diver.speak_syllable(word)
+	await get_tree().create_timer(NEXT_WORD_DELAY - 0.6).timeout
+	if gen != _round_gen or not _diver.is_diving:
+		return
+	_test_word_i = (_test_word_i + 1) % TEST_WORDS.size()
+	spawn_word_creatures(WordDatabase.pick_round(0, TEST_WORDS[_test_word_i]), _diver.global_position)
 
 
 ## 한 판 데이터(WordDatabase.pick_round/make_round 결과, 또는 단어 항목)를 받아
@@ -148,6 +196,8 @@ func _on_dive_started() -> void:
 func spawn_word_creatures(word_data: Dictionary, center: Vector2 = CatDiver.DIVE_SPOT) -> Array[LetterCreature]:
 	clear_word_creatures()
 	var round_data := word_data if word_data.has("choices") else WordDatabase.make_round(word_data)
+	current_round = round_data
+	next_index = 0
 	var choices: Array = round_data.get("choices", [])
 	var placed: Array[Vector2] = []
 	var out: Array[LetterCreature] = []
@@ -168,9 +218,13 @@ func spawn_word_creatures(word_data: Dictionary, center: Vector2 = CatDiver.DIVE
 
 
 func clear_word_creatures() -> void:
+	_round_gen += 1
+	current_round = {}
+	next_index = 0
 	if _creature_layer == null:
 		return
 	for c in _creature_layer.get_children():
+		c.remove_from_group(LetterCreature.GROUP)    # 사라지는 프레임에도 터치되지 않게
 		c.queue_free()
 
 

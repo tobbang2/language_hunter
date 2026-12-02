@@ -2,7 +2,9 @@ class_name CatDiver
 extends Node2D
 ## 고양이 다이버 — 원터치 수중 이동, 방향 버튼 연속 유영, 물결 링·기포 이펙트,
 ## 싱글/더블 탱크 외형 교체, 심해 야광 해구 헬멧 라이트 연출,
-## 보트 대기(is_diving == false) ↔ 입수(start_dive) ↔ 복귀(return_to_boat) 순환.
+## 보트 대기(is_diving == false) ↔ 입수(start_dive) ↔ 복귀(return_to_boat) 순환,
+## 글자 생물 원터치 타겟팅 → 사거리까지 자동 접근 → 자동 도구(해파리=버블 작살, 조개=무지개 뜰채),
+## 음절 발음(TTS)·포획/튕김 효과음.
 
 const SURFACE_Y := 140.0
 const MIN_Y := 145.0           # 수면 부력 제한: 이보다 위(하늘)로는 못 올라간다
@@ -25,6 +27,12 @@ const EDGE_EPS := 0.5          # 경계에 이만큼 붙으면 그 방향으로 
 const BOAT_SPOT := Vector2(340, 122)
 const DIVE_SPOT := Vector2(340, 240)
 
+# 자동 도구
+const HARPOON_RANGE := 110.0   # 해파리(floating) 사거리
+const NET_RANGE := 65.0        # 조개(bottom) 사거리
+const HAND := Vector2(4, 9)    # 스프라이트 중심 기준 앞발 (오른쪽을 볼 때)
+const ROPE_COLOR := Color("f3e2bd")
+
 # 심해 야광 해구(5번째 행) 조명 연출 — 바이옴 판정은 OceanWorld.get_biome_at()
 const DEEP_COLOR := Color("182442")
 const DEEP_FADE_TIME := 1.2    # 밝기 전환에 걸리는 시간(초)
@@ -32,6 +40,10 @@ const DEEP_FADE_TIME := 1.2    # 밝기 전환에 걸리는 시간(초)
 ## 입수를 시작할 때 / 보트로 돌아왔을 때 (OceanWorld 가 글자 생물 스폰·정리에 쓴다)
 signal dive_started
 signal returned_to_boat
+## 자동 도구를 쓰기 시작할 때 ("harpoon" / "net") — HUD 도구 뱃지용
+signal tool_used(tool: String)
+## 도구가 생물에 닿았을 때 — OceanWorld 가 정답/오답을 판정한다
+signal tool_hit(creature: LetterCreature, tool: String)
 
 @export var tank_count := 1
 @export var canvas_modulate_path: NodePath = ^"../CanvasModulate"
@@ -56,6 +68,19 @@ var _entering := false         # 입수 연출(트윈) 진행 중
 var _dive_tween: Tween
 var _splash_sfx: AudioStreamPlayer
 
+## 터치로 지정한 글자 생물 (null = 타겟 없음)
+var target_creature: LetterCreature
+var _busy := false             # 도구 사용 연출 중 (새 터치 무시)
+var _tool_tween: Tween
+var _tool_kind := ""
+var _tool_creature: LetterCreature
+var _tool_aim := Vector2.ZERO
+var _harpoon: Sprite2D
+var _net: Sprite2D
+var _capture_sfx: AudioStreamPlayer
+var _bounce_sfx: AudioStreamPlayer
+var _ko_voice := ""            # 한국어 TTS 음성 ID ("" = 없음 → 효과음만)
+
 @onready var _light: PointLight2D = get_node_or_null(^"HelmetLight") as PointLight2D
 var _canvas_mod: CanvasModulate
 var _light_energy := 1.0       # 씬에 설정된 라이트 최대 밝기
@@ -73,6 +98,22 @@ func _ready() -> void:
 	_splash_sfx.stream = _factory.create_splash_sound()
 	_splash_sfx.volume_db = -2.0
 	add_child(_splash_sfx)
+	_capture_sfx = _make_player(_factory.create_capture_sound(), -3.0)
+	_bounce_sfx = _make_player(_factory.create_bounce_sound(), -2.0)
+	# 도구 스프라이트: 월드 좌표로 직접 움직이도록 top_level
+	_harpoon = Sprite2D.new()
+	_harpoon.texture = _factory.create_harpoon_texture()
+	_harpoon.top_level = true
+	_harpoon.visible = false
+	add_child(_harpoon)
+	_net = Sprite2D.new()
+	_net.texture = _factory.create_net_texture()
+	_net.centered = false
+	_net.offset = Vector2(-12, -23)          # 손잡이 끝이 원점 → 회전축
+	_net.top_level = true
+	_net.visible = false
+	add_child(_net)
+	_ko_voice = _find_korean_voice()
 	set_tank_count(tank_count)
 	# 게임은 보트 위 대기 상태로 시작한다
 	position = BOAT_SPOT if not is_diving else _clamp_to_water(position)
@@ -110,8 +151,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	var touch := event as InputEventScreenTouch
 	if touch and touch.pressed and is_diving:
 		var world_pos: Vector2 = get_canvas_transform().affine_inverse() * touch.position
-		move_to(world_pos)
 		get_viewport().set_input_as_handled()
+		if _busy:
+			return
+		var c := creature_at(world_pos)
+		if c:
+			set_target_creature(c)            # 생물 터치 → 조준하고 자동 접근
+		else:
+			clear_target()                    # 빈 바다 터치 → 조준 취소하고 그곳으로
+			move_to(world_pos)
 
 
 ## 월드 좌표를 목표 지점으로 정하고 물결 링·물방울 소리를 낸다.
@@ -129,6 +177,8 @@ func set_swim_direction(dir: Vector2) -> void:
 		_swim_dir = Vector2.ZERO
 		return
 	var d := dir.normalized() if dir != Vector2.ZERO else Vector2.ZERO
+	if d != Vector2.ZERO:
+		clear_target()                        # 방향 버튼을 누르면 조준 취소
 	if d == _swim_dir:
 		return
 	var was_swimming := _swim_dir != Vector2.ZERO
@@ -205,6 +255,8 @@ func return_to_boat() -> void:
 	_sprite.position = Vector2.ZERO
 	_ripples.clear()
 	_bubbles.clear()
+	_cancel_tool()
+	clear_target()
 	reset_lighting()
 	returned_to_boat.emit()
 
@@ -235,6 +287,183 @@ func _finish_dive() -> void:
 	velocity = Vector2.ZERO
 
 
+# ───────────────────────── 글자 생물 타겟팅 & 자동 도구 ─────────────────────────
+
+## 월드 좌표 p 에서 터치 판정 안에 드는 가장 가까운 글자 생물 (없으면 null)
+func creature_at(p: Vector2) -> LetterCreature:
+	var best: LetterCreature = null
+	var best_d := 0.0
+	for n in get_tree().get_nodes_in_group(LetterCreature.GROUP):
+		var c := n as LetterCreature
+		if c == null:
+			continue
+		var d := c.touch_distance(p)
+		if d <= 0.0 and (best == null or d < best_d):
+			best = c
+			best_d = d
+	return best
+
+
+func set_target_creature(c: LetterCreature) -> void:
+	if not is_diving or c == null or c.captured:
+		return
+	if is_instance_valid(target_creature) and target_creature != c:
+		target_creature.set_targeted(false)
+	target_creature = c
+	c.set_targeted(true)
+	_swim_dir = Vector2.ZERO
+	_ripples.append({"pos": c.get_aim_point().round(), "t": 0.0})
+	_sfx.play()
+
+
+func clear_target() -> void:
+	if is_instance_valid(target_creature):
+		target_creature.set_targeted(false)
+	target_creature = null
+
+
+func tool_range_for(c: LetterCreature) -> float:
+	return HARPOON_RANGE if c.creature_type == "floating" else NET_RANGE
+
+
+## 타겟이 있으면 사거리 안쪽 접근 지점으로 목표를 잡고, 사거리에 들면 도구를 쓴다.
+func _update_targeting() -> void:
+	if _busy:
+		return
+	if not is_instance_valid(target_creature) or target_creature.captured:
+		target_creature = null
+		return
+	var aim := target_creature.get_aim_point()
+	var reach := tool_range_for(target_creature)
+	if position.distance_to(aim) <= reach:
+		_fire_tool(target_creature)
+		return
+	var away := (position - aim).normalized()
+	if away == Vector2.ZERO:
+		away = Vector2.LEFT
+	target = _clamp_to_water(aim + away * reach * 0.75)
+
+
+func _fire_tool(c: LetterCreature) -> void:
+	_busy = true
+	target = position
+	velocity *= 0.3
+	_tool_creature = c
+	_tool_aim = c.get_aim_point()
+	_tool_kind = "harpoon" if c.creature_type == "floating" else "net"
+	facing = 1.0 if _tool_aim.x >= position.x else -1.0
+	_sprite.flip_h = facing < 0.0
+	tool_used.emit(_tool_kind)
+	if _tool_tween:
+		_tool_tween.kill()
+	var tw := create_tween()
+	_tool_tween = tw
+	if _tool_kind == "harpoon":
+		# 버블 작살: 밧줄을 달고 날아가 명중 → 되감기
+		_harpoon.visible = true
+		var dur := clampf(_hand_global().distance_to(_tool_aim) / 520.0, 0.12, 0.3)
+		tw.tween_method(_set_harpoon_k, 0.0, 1.0, dur)
+		tw.tween_callback(_tool_resolve)
+		tw.tween_method(_set_harpoon_k, 1.0, 0.0, 0.22)
+	else:
+		# 무지개 뜰채: 앞으로 뻗으며 휘둘러 떠낸다
+		_net.visible = true
+		tw.tween_method(_set_net_k, 0.0, 0.5, 0.16)
+		tw.tween_callback(_tool_resolve)
+		tw.tween_method(_set_net_k, 0.5, 1.0, 0.2)
+	tw.tween_callback(_tool_done)
+
+
+func _hand_global() -> Vector2:
+	return global_position + Vector2(HAND.x * facing, HAND.y + _sprite.position.y)
+
+
+func _follow_tool_aim() -> void:
+	if is_instance_valid(_tool_creature) and not _tool_creature.captured:
+		_tool_aim = _tool_creature.get_aim_point()
+
+
+func _set_harpoon_k(k: float) -> void:
+	_follow_tool_aim()
+	var hand := _hand_global()
+	_harpoon.global_position = hand.lerp(_tool_aim, k).round()
+	_harpoon.rotation = (_tool_aim - hand).angle()
+	queue_redraw()
+
+
+func _set_net_k(k: float) -> void:
+	_follow_tool_aim()
+	var hand := _hand_global()
+	var to_aim := _tool_aim - hand
+	var dir := to_aim.normalized()
+	# 테 중심(손잡이 끝에서 14px)이 k=0.5 에서 생물에 닿도록 뻗었다가 돌아온다
+	_net.global_position = (hand + dir * maxf(0.0, to_aim.length() - 14.0) * sin(k * PI)).round()
+	_net.rotation = dir.angle() + PI * 0.5 + lerpf(-1.1, 1.1, k) * facing
+
+
+func _tool_resolve() -> void:
+	var c := _tool_creature
+	clear_target()
+	if is_instance_valid(c) and not c.captured:
+		tool_hit.emit(c, _tool_kind)
+
+
+func _tool_done() -> void:
+	_harpoon.visible = false
+	_net.visible = false
+	_tool_creature = null
+	_busy = false
+	_tool_tween = null
+	target = position
+	queue_redraw()
+
+
+func _cancel_tool() -> void:
+	if _tool_tween:
+		_tool_tween.kill()
+	_tool_done()
+
+
+# ───────────────────────── 피드백: 효과음 & 음절 발음 ─────────────────────────
+
+## 정답(포획) "띠링" / 오답(튕김) "통~" 효과음과 함께 그 음절 한 글자만 발음한다.
+func play_feedback(correct: bool, syllable: String) -> void:
+	(_capture_sfx if correct else _bounce_sfx).play()
+	speak_syllable(syllable)
+
+
+## 음절(또는 짧은 낱말)만 한국어 TTS 로 또렷하게 읽는다. 음성 엔진이 없으면 조용히 넘어간다.
+func speak_syllable(text: String) -> void:
+	if text.is_empty() or not _tts_available():
+		return
+	if _ko_voice == "":
+		_ko_voice = _find_korean_voice()      # 웹은 음성 목록이 늦게 채워질 수 있어 다시 찾는다
+		if _ko_voice == "":
+			return
+	DisplayServer.tts_stop()
+	DisplayServer.tts_speak(text, _ko_voice, 100, 1.05, 0.85)
+
+
+func _tts_available() -> bool:
+	return bool(ProjectSettings.get_setting("audio/general/text_to_speech", false)) \
+			and DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH)
+
+
+func _find_korean_voice() -> String:
+	if not _tts_available():
+		return ""
+	var voices := DisplayServer.tts_get_voices_for_language("ko")
+	return voices[0] if voices.size() > 0 else ""
+
+
+func _make_player(stream: AudioStream, db: float) -> AudioStreamPlayer:
+	var pl := AudioStreamPlayer.new()
+	pl.stream = stream
+	pl.volume_db = db
+	add_child(pl)
+	return pl
+
+
 func _process(delta: float) -> void:
 	_time += delta
 	if is_diving:
@@ -247,9 +476,12 @@ func _process(delta: float) -> void:
 
 
 func _update_swim(delta: float) -> void:
+	_update_targeting()
 	# 방향 버튼 유영: 감속 반경보다 먼 곳을 계속 목표로 잡아 최고 속도를 유지
 	if _swim_dir != Vector2.ZERO:
 		target = _clamp_to_water(position + _swim_dir * (ARRIVE_RADIUS + 20.0))
+	if _busy:
+		target = position                     # 도구를 쓰는 동안은 제자리
 	var to_target := target - position
 	var dist := to_target.length()
 	# 도착 반경 안에서는 거리에 비례해 원하는 속도를 줄여 부드럽게 감속
@@ -347,6 +579,11 @@ func _clamp_to_water(p: Vector2) -> Vector2:
 # ───────────────────────── 이펙트 그리기 (월드 좌표 → 로컬) ─────────────────────────
 
 func _draw() -> void:
+	# 버블 작살 밧줄 (앞발 → 작살 꼬리)
+	if _harpoon and _harpoon.visible:
+		var a := to_local(_hand_global())
+		var b := to_local(_harpoon.global_position - Vector2.from_angle(_harpoon.rotation) * 10.0)
+		draw_line(a, b, ROPE_COLOR, 1.0)
 	for r in _ripples:
 		var t: float = r.t / RIPPLE_TIME
 		var a := 1.0 - t

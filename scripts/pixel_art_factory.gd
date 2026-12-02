@@ -201,6 +201,44 @@ func create_letter_orb_texture() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
+# ───────────────────────── 포획 도구 ─────────────────────────
+
+## 24x8 버블 작살 — 꼬리 물방울(하늘색) + 자루 + 노란 촉. 오른쪽을 향한다.
+func create_harpoon_texture() -> ImageTexture:
+	var img := _blank(24, 8)
+	_ring(img, 3, 4, 2, Color("bff0ff"))                # 꼬리 물방울
+	_px(img, 3, 4, Color(0.75, 0.93, 1.0, 0.5))
+	_rect(img, 6, 3, 11, 2, Color("8fdcff"))            # 자루
+	_rect(img, 6, 3, 11, 1, Color("d6f6ff"))
+	for i in 7:                                          # 노란 촉 (삼각형)
+		var half := 3 - int(i / 2.0)
+		_rect(img, 16 + i, 4 - half, 1, maxi(1, half * 2), Color("ffd84a"))
+	_px(img, 17, 3, Color("fff3a8"))
+	_outline(img, Color("1b3d5c"))
+	return ImageTexture.create_from_image(img)
+
+
+## 24x24 무지개 테두리 뜰채 — 둥근 테(무지개) + 그물 + 아래로 뻗은 손잡이. 위쪽이 테.
+func create_net_texture() -> ImageTexture:
+	var img := _blank(24, 24)
+	var c := Vector2(12, 9)
+	for y in 18:                                         # 그물 (격자 무늬)
+		for x in 24:
+			var d := Vector2(x, y).distance_to(c)
+			if d < 7.5 and (x + y) % 3 == 0:
+				img.set_pixel(x, y, Color(1, 1, 1, 0.75))
+	for y in 18:                                         # 무지개 테: 각도에 따라 색상환
+		for x in 24:
+			var d := Vector2(x, y).distance_to(c)
+			if d >= 7.5 and d < 9.5:
+				var hue := fposmod((Vector2(x, y) - c).angle() / TAU, 1.0)
+				img.set_pixel(x, y, Color.from_hsv(hue, 0.75, 1.0))
+	_rect(img, 11, 18, 2, 6, Color("a0652f"))            # 손잡이
+	_rect(img, 11, 18, 1, 6, Color("c08347"))
+	_outline(img, Color("2a1a3a"))
+	return ImageTexture.create_from_image(img)
+
+
 # ───────────────────────── 조명 텍스처 ─────────────────────────
 
 ## 심해 헬멧 라이트(PointLight2D)용 원형 그라데이션.
@@ -357,6 +395,45 @@ func create_splash_sound() -> AudioStreamWAV:
 			phases[b] += TAU * f0 * pow(f1 / f0, kk) / rate
 			var vol: float = bl[4]
 			s += sin(phases[b]) * minf(1.0, lt / 0.004) * pow(1.0 - kk, 2.0) * vol
+		data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 32767.0))
+	return _make_wav(data, rate)
+
+
+## "띠링" — 정답 포획. 도·미·솔·도(C6 E6 G6 C7)가 빠르게 올라가는 맑은 차임 (배음 섞인 사인 + 긴 여운).
+func create_capture_sound() -> AudioStreamWAV:
+	var notes := [[0.0, 1046.5], [0.07, 1318.5], [0.14, 1568.0], [0.21, 2093.0]]
+	var chime := func(t: float) -> float:
+		var s := 0.0
+		for n in notes:
+			var lt: float = t - float(n[0])
+			if lt < 0.0:
+				continue
+			var f: float = n[1]
+			var env := minf(1.0, lt / 0.003) * exp(-lt * 6.0)
+			s += (sin(TAU * f * lt) + 0.3 * sin(TAU * f * 2.0 * lt) + 0.12 * sin(TAU * f * 3.0 * lt)) * env * 0.22
+		return s
+	return _synth(0.75, chime)
+
+
+## "통~" — 오답 튕김. 낮은 음이 고무공처럼 살짝 올라가며 떨리다(비브라토) 잦아든다.
+func create_bounce_sound() -> AudioStreamWAV:
+	var phase := [0.0]
+	var boing := func(t: float) -> float:
+		var f := 190.0 + 90.0 * (1.0 - exp(-t * 18.0)) + 18.0 * sin(TAU * 11.0 * t) * exp(-t * 4.0)
+		phase[0] += TAU * f / 22050.0
+		var env := minf(1.0, t / 0.005) * exp(-t * 7.5)
+		return (sin(phase[0]) + 0.25 * sin(phase[0] * 2.0)) * env * 0.7
+	return _synth(0.45, boing)
+
+
+## 길이(초)와 시간→샘플 함수로 16bit 모노 22050Hz 효과음을 만든다.
+func _synth(duration: float, sample: Callable) -> AudioStreamWAV:
+	var rate := 22050
+	var total := int(rate * duration)
+	var data := PackedByteArray()
+	data.resize(total * 2)
+	for i in total:
+		var s: float = sample.call(float(i) / rate)
 		data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 32767.0))
 	return _make_wav(data, rate)
 

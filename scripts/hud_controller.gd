@@ -4,6 +4,7 @@ extends CanvasLayer
 ## - 우측 상단: 90x90 5x5 목재 미니맵 (깜빡이는 빨간 점 = 다이버 위치)
 ## - 화면 4면 가장자리: 반투명 물방울 방향 버튼 (누르고 있는 동안 연속 유영)
 ## - 미니맵 아래: [보트 복귀] 버튼
+## - 우측 하단: 방금 쓴 자동 도구(버블 작살 / 무지개 뜰채) 뱃지
 ## - 출항 전 해상 캠프 오버레이: 싱글/더블 탱크 카드 + [잠수 시작!] (시작 시·보트 복귀 시 표시)
 ## 빈 배경은 MOUSE_FILTER_IGNORE 라 바닷속 터치 이동을 막지 않고, 방향 버튼만 입력을 받는다.
 ## 바이옴 이름·미니맵 칸 색은 모두 OceanWorld.get_biome_at() 결과만 쓴다.
@@ -47,6 +48,8 @@ const ARROW_SIZE := 40
 const FONT_S := 12
 const FONT_L := 24
 const RETURN_SIZE := Vector2(90, 30)
+const TOOL_SIZE := Vector2(120, 32)
+const TOOL_NAMES := {"harpoon": "버블 작살", "net": "무지개 뜰채"}
 const PANEL_SIZE := Vector2(440, 300)
 const CARD_SIZE := Vector2(170, 150)
 const START_SIZE := Vector2(220, 48)
@@ -75,6 +78,11 @@ var _camp: Control                      # 해상 캠프 오버레이 (패널 + �
 var _camp_panel: Control
 var _cards: Array[Button] = []
 var _start_btn: Button
+var _tool_badge: Control                # 우측 하단 도구 뱃지
+var _tool_label: Label
+var _tool_icons := {}                   # "harpoon"/"net" → ImageTexture
+var _tool_kind := ""                    # 마지막으로 쓴 도구 ("" = 아직 없음)
+var _tool_pop: Tween
 var _diving_ui := false                 # true = 수중 HUD(미니맵·화살표·복귀 버튼) 표시 중
 
 
@@ -92,7 +100,10 @@ func _ready() -> void:
 	_build_minimap()
 	_build_arrows()
 	_build_return_button()
+	_build_tool_badge()
 	_build_camp()
+	if _diver:
+		_diver.tool_used.connect(_on_tool_used)
 	_set_diving_ui(false)
 
 
@@ -380,6 +391,49 @@ func _on_return_pressed() -> void:
 	_set_diving_ui(false)
 
 
+# ───────────────────────── 도구 뱃지 ─────────────────────────
+
+func _build_tool_badge() -> void:
+	var f := PixelArtFactory.new()
+	_tool_icons = {"harpoon": f.create_harpoon_texture(), "net": f.create_net_texture()}
+	var s := _screen_size()
+	_tool_badge = Control.new()
+	_tool_badge.size = TOOL_SIZE
+	_tool_badge.pivot_offset = TOOL_SIZE * 0.5
+	_tool_badge.position = Vector2(s.x - MARGIN - TOOL_SIZE.x, s.y - MARGIN - TOOL_SIZE.y)
+	_tool_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tool_badge.draw.connect(_draw_tool_badge)
+	_tool_label = _make_label("", FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
+	_tool_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_tool_label.position = Vector2(40, 0)
+	_tool_label.size = Vector2(TOOL_SIZE.x - 44, TOOL_SIZE.y)
+	_tool_badge.add_child(_tool_label)
+	_root.add_child(_tool_badge)
+
+
+func _draw_tool_badge() -> void:
+	_draw_wood_panel(_tool_badge, Rect2i(Vector2i.ZERO, Vector2i(TOOL_SIZE)))
+	var tex: Texture2D = _tool_icons.get(_tool_kind)
+	if tex:
+		var ts := tex.get_size()
+		var at := (Vector2(22, TOOL_SIZE.y * 0.5) - ts * 0.5).round()
+		_tool_badge.draw_texture(tex, at)
+
+
+func _on_tool_used(kind: String) -> void:
+	_tool_kind = kind
+	_tool_label.text = TOOL_NAMES.get(kind, "")
+	_tool_badge.visible = _diving_ui
+	_tool_badge.queue_redraw()
+	# 바뀔 때마다 살짝 통! 커졌다 돌아온다
+	if _tool_pop:
+		_tool_pop.kill()
+	_tool_badge.scale = Vector2(1.15, 1.15)
+	_tool_pop = create_tween()
+	_tool_pop.tween_property(_tool_badge, "scale", Vector2.ONE, 0.25) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
 # ───────────────────────── 해상 캠프 오버레이 ─────────────────────────
 
 func _build_camp() -> void:
@@ -499,6 +553,7 @@ func _set_diving_ui(on: bool) -> void:
 	_diving_ui = on
 	_minimap.visible = on
 	_return_btn.visible = on
+	_tool_badge.visible = on and _tool_kind != ""
 	_camp.visible = not on
 	for btn in _arrows:
 		btn.modulate.a = 0.0     # 입수가 끝나 can_move() 가 참이 되면 서서히 나타난다
