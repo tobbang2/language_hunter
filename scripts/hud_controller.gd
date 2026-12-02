@@ -349,34 +349,47 @@ func _build_minimap() -> void:
 			_map_colors.append(b.color)
 
 
+## 현재 코스의 활성 칸(OceanWorld.active_cols x active_rows)만 80x80 안에 꽉 차게 그린다.
+## 1단계 2x2 면 한 칸이 40px 로 커져 내 위치와 구역이 크게 보인다.
 func _draw_minimap() -> void:
 	# 갈색 목재 테두리 (바깥 외곽선 1 + 나무 3 + 안쪽 외곽선 1)
 	_draw_wood_panel(_minimap, Rect2i(0, 0, MAP_SIZE, MAP_SIZE))
 	var inner := MAP_BORDER
-	var area := MAP_CELL * GRID
+	var area := MAP_CELL * GRID                     # 80px
 	_px(_minimap, inner - 1, inner - 1, area + 2, area + 2, C_WOOD_EDGE)
+	var cols := OceanWorld.active_cols
+	var rows := OceanWorld.active_rows
+	var bounds := OceanWorld.active_bounds
 
-	# 5x5 칸 — 바이옴 대표 색
-	for gy in GRID:
-		for gx in GRID:
+	# 활성 칸 — 바이옴 대표 색 (칸 경계는 반올림해 80px 를 빈틈없이 나눈다)
+	for gy in rows:
+		for gx in cols:
+			var x0 := roundi(gx * area / float(cols))
+			var x1 := roundi((gx + 1) * area / float(cols))
+			var y0 := roundi(gy * area / float(rows))
+			var y1 := roundi((gy + 1) * area / float(rows))
 			var c := _map_colors[gy * GRID + gx]
 			if (gx + gy) % 2 == 1:
 				c = c.darkened(0.08)      # 칸 구분용 체크 무늬
-			_px(_minimap, inner + gx * MAP_CELL, inner + gy * MAP_CELL, MAP_CELL, MAP_CELL, c)
+			_px(_minimap, inner + x0, inner + y0, x1 - x0, y1 - y0, c)
 	# 하늘 띠 (Y 0~140)
-	var sky_h := int(roundf(140.0 / WORLD_SIZE.y * area))
+	var sky_h := maxi(1, roundi(140.0 / bounds.size.y * area))
 	_px(_minimap, inner, inner, area, sky_h, Color("d6f2ff"))
-	# 심해의 야광 점
-	for p in [Vector2i(7, 70), Vector2i(23, 75), Vector2i(41, 69), Vector2i(58, 76), Vector2i(72, 71)]:
-		_px(_minimap, inner + p.x, inner + p.y, 1, 1, Color("7df9ff"))
+	# 바닥 모래 띠 (심해까지 열린 경우는 심해 야광 점)
+	if rows >= GRID:
+		var row_h := area / float(rows)
+		for p in [Vector2(0.09, 0.5), Vector2(0.29, 0.8), Vector2(0.51, 0.4), Vector2(0.72, 0.85), Vector2(0.9, 0.55)]:
+			_px(_minimap, inner + roundi(p.x * area), inner + roundi((rows - 1 + p.y) * row_h), 1, 1, Color("7df9ff"))
+	else:
+		_px(_minimap, inner, inner + area - 2, area, 2, Color("e8cf94"))
 
 	if _diver == null:
 		return
 	# 다이버 위치 — 깜빡이는 빨간 픽셀 점 (외곽선 포함 4x4)
 	if fmod(_time, 0.7) < 0.45:
 		var pos := _diver.global_position
-		var mx := inner + int(clampf(pos.x / WORLD_SIZE.x, 0.0, 1.0) * (area - 1))
-		var my := inner + int(clampf(pos.y / WORLD_SIZE.y, 0.0, 1.0) * (area - 1))
+		var mx := inner + int(clampf(pos.x / bounds.size.x, 0.0, 1.0) * (area - 1))
+		var my := inner + int(clampf(pos.y / bounds.size.y, 0.0, 1.0) * (area - 1))
 		_px(_minimap, mx - 2, my - 2, 4, 4, Color("3a0a0a"))
 		_px(_minimap, mx - 1, my - 1, 2, 2, Color("ff2e2e"))
 

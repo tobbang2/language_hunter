@@ -50,12 +50,18 @@ const SPEAK_WORD_DELAY := 0.7   # 팡파르가 어느 정도 울린 뒤 낱말�
 const COURSE_REWARD := {1: 2, 3: 5}   # 완주 기본 진주 (싱글 1단어 2개 / 더블 3단어 5개)
 const NEW_WORD_BONUS := 1       # 이번 탐험에서 처음 완성한(도감에 없던) 단어마다 +1
 # 더블 코스 탐험 유도: n번째 단어는 이 깊이 쪽으로 스폰 방향을 기울인다 (여울·산호 → 다시마·난파선 → 해구)
-const GUIDE_DEPTHS := [420.0, 1400.0, 2200.0]
+# 활성 영역 높이에 대한 비율로 잡아, 맵 크기가 달라져도 "얕은 곳 → 중간 → 깊은 곳" 순서를 지킨다
+const GUIDE_DEPTH_FRACS := [0.2, 0.55, 0.85]
 const GUIDE_CONE := deg_to_rad(65.0)  # 유도 방향 ±각도 안에서만 스폰
 const GUIDE_R_MAX := 720.0      # 유도 스폰 최대 반경 (≈ 1~1.5 화면 — 길을 잃지 않게)
-# 생물 안전 경계·간격
-const SAFE_MIN := Vector2(70, 185)
-const SAFE_MAX := Vector2(3345, 2490)
+# 생물 안전 경계 (활성 영역 기준): 좌우 70px 안쪽, 수면 아래 Y ≥ 185, 바닥에서 50px 위까지
+const SAFE_SIDE := 70.0
+const SAFE_TOP := 185.0
+const FLOOR_MARGIN := 50.0
+# 난이도별 활성 맵 (5x5 그리드 중 왼쪽 위부터 cols x rows 칸)
+const TIER_GRID := {1: Vector2i(2, 2), 2: Vector2i(3, 3), 3: Vector2i(5, 4)}
+const DEEP_ROW_Y := 2048.0       # 5번째 행(심해 야광 해구) 시작 — 확장팩 전용
+const SAND_H := 28.0             # 활성 영역 바닥 모래 띠 두께
 const CREATURE_GAP := 75.0      # 생물끼리 이보다 가까우면 부드럽게 밀어낸다
 const SEPARATE_SPEED := 60.0    # 밀어내는 속도 (px/s)
 # 길잡이 황금 기포
@@ -67,6 +73,8 @@ const SPAWN_MIN_Y := 230.0      # 수면(140) 아래 — 방울 꼭대기까지 
 const SPAWN_GAP := 110.0        # 생물끼리 최소 간격
 const CLAM_ROCKS := ["srock", "krock", "trock", "cave"]   # 조개를 올려놓을 바위 종류
 
+## 활성 맵이 바뀜 (잠수 시작 때 난이도에 따라)
+signal active_area_changed(bounds: Rect2, cols: int, rows: int)
 ## 새 단어 판 시작 (round = make_round 결과, word_no = 1부터, goal = 목표 단어 수)
 signal round_started(round_data: Dictionary, word_no: int, goal: int)
 ## 정답 음절 포획 (index = 지금까지 맞힌 음절 수)
@@ -90,6 +98,14 @@ var _diver: CatDiver
 ## Autoload 가 없는 실행(-s 테스트 등)에서도 스크립트가 컴파일되게 한다. 없으면 null.
 var _save: Node
 ## 코스 설정·진행
+## 심해 야광 해구(5번째 행) 확장팩. false 면 3단계도 5x4 까지만 열리고 심해 조명은 잠긴다.
+## (심해 그리기·조명 코드는 그대로 두고 이 플래그로만 막는다 — static 이라 다이버·HUD 도 바로 읽는다)
+static var deep_sea_expansion_unlocked: bool = false
+## 현재 코스의 활성 영역 (카메라·다이버·생물·미니맵이 모두 이것을 기준으로 제한된다)
+static var active_cols := 3
+static var active_rows := 3
+static var active_bounds := Rect2(0, 0, CELL_W * 3, CELL_H * 3)
+
 var course_tier := 2
 var course_goal := 1               # 목표 단어 수
 var words_done := 0                # 이번 탐험에서 완성한 단어 수
@@ -111,6 +127,7 @@ func _ready() -> void:
 	_build_water_texture()
 	_generate()
 	_save = get_node_or_null(^"/root/SaveManager")
+	apply_active_area(course_tier)
 	_creature_layer = Node2D.new()
 	_creature_layer.name = "Creatures"
 	add_child(_creature_layer)
@@ -235,6 +252,17 @@ func configure_course(tier: int, goal: int) -> void:
 	course_goal = maxi(1, goal)
 
 
+## tier 에 맞춰 활성 맵 크기를 정한다: 1단계 2x2, 2단계 3x3, 3단계 5x4 (확장팩이면 5x5).
+func apply_active_area(tier: int) -> void:
+	var g: Vector2i = TIER_GRID.get(clampi(tier, 1, 3), Vector2i(3, 3))
+	if g.y == 4 and deep_sea_expansion_unlocked:
+		g.y = GRID
+	active_cols = g.x
+	active_rows = g.y
+	active_bounds = Rect2(0, 0, CELL_W * g.x, CELL_H * g.y)
+	active_area_changed.emit(active_bounds, active_cols, active_rows)
+
+
 ## 탱크 수 → 목표 단어 수 (싱글 1 / 더블 3)
 static func goal_for_tanks(tanks: int) -> int:
 	return 3 if tanks >= 2 else 1
@@ -242,6 +270,7 @@ static func goal_for_tanks(tanks: int) -> int:
 
 ## 입수 시작: 코스를 초기화하고 입수 지점(DIVE_SPOT) 둘레에 첫 단어를 놓는다.
 func _on_dive_started() -> void:
+	apply_active_area(course_tier)
 	words_done = 0
 	course_pearls = 0
 	course_done = false
@@ -267,9 +296,9 @@ func _start_next_word(center: Vector2) -> void:
 
 ## 더블(3단어) 코스: word_index 번째 단어를 GUIDE_DEPTHS 쪽(위/아래)으로 유도할 방향. 유도 없음 = ZERO.
 func _guide_dir(word_index: int, from: Vector2) -> Vector2:
-	if course_goal < 3 or word_index >= GUIDE_DEPTHS.size():
+	if course_goal < 3 or word_index >= GUIDE_DEPTH_FRACS.size():
 		return Vector2.ZERO
-	var dy: float = GUIDE_DEPTHS[word_index] - from.y
+	var dy: float = GUIDE_DEPTH_FRACS[word_index] * active_bounds.end.y - from.y
 	if absf(dy) < 200.0:
 		return Vector2.ZERO                          # 이미 그 깊이 근처면 사방으로
 	return Vector2(0, signf(dy))
@@ -412,12 +441,26 @@ func _in_spawn_zone(p: Vector2, center: Vector2, guide: Vector2) -> bool:
 	return d >= SPAWN_R_MIN and d <= GUIDE_R_MAX and absf(guide.angle_to(p - center)) <= GUIDE_CONE
 
 
+## 생물이 머물 수 있는 사각형 (활성 영역 안쪽)
+static func safe_rect() -> Rect2:
+	var lo := Vector2(active_bounds.position.x + SAFE_SIDE, SAFE_TOP)
+	var hi := Vector2(active_bounds.end.x - SAFE_SIDE, active_bounds.end.y - FLOOR_MARGIN)
+	return Rect2(lo, hi - lo)
+
+
 static func _is_safe(p: Vector2) -> bool:
-	return p.x >= SAFE_MIN.x and p.x <= SAFE_MAX.x and p.y >= SAFE_MIN.y and p.y <= SAFE_MAX.y
+	var r := safe_rect()
+	return p.x >= r.position.x and p.x <= r.end.x and p.y >= r.position.y and p.y <= r.end.y
 
 
 static func clamp_safe(p: Vector2) -> Vector2:
-	return p.clamp(SAFE_MIN, SAFE_MAX)
+	var r := safe_rect()
+	return p.clamp(r.position, r.end)
+
+
+## 심해 조명이 켜질 위치인지 — 확장팩이 열렸고 5번째 행(Y ≥ 2048)일 때만
+static func is_deep_sea(p: Vector2) -> bool:
+	return deep_sea_expansion_unlocked and p.y >= DEEP_ROW_Y
 
 
 func _find_spawn_spot(center: Vector2, placed: Array[Vector2], rock_spots: Array,
@@ -541,6 +584,7 @@ func _draw() -> void:
 		if view.intersects(o.rect):
 			_draw_object(o)
 	_draw_trench_floor(view)
+	_draw_sand_floor(view)
 	_draw_surface(view)
 	_draw_boat(view)
 
@@ -624,6 +668,31 @@ func _draw_surface(view: Rect2) -> void:
 			draw_rect(Rect2(x, SURFACE_Y - P, P, P), Color("e8fdff"))
 		elif wv < -0.6:
 			draw_rect(Rect2(x, SURFACE_Y + P, P, P), Color(1, 1, 1, 0.35))
+		x += P
+
+
+## 활성 영역 바닥에 부드러운 모래 해저: 물결 모양 윗면 + 밝은 모래 알갱이. 월드 끝(심해 바닥)이면 그리지 않는다.
+func _draw_sand_floor(view: Rect2) -> void:
+	var floor_y := active_bounds.end.y
+	if floor_y >= WORLD_H:
+		return
+	if view.end.y < floor_y - SAND_H - 12.0 or view.position.y > floor_y:
+		return
+	var x := floorf(maxf(view.position.x, 0.0) / P) * P
+	var x_end := minf(view.end.x, active_bounds.end.x)
+	var sand := Color("e8cf94")
+	var sand_d := Color("c9a86a")
+	var sand_l := Color("f6e6b8")
+	while x < x_end:
+		var bump := sin(x * 0.012) * 6.0 + sin(x * 0.041 + 1.3) * 3.0
+		var top := snappedf(floor_y - SAND_H + bump, P)
+		draw_rect(Rect2(x, top, P, floor_y - top), sand)
+		draw_rect(Rect2(x, top, P, P), sand_l)
+		draw_rect(Rect2(x, floor_y - P * 2.0, P, P * 2.0), sand_d)
+		if int(x / P) % 7 == 3:
+			draw_rect(Rect2(x, top + P * 2.0, P, P), sand_d)        # 모래 알갱이
+		if int(x / P) % 29 == 11:
+			draw_rect(Rect2(x, top - P, P, P), Color("ffb3c1"))     # 작은 분홍 조개껍데기
 		x += P
 
 

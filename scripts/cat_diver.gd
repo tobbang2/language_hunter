@@ -7,7 +7,8 @@ extends Node2D
 ## 음절 발음(TTS)·포획/튕김 효과음.
 
 const SURFACE_Y := 140.0
-const MIN_Y := 145.0           # 수면 부력 제한: 이보다 위(하늘)로는 못 올라간다
+const MIN_Y := 175.0           # 수면 아래 유영 제한: 이보다 위로는 못 올라간다
+const FLOOR_MARGIN := 50.0     # 활성 영역 바닥에서 이만큼 위까지만
 const WORLD_W := 3415.0
 const WORLD_H := 2560.0
 const BODY_MARGIN := 24.0      # 월드 가장자리 여유 (스프라이트 절반)
@@ -235,11 +236,12 @@ func can_move(dir: Vector2) -> bool:
 		return false
 	if dir.x < 0.0 and position.x <= BODY_MARGIN + EDGE_EPS:
 		return false
-	if dir.x > 0.0 and position.x >= WORLD_W - BODY_MARGIN - EDGE_EPS:
+	var hi := _water_max()
+	if dir.x > 0.0 and position.x >= hi.x - EDGE_EPS:
 		return false
 	if dir.y < 0.0 and position.y <= MIN_Y + EDGE_EPS:
 		return false
-	if dir.y > 0.0 and position.y >= WORLD_H - BODY_MARGIN - EDGE_EPS:
+	if dir.y > 0.0 and position.y >= hi.y - EDGE_EPS:
 		return false
 	return true
 
@@ -706,8 +708,8 @@ func _update_depth_light(delta: float) -> void:
 
 
 func _in_trench() -> bool:
-	var b := OceanWorld.get_biome_at(position)
-	return b.id == OceanWorld.Biome.TRENCH
+	# 심해 야광 해구 조명은 확장팩 전용: 확장팩이 열렸고 Y ≥ 2048 일 때만 (조명 코드는 그대로 보존)
+	return OceanWorld.is_deep_sea(position)
 
 
 func _apply_depth_light() -> void:
@@ -722,10 +724,15 @@ func _apply_depth_light() -> void:
 		_light.position = Vector2(HELMET_CENTER.x * facing, HELMET_CENTER.y + bob)
 
 
+## 유영 가능 범위: 현재 활성 맵(OceanWorld.active_bounds) 안쪽, 수면 아래 MIN_Y ~ 바닥 50px 위
 func _clamp_to_water(p: Vector2) -> Vector2:
-	return Vector2(
-		clampf(p.x, BODY_MARGIN, WORLD_W - BODY_MARGIN),
-		clampf(p.y, MIN_Y, WORLD_H - BODY_MARGIN))
+	var hi := _water_max()
+	return Vector2(clampf(p.x, BODY_MARGIN, hi.x), clampf(p.y, MIN_Y, hi.y))
+
+
+func _water_max() -> Vector2:
+	var b := OceanWorld.active_bounds
+	return Vector2(b.end.x - BODY_MARGIN, b.end.y - FLOOR_MARGIN)
 
 
 # ───────────────────────── 이펙트 그리기 (월드 좌표 → 로컬) ─────────────────────────
