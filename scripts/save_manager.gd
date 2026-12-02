@@ -11,26 +11,37 @@ const DEFAULT_UPGRADES := {"harpoon": 1, "net": 1, "fins": 1}
 const MAX_UPGRADE_LEVEL := 3
 ## 다음 레벨로 올리는 비용 (도달 레벨 → 진주)
 const UPGRADE_COSTS := {2: 3, 3: 6}
-## 코스튬 카탈로그 (id → 이름·가격). "none" = 기본 헬멧(무료, 처음부터 보유)
+## 코스튬 카탈로그 (id → 부위·이름·가격). 3부위(hat/face/outfit)를 동시에 겹쳐 입는다.
+## "none" = 아무것도 안 입음 (처음부터 보유, 상점에서는 "기본 헬멧"으로 보여 모두 벗기기에 쓴다)
+const SLOTS := ["hat", "face", "outfit"]
 const COSTUMES := {
-	"none": {"name": "기본 헬멧", "price": 0},
-	"crown": {"name": "황금 왕관", "price": 4},
-	"explorer_hat": {"name": "탐험가 모자", "price": 4},
-	"goggles": {"name": "별빛 수경", "price": 3},
-	"scarf": {"name": "히어로 머플러", "price": 3},
+	"none": {"slot": "", "name": "기본 헬멧", "price": 0},
+	"crown": {"slot": "hat", "name": "황금 왕관", "price": 4},
+	"explorer_hat": {"slot": "hat", "name": "탐험가 모자", "price": 4},
+	"gat": {"slot": "hat", "name": "전통 갓", "price": 5},
+	"goggles": {"slot": "face", "name": "별빛 수경", "price": 3},
+	"heart_glasses": {"slot": "face", "name": "하트 선글라스", "price": 4},
+	"blush": {"slot": "face", "name": "반짝이 볼터치", "price": 2},
+	"scarf": {"slot": "outfit", "name": "히어로 머플러", "price": 3},
+	"turtle_shell": {"slot": "outfit", "name": "거북이 등껍질", "price": 5},
+	"angel_wings": {"slot": "outfit", "name": "천사 날개", "price": 6},
 }
-const COSTUME_ORDER := ["none", "crown", "explorer_hat", "goggles", "scarf"]
+const COSTUME_ORDER := ["none", "crown", "explorer_hat", "gat", "goggles", "heart_glasses", "blush",
+	"scarf", "turtle_shell", "angel_wings"]
+const CHARACTERS := ["cat", "rabbit", "otter", "koala", "bear"]
+const DEFAULT_EQUIPPED := {"hat": "none", "face": "none", "outfit": "none"}
 
 signal pearls_changed(total: int)
 signal words_changed(unlocked: Array[String])
 signal upgrades_changed(levels: Dictionary)
-signal costume_changed(equipped: String, unlocked: Array[String])
+signal costume_changed(equipped: Dictionary, unlocked: Array[String])
+signal character_changed(char_id: String)
 
 var save_path := DEFAULT_PATH
 var total_pearls := 0
 var unlocked_words: Array[String] = []        # 완성한 단어 (WordDatabase 에 있는 것만)
-var equipped_costume := "none"                # Step 3-2 연동용
-var selected_character := "cat"               # Step 3-3 연동용
+var equipped_costumes: Dictionary = DEFAULT_EQUIPPED.duplicate()   # 부위 → 아이템 id ("none" = 비움)
+var selected_character := "cat"               # CHARACTERS 중 하나
 var upgrade_levels: Dictionary = DEFAULT_UPGRADES.duplicate()
 var unlocked_costumes: Array[String] = ["none"]
 
@@ -113,17 +124,68 @@ func unlock_costume(id: String) -> bool:
 		return false
 	unlocked_costumes.append(id)
 	save_data()
-	costume_changed.emit(equipped_costume, unlocked_costumes)
+	costume_changed.emit(equipped_costumes, unlocked_costumes)
 	return true
 
 
-## 가진 코스튬을 착용한다 ("none" = 기본 헬멧).
-func equip_costume(id: String) -> bool:
-	if not has_costume(id):
+static func slot_of(id: String) -> String:
+	return str(COSTUMES[id].slot) if COSTUMES.has(id) else ""
+
+
+func equipped_in(slot: String) -> String:
+	return str(equipped_costumes.get(slot, "none"))
+
+
+func is_equipped(id: String) -> bool:
+	var slot := slot_of(id)
+	return slot != "" and equipped_in(slot) == id
+
+
+## 가진 아이템을 그 부위에 입힌다 (다른 부위는 그대로). 부위가 안 맞거나 없는 아이템이면 false.
+func equip_slot_item(slot: String, item_id: String) -> bool:
+	if not SLOTS.has(slot):
 		return false
-	equipped_costume = id
+	if item_id == "none":
+		return unequip_slot(slot)
+	if slot_of(item_id) != slot or not has_costume(item_id):
+		return false
+	equipped_costumes[slot] = item_id
 	save_data()
-	costume_changed.emit(equipped_costume, unlocked_costumes)
+	costume_changed.emit(equipped_costumes, unlocked_costumes)
+	return true
+
+
+## 그 부위를 비운다.
+func unequip_slot(slot: String) -> bool:
+	if not SLOTS.has(slot):
+		return false
+	equipped_costumes[slot] = "none"
+	save_data()
+	costume_changed.emit(equipped_costumes, unlocked_costumes)
+	return true
+
+
+## 세 부위를 모두 비운다.
+func unequip_all() -> void:
+	equipped_costumes = DEFAULT_EQUIPPED.duplicate()
+	save_data()
+	costume_changed.emit(equipped_costumes, unlocked_costumes)
+
+
+## (호환용) 아이템 id 만으로 입기 — 자기 부위에 입힌다. "none" 이면 모두 벗기.
+func equip_costume(id: String) -> bool:
+	if id == "none":
+		unequip_all()
+		return true
+	return equip_slot_item(slot_of(id), id)
+
+
+func select_character(char_id: String) -> bool:
+	if not CHARACTERS.has(char_id):
+		return false
+	selected_character = char_id
+	save_data()
+	character_changed.emit(selected_character)
 	return true
 
 
@@ -134,7 +196,7 @@ func save_data() -> bool:
 		"version": SAVE_VERSION,
 		"total_pearls": total_pearls,
 		"unlocked_words": unlocked_words,
-		"equipped_costume": equipped_costume,
+		"equipped_costumes": equipped_costumes,
 		"selected_character": selected_character,
 		"upgrade_levels": upgrade_levels,
 		"unlocked_costumes": unlocked_costumes,
@@ -180,10 +242,22 @@ func load_data() -> void:
 		for c: Variant in costumes:
 			if c is String and COSTUMES.has(c) and not unlocked_costumes.has(c):
 				unlocked_costumes.append(c)
-	equipped_costume = str(d.get("equipped_costume", "none"))
-	if not unlocked_costumes.has(equipped_costume):
-		equipped_costume = "none"
+	# 착용: 새 형식 equipped_costumes {부위: id}. 구버전의 단일 equipped_costume 은 그 부위로 옮긴다.
+	# 갖고 있지 않거나 부위가 맞지 않는 값은 버리고 "none".
+	equipped_costumes = DEFAULT_EQUIPPED.duplicate()
+	var eq: Variant = d.get("equipped_costumes", {})
+	if eq is Dictionary:
+		for slot: String in SLOTS:
+			var id := str((eq as Dictionary).get(slot, "none"))
+			if id != "none" and slot_of(id) == slot and unlocked_costumes.has(id):
+				equipped_costumes[slot] = id
+	var legacy := str(d.get("equipped_costume", "none"))
+	var legacy_slot := slot_of(legacy)
+	if legacy_slot != "" and unlocked_costumes.has(legacy) and equipped_costumes[legacy_slot] == "none":
+		equipped_costumes[legacy_slot] = legacy
 	selected_character = str(d.get("selected_character", "cat"))
+	if not CHARACTERS.has(selected_character):
+		selected_character = "cat"
 	upgrade_levels = DEFAULT_UPGRADES.duplicate()
 	var up: Variant = d.get("upgrade_levels", {})
 	if up is Dictionary:

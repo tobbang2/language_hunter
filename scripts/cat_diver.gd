@@ -11,7 +11,7 @@ const MIN_Y := 175.0           # 수면 아래 유영 제한: 이보다 위로�
 const FLOOR_MARGIN := 50.0     # 활성 영역 바닥에서 이만큼 위까지만
 const WORLD_W := 3415.0
 const WORLD_H := 2560.0
-const BODY_MARGIN := 24.0      # 월드 가장자리 여유 (스프라이트 절반)
+const BODY_MARGIN := 32.0      # 월드 가장자리 여유 (64x64 스프라이트 절반)
 
 const MAX_SPEED := 170.0
 const ACCEL := 320.0           # 가속·감속 정도
@@ -20,8 +20,9 @@ const MAX_TILT := deg_to_rad(15.0)
 
 const RIPPLE_TIME := 0.5
 const BUBBLE_INTERVAL := 0.22
-const HELMET_TOP := Vector2(9, -13)   # 스프라이트 중심 기준 헬멧 꼭대기 (오른쪽을 볼 때)
-const HELMET_CENTER := Vector2(9, -1) # 스프라이트 중심 기준 헬멧 유리 중심 (오른쪽을 볼 때)
+# 64x64 스프라이트 중심(32,32) 기준 (오른쪽을 볼 때) — PixelArtFactory.HELMET_C (45,30), 반지름 14
+const HELMET_TOP := Vector2(13, -16)  # 헬멧 꼭대기
+const HELMET_CENTER := Vector2(13, -2) # 헬멧 유리 중심
 const EDGE_EPS := 0.5          # 경계에 이만큼 붙으면 그 방향으로 더 못 간다고 본다
 
 # 보트 대기·입수 위치 (보트는 OceanWorld.BOAT_POS 340,135 에서 sin(t*1.6)*1.5 로 출렁인다)
@@ -34,7 +35,8 @@ const HARPOON_RANGES := [110.0, 145.0, 180.0]   # 해파리(floating) 사거리
 const HARPOON_SPEEDS := [520.0, 650.0, 800.0]   # 작살 비행 속도 (px/s)
 const NET_RANGES := [65.0, 95.0, 125.0]         # 조개(bottom) 사거리
 const FIN_SPEED_MULTS := [1.0, 1.2, 1.4]        # 터보 오리발: 유영 속도 배율
-const HAND := Vector2(4, 9)    # 스프라이트 중심 기준 앞발 (오른쪽을 볼 때)
+const HAND := Vector2(6, 13)   # 스프라이트 중심 기준 앞발 (오른쪽을 볼 때)
+const COSTUME_SLOTS := ["outfit", "face", "hat"]   # 아래에서 위로 겹치는 순서
 const ROPE_COLOR := Color("f3e2bd")
 const SPEAK_LEAD := 0.06       # 발음 전 아주 짧은 쉼 (앞소리 잘림 방지)
 # 길잡이 황금 기포
@@ -102,9 +104,13 @@ var harpoon_range: float = HARPOON_RANGES[0]
 var harpoon_speed: float = HARPOON_SPEEDS[0]
 var net_range: float = NET_RANGES[0]
 var speed_mult: float = FIN_SPEED_MULTS[0]
-var equipped_costume := "none"
-var _costume: Sprite2D         # 본체 스프라이트의 자식 "CostumeSprite" (기울기·둥실거림을 그대로 따라간다)
-var _costume_tex := {}         # costume id → ImageTexture 캐시
+var equipped_costumes := {"hat": "none", "face": "none", "outfit": "none"}
+var character := "cat"         # 지금 다이버 친구 (SaveManager.selected_character)
+## 본체 스프라이트의 자식 OutfitSprite → FaceSprite → HatSprite (기울기·둥실거림은 자식이라 자동)
+var _slot_sprites := {}        # slot → Sprite2D
+var _slot_tex := {}            # "slot/id" → ImageTexture 캐시
+var _dress_tween: Tween
+var _applied_once := false
 var _save: Node                # Autoload "SaveManager" (노드로 찾는다 — 없으면 null)
 
 @onready var _light: PointLight2D = get_node_or_null(^"HelmetLight") as PointLight2D
@@ -116,10 +122,12 @@ var _deep_blend := 0.0         # 0 = 원래 밝기, 1 = 심해 어둠 + 헬멧 �
 func _ready() -> void:
 	_sprite = Sprite2D.new()
 	add_child(_sprite)
-	_costume = Sprite2D.new()
-	_costume.name = "CostumeSprite"
-	_costume.visible = false
-	_sprite.add_child(_costume)
+	for slot: String in COSTUME_SLOTS:
+		var layer := Sprite2D.new()
+		layer.name = "%sSprite" % slot.capitalize()      # OutfitSprite / FaceSprite / HatSprite
+		layer.visible = false
+		_sprite.add_child(layer)
+		_slot_sprites[slot] = layer
 	_sfx = AudioStreamPlayer.new()
 	_sfx.stream = _factory.create_bubble_sound()
 	_sfx.volume_db = -4.0
@@ -151,7 +159,8 @@ func _ready() -> void:
 	_save = get_node_or_null(^"/root/SaveManager")
 	if _save:
 		_save.upgrades_changed.connect(func(_l: Dictionary) -> void: apply_upgrades_and_costume())
-		_save.costume_changed.connect(func(_e: String, _u: Array[String]) -> void: apply_upgrades_and_costume())
+		_save.costume_changed.connect(func(_e: Dictionary, _u: Array[String]) -> void: apply_upgrades_and_costume())
+		_save.character_changed.connect(func(_c: String) -> void: apply_upgrades_and_costume())
 	apply_upgrades_and_costume()
 	# 게임은 보트 위 대기 상태로 시작한다
 	position = BOAT_SPOT if not is_diving else _clamp_to_water(position)
@@ -169,10 +178,11 @@ func _ready() -> void:
 ## 싱글(1)/더블(2) 탱크 외형을 즉시 교체한다.
 func set_tank_count(count: int) -> void:
 	tank_count = clampi(count, 1, 2)
-	if not _textures.has(tank_count):
-		_textures[tank_count] = _factory.create_cat_diver_texture(tank_count)
+	var key := "%s_%d" % [character, tank_count]
+	if not _textures.has(key):
+		_textures[key] = _factory.create_diver_texture(character, tank_count)
 	if _sprite:
-		_sprite.texture = _textures[tank_count]
+		_sprite.texture = _textures[key]
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -509,27 +519,62 @@ func prime_tts() -> void:
 
 
 ## 단어 완성 팡파르 "띠리링~"
-## SaveManager 의 장비 레벨·착용 코스튬을 즉시 반영한다 (저장이 바뀔 때마다 자동 호출).
+## SaveManager 의 장비 레벨·친구 캐릭터·3부위 코스튬을 즉시 반영한다 (저장이 바뀔 때마다 자동 호출).
+## 처음 불러올 때를 빼고, 옷이나 친구가 바뀌면 play_dressup_reaction() 으로 반짝 통통 반응한다.
 func apply_upgrades_and_costume() -> void:
 	var lv := {"harpoon": 1, "net": 1, "fins": 1}
-	var costume := "none"
+	var eq := {"hat": "none", "face": "none", "outfit": "none"}
+	var who := "cat"
 	if _save:
 		for k: String in lv:
 			lv[k] = clampi(int(_save.get_level(k)), 1, 3)
-		costume = str(_save.equipped_costume)
+		for slot: String in eq:
+			eq[slot] = str(_save.equipped_in(slot))
+		who = str(_save.selected_character)
 	harpoon_range = HARPOON_RANGES[lv.harpoon - 1]
 	harpoon_speed = HARPOON_SPEEDS[lv.harpoon - 1]
 	net_range = NET_RANGES[lv.net - 1]
 	speed_mult = FIN_SPEED_MULTS[lv.fins - 1]
-	equipped_costume = costume
-	if costume == "none":
-		_costume.visible = false
-	else:
-		if not _costume_tex.has(costume):
-			_costume_tex[costume] = _factory.create_costume_texture(costume)
-		_costume.texture = _costume_tex[costume]
-		_costume.visible = true
-	_costume.flip_h = _sprite.flip_h
+	var changed := eq != equipped_costumes or who != character
+	equipped_costumes = eq
+	if who != character:
+		character = who
+		set_tank_count(tank_count)
+	for slot: String in COSTUME_SLOTS:
+		var layer: Sprite2D = _slot_sprites[slot]
+		var id: String = eq[slot]
+		if id == "none":
+			layer.visible = false
+			continue
+		var key := "%s/%s" % [slot, id]
+		if not _slot_tex.has(key):
+			_slot_tex[key] = _factory.create_slot_costume_texture(slot, id)
+		layer.texture = _slot_tex[key]
+		layer.visible = true
+	_sync_layers()
+	if changed and _applied_once:
+		play_dressup_reaction()
+	_applied_once = true
+
+
+## 옷을 입거나 친구가 바뀌면: 반짝임과 함께 찌그러졌다 통통 튀어 돌아온다.
+func play_dressup_reaction() -> void:
+	if _dress_tween:
+		_dress_tween.kill()
+	_sprite.scale = Vector2.ONE
+	var tw := create_tween()
+	_dress_tween = tw
+	tw.tween_property(_sprite, "scale", Vector2(1.25, 0.8), 0.08)
+	tw.tween_property(_sprite, "scale", Vector2(0.88, 1.18), 0.1)
+	tw.tween_property(_sprite, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	celebrate(0.35)
+	_sfx.play()
+
+
+## 코스튬 레이어를 본체와 같은 방향으로 (기울기·위치는 자식이라 자동)
+func _sync_layers() -> void:
+	for slot: String in COSTUME_SLOTS:
+		(_slot_sprites[slot] as Sprite2D).flip_h = _sprite.flip_h
 
 
 ## 도구의 현재 강화 레벨 ("harpoon" / "net")
@@ -619,7 +664,7 @@ func _process(delta: float) -> void:
 	else:
 		idle_time = 0.0
 	_update_hints(delta)
-	_costume.flip_h = _sprite.flip_h          # 코스튬도 본체와 같은 방향을 본다
+	_sync_layers()                            # 코스튬도 본체와 같은 방향을 본다
 	if is_diving:
 		_update_swim(delta)
 	elif not _entering:

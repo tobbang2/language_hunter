@@ -190,7 +190,10 @@ func _ready() -> void:
 		_save.words_changed.connect(func(_w: Array[String]) -> void: _refresh_dex())
 		_save.pearls_changed.connect(func(_t: int) -> void: _refresh_shop())
 		_save.upgrades_changed.connect(func(_l: Dictionary) -> void: _refresh_shop())
-		_save.costume_changed.connect(func(_e: String, _u: Array[String]) -> void: _refresh_shop())
+		_save.costume_changed.connect(func(_e: Dictionary, _u: Array[String]) -> void: _refresh_shop())
+		_save.character_changed.connect(func(_c: String) -> void:
+			_shop_tex["body"] = PixelArtFactory.new().create_diver_texture(_c, 1)
+			_refresh_shop())
 	_refresh_pearl_label()
 	_refresh_dex()
 	_refresh_shop()
@@ -878,12 +881,14 @@ func _build_dex_page(page: Control) -> void:
 ## [상점·친구]: 위 [장비 강화] 3장 + 아래 [코스튬 옷장] 5장 (세로 스크롤)
 func _build_shop_page(page: Control) -> void:
 	var f := PixelArtFactory.new()
-	_shop_tex["cat"] = f.create_cat_diver_texture(1)
+	# (임시 호환) 2차 옷장 개편 전까지: 지금 친구 + 각 부위 아이템을 64x64 그대로 겹친 미리보기
+	var who := str(_save.selected_character) if _save else "cat"
+	_shop_tex["body"] = f.create_diver_texture(who, 1)
 	_shop_tex["harpoon"] = f.create_harpoon_texture()
 	_shop_tex["net"] = f.create_net_texture()
 	for id: String in SAVE_SCRIPT.COSTUME_ORDER:
 		if id != "none":
-			_shop_tex[id] = f.create_costume_texture(id)
+			_shop_tex[id] = f.create_slot_costume_texture(SAVE_SCRIPT.slot_of(id), id)
 	_sfx_upgrade = _hud_player(f.create_upgrade_sound(), -3.0)
 	_sfx_no = _hud_player(f.create_bounce_sound(), -4.0)
 	_sfx_pop = _hud_player(f.create_bubble_sound(), -4.0)
@@ -927,9 +932,9 @@ func _build_shop_page(page: Control) -> void:
 		var card := _shop_card(COSTUME_CARD)
 		card.draw.connect(_draw_costume_card.bind(card, id))
 		var name_lb := _shop_label(str(SAVE_SCRIPT.COSTUMES[id].name), FONT_S, C_TEXT_DARK,
-				Vector2(0, 58), Vector2(COSTUME_CARD.x, 18), HORIZONTAL_ALIGNMENT_CENTER)
+				Vector2(0, 66), Vector2(COSTUME_CARD.x, 18), HORIZONTAL_ALIGNMENT_CENTER)
 		card.add_child(name_lb)
-		var btn := _shop_button(Vector2(8, 84), Vector2(108, 26))
+		var btn := _shop_button(Vector2(8, 88), Vector2(108, 24))
 		btn.pressed.connect(_on_costume_pressed.bind(id))
 		card.add_child(btn)
 		grid.add_child(card)
@@ -1020,15 +1025,15 @@ func _draw_equip_card(card: Control, type: String) -> void:
 func _draw_costume_card(card: Control, id: String) -> void:
 	var w := int(COSTUME_CARD.x)
 	var h := int(COSTUME_CARD.y)
-	var equipped := _save != null and str(_save.equipped_costume) == id
+	var equipped := _costume_worn(id)
 	if equipped:
 		_px(card, -3, -3, w + 6, h + 6, C_GOLD)
 	_px(card, 0, 0, w, h, C_WOOD_EDGE)
 	_px(card, 1, 1, w - 2, h - 2, Color("d6f2ff") if equipped else C_CARD)
 	_px(card, 1, h - 4, w - 2, 3, C_CARD_SHADE)
-	# 고양이 + 코스튬 미리보기 (48x48 그대로 겹쳐 입힌다)
-	var at := Vector2(roundf((w - 48) * 0.5), 6)
-	card.draw_texture(_shop_tex["cat"], at)
+	# 친구 + 이 아이템 미리보기 (64x64 그대로 겹쳐 입힌다)
+	var at := Vector2(roundf((w - 64) * 0.5), 2)
+	card.draw_texture(_shop_tex["body"], at)
 	if _shop_tex.has(id):
 		card.draw_texture(_shop_tex[id], at)
 
@@ -1052,8 +1057,10 @@ func _refresh_shop() -> void:
 	for id: String in _shop_costume:
 		var c: Dictionary = _shop_costume[id]
 		var btn: Button = c.btn
-		if str(_save.equipped_costume) == id:
-			_set_shop_button(btn, "착용 중", "gold", false)
+		if id == "none":
+			_set_shop_button(btn, "착용 중" if _costume_worn(id) else "모두 벗기", "gold" if _costume_worn(id) else "blue", false)
+		elif _costume_worn(id):
+			_set_shop_button(btn, "착용 중", "gold", false)        # 한 번 더 누르면 그 부위만 벗는다
 		elif bool(_save.has_costume(id)):
 			_set_shop_button(btn, "착용하기", "blue", false)
 		else:
@@ -1061,6 +1068,18 @@ func _refresh_shop() -> void:
 			_set_shop_button(btn, "진주 %d개" % price, "green" if pearls >= price else "gray", true)
 		(c.card as Control).queue_redraw()
 	_refresh_tool_label()
+
+
+## 이 아이템을 입고 있는지 ("none" = 세 부위가 모두 비었는지)
+func _costume_worn(id: String) -> bool:
+	if _save == null:
+		return id == "none"
+	if id == "none":
+		for slot: String in SAVE_SCRIPT.SLOTS:
+			if str(_save.equipped_in(slot)) != "none":
+				return false
+		return true
+	return bool(_save.is_equipped(id))
 
 
 func _set_shop_button(btn: Button, text: String, tone: String, pearl: bool) -> void:
@@ -1106,11 +1125,19 @@ func _on_costume_pressed(id: String) -> void:
 	if _save == null:
 		return
 	var c: Dictionary = _shop_costume[id]
-	if bool(_save.has_costume(id)):
-		if str(_save.equipped_costume) != id:
-			_save.equip_costume(id)                        # 보트 위 캐릭터 외형이 바로 바뀐다
-			_sfx_pop.play()
-			_pop(c.card)
+	var slot: String = SAVE_SCRIPT.slot_of(id)
+	if id == "none":
+		_save.unequip_all()                            # 기본 헬멧 = 세 부위 모두 벗기
+		_sfx_pop.play()
+		_pop(c.card)
+	elif bool(_save.has_costume(id)):
+		# 착용 토글: 입고 있으면 그 부위만 벗고, 아니면 그 부위에 입는다 (다른 부위는 그대로)
+		if bool(_save.is_equipped(id)):
+			_save.unequip_slot(slot)
+		else:
+			_save.equip_slot_item(slot, id)        # 보트 위 캐릭터 외형이 바로 바뀐다
+		_sfx_pop.play()
+		_pop(c.card)
 	elif _save.unlock_costume(id):
 		_sfx_upgrade.play()
 		_pop(c.card)

@@ -2,9 +2,23 @@ class_name PixelArtFactory
 extends RefCounted
 ## 외부 이미지·오디오 파일 없이 코드로 도트 텍스처와 효과음을 만드는 팩토리.
 
-const SPRITE_SIZE := 48
+const SPRITE_SIZE := 64
+## 64x64 다이버 기준점 (오른쪽을 보고 수평으로 헤엄치는 그림). 코스튬 오버레이도 같은 좌표에 그린다.
+const HELMET_C := Vector2i(45, 30)   # 유리 헬멧 중심
+const HELMET_R := 14
+const HEAD_R := 10
+const EYE_L := Vector2i(40, 27)      # 왼쪽 눈 (2x3) 왼쪽 위
+const EYE_R := Vector2i(49, 27)
+## 캐릭터별 털 팔레트: [기본, 그늘, 밝은 주둥이, 귀 안쪽/볼]
+const CHAR_PAL := {
+	"cat": [Color("f0932b"), Color("c2611a"), Color("ffe2b8"), Color("ffa8b8")],
+	"rabbit": [Color("f4f1ec"), Color("c9c2bb"), Color("ffffff"), Color("ffb3c6")],
+	"otter": [Color("8a5a3c"), Color("5e3a22"), Color("e9cba7"), Color("d98f7a")],
+	"koala": [Color("9aa3ad"), Color("6e7781"), Color("dfe4ea"), Color("f2c5d0")],
+	"bear": [Color("a0652f"), Color("6b4423"), Color("e0b883"), Color("e89a8a")],
+}
 
-# 고양이 다이버 팔레트
+# 다이버 공용 팔레트 (털 색은 CHAR_PAL)
 const C_OUTLINE := Color("10203a")
 const C_SUIT := Color("2f6fd6")
 const C_SUIT_DARK := Color("1f4a9e")
@@ -17,122 +31,142 @@ const C_TANK_DARK := Color("c9961a")
 const C_STRAP := Color("3a3f4a")
 const C_METAL := Color("9aa7b8")
 const C_METAL_DARK := Color("5d6878")
-const C_FUR := Color("f0932b")
-const C_FUR_DARK := Color("c2611a")
-const C_FUR_LIGHT := Color("ffe2b8")
-const C_EAR_IN := Color("ffa8b8")
 const C_EYE := Color("1a1a2e")
 const C_GLASS := Color(0.75, 0.93, 1.0, 0.30)
 const C_GLASS_RIM := Color(0.88, 0.97, 1.0, 0.95)
 const C_GLINT := Color(1.0, 1.0, 1.0, 0.85)
 
 
-# ───────────────────────── 고양이 다이버 텍스처 ─────────────────────────
+# ───────────────────────── 다이버 텍스처 (64x64, 5종 캐릭터) ─────────────────────────
 
-## 오른쪽을 보고 수평으로 헤엄치는 48x48 고양이 다이버. tank_count 는 1(싱글) 또는 2(더블).
-func create_cat_diver_texture(tank_count: int) -> ImageTexture:
-	var img := Image.create(SPRITE_SIZE, SPRITE_SIZE, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-
+## 오른쪽을 보고 수평으로 헤엄치는 64x64 동물 다이버. char_id: cat/rabbit/otter/koala/bear, tank_count: 1 또는 2.
+func create_diver_texture(char_id: String, tank_count: int) -> ImageTexture:
+	var pal: Array = CHAR_PAL.get(char_id, CHAR_PAL["cat"])
+	var img := _blank(SPRITE_SIZE, SPRITE_SIZE)
 	_draw_tanks(img, clampi(tank_count, 1, 2))
-
-	# 오리발 (뒤쪽 = 왼쪽 끝)
-	_rect(img, 1, 19, 6, 7, C_FIN)
-	_rect(img, 1, 29, 6, 7, C_FIN)
-	_rect(img, 1, 19, 2, 7, C_FIN_DARK)
-	_rect(img, 1, 29, 2, 7, C_FIN_DARK)
-	# 다리
-	_rect(img, 7, 21, 7, 4, C_SUIT)
-	_rect(img, 7, 30, 7, 4, C_SUIT)
-	_rect(img, 7, 24, 7, 1, C_SUIT_DARK)
-	_rect(img, 7, 33, 7, 1, C_SUIT_DARK)
-	# 몸통 (잠수복)
-	_rect(img, 13, 20, 11, 14, C_SUIT)
-	_rect(img, 12, 21, 1, 12, C_SUIT)
-	_rect(img, 13, 31, 11, 3, C_SUIT_DARK)
-	_rect(img, 14, 23, 9, 2, C_SUIT_LIGHT)  # 가슴 줄무늬
-	# 헬멧 목 링(황동빛 금속)
-	_rect(img, 22, 19, 3, 14, C_METAL)
-	_rect(img, 22, 19, 1, 14, C_METAL_DARK)
-
-	# 유리 헬멧 — 먼저 은은한 유리색을 깔고 그 안에 얼굴을 그린다
-	var hc := Vector2i(33, 23)
-	_disc(img, hc.x, hc.y, 11, C_GLASS)
-	_draw_cat_face(img, hc)
-	_ring(img, hc.x, hc.y, 11, C_GLASS_RIM)
-	# 유리 반사광 (좌상단 호)
-	for p in [Vector2i(27, 15), Vector2i(28, 14), Vector2i(29, 13), Vector2i(30, 13),
-			Vector2i(26, 17), Vector2i(26, 16)]:
+	# 오리발 · 다리 · 몸통 (파란 잠수복)
+	for fy in [26, 39]:
+		_rect(img, 1, fy, 8, 9, C_FIN)
+		_rect(img, 1, fy, 2, 9, C_FIN_DARK)
+	for ly in [28, 40]:
+		_rect(img, 9, ly, 10, 5, C_SUIT)
+		_rect(img, 9, ly + 4, 10, 1, C_SUIT_DARK)
+	_rect(img, 17, 26, 15, 19, C_SUIT)
+	_rect(img, 16, 28, 1, 15, C_SUIT)
+	_rect(img, 17, 41, 15, 4, C_SUIT_DARK)
+	_rect(img, 19, 30, 12, 3, C_SUIT_LIGHT)
+	# 헬멧 목 링
+	_rect(img, 30, 24, 4, 20, C_METAL)
+	_rect(img, 30, 24, 1, 20, C_METAL_DARK)
+	# 유리 헬멧 + 얼굴
+	var hc := HELMET_C
+	_disc(img, hc.x, hc.y, HELMET_R, C_GLASS)
+	_draw_face(img, char_id, pal)
+	_ring(img, hc.x, hc.y, HELMET_R, C_GLASS_RIM)
+	for p in [Vector2i(37, 20), Vector2i(38, 19), Vector2i(39, 18), Vector2i(40, 18), Vector2i(36, 22), Vector2i(36, 21)]:
 		_blend(img, p.x, p.y, C_GLINT)
-	_blend(img, 39, 29, C_GLINT)
-
-	# 앞으로 뻗은 팔과 고양이 앞발 (헬멧 앞에 그려야 보인다)
-	_rect(img, 18, 32, 9, 3, C_SUIT)
-	_rect(img, 18, 34, 9, 1, C_SUIT_DARK)
-	_rect(img, 27, 32, 3, 3, C_FUR)
-	_px(img, 29, 34, C_FUR_LIGHT)
-
+	_blend(img, 52, 38, C_GLINT)
+	# 앞으로 뻗은 팔 + 털 앞발 (헬멧 앞에)
+	_rect(img, 24, 43, 12, 4, C_SUIT)
+	_rect(img, 24, 46, 12, 1, C_SUIT_DARK)
+	_rect(img, 36, 43, 4, 4, pal[0])
+	_px(img, 38, 45, pal[2])
 	_outline(img, C_OUTLINE)
 	return ImageTexture.create_from_image(img)
 
 
+## (호환) 고양이 다이버
+func create_cat_diver_texture(tank_count: int) -> ImageTexture:
+	return create_diver_texture("cat", tank_count)
+
+
 func _draw_tanks(img: Image, tank_count: int) -> void:
 	if tank_count >= 2:
-		# 뒤쪽 탱크: 위로 6px, 오른쪽으로 2px 어긋나게 나란히 (아랫면 그림자가 경계선이 된다)
-		_tank(img, 11, 8)
-	_tank(img, 9, 14)
-	# 고정 스트랩
-	var top := 8 if tank_count >= 2 else 14
-	for sx in [13, 19]:
-		_rect(img, sx, top, 2, 20 - top, C_STRAP)
-	# 레귤레이터 밸브 → 헬멧 호스
-	_rect(img, 23, 15, 2, 3, C_METAL)
-	_px(img, 25, 16, C_METAL_DARK)
-	_px(img, 26, 17, C_METAL_DARK)
+		_tank(img, 15, 9)                    # 뒤쪽 탱크 (위로 8px, 오른쪽으로 3px)
+	_tank(img, 12, 17)
+	var top := 9 if tank_count >= 2 else 17
+	for sx in [17, 25]:                      # 고정 스트랩
+		_rect(img, sx, top, 2, 26 - top, C_STRAP)
+	_rect(img, 31, 19, 3, 4, C_METAL)        # 레귤레이터 → 헬멧 호스
+	_px(img, 34, 21, C_METAL_DARK)
+	_px(img, 35, 22, C_METAL_DARK)
 
 
-## 가로로 누운 산소통 하나 (14x6)
+## 가로로 누운 산소통 하나 (20x8)
 func _tank(img: Image, x: int, y: int) -> void:
-	_rect(img, x + 1, y, 12, 6, C_TANK)
-	_rect(img, x, y + 1, 14, 4, C_TANK)
-	_rect(img, x + 1, y + 1, 11, 1, C_TANK_LIGHT)
-	_rect(img, x + 1, y + 5, 12, 1, C_TANK_DARK)
-	_rect(img, x + 13, y + 1, 1, 4, C_TANK_DARK)
+	_rect(img, x + 1, y, 18, 8, C_TANK)
+	_rect(img, x, y + 1, 20, 6, C_TANK)
+	_rect(img, x + 2, y + 1, 15, 2, C_TANK_LIGHT)
+	_rect(img, x + 1, y + 7, 18, 1, C_TANK_DARK)
+	_rect(img, x + 19, y + 1, 1, 6, C_TANK_DARK)
 
 
-func _draw_cat_face(img: Image, c: Vector2i) -> void:
-	# 귀
-	for i in 4:
-		_rect(img, c.x - 6 + i, c.y - 8 + i, 4 - i, 1, C_FUR)
-		_rect(img, c.x + 3, c.y - 8 + i, 4 - i, 1, C_FUR)
-	_px(img, c.x - 5, c.y - 6, C_EAR_IN)
-	_px(img, c.x + 4, c.y - 6, C_EAR_IN)
-	# 머리
-	_disc(img, c.x, c.y, 7, C_FUR)
-	# 치즈 태비 줄무늬 (이마 3줄 + 볼 양옆)
-	_rect(img, c.x - 3, c.y - 7, 1, 3, C_FUR_DARK)
-	_rect(img, c.x, c.y - 7, 1, 4, C_FUR_DARK)
-	_rect(img, c.x + 3, c.y - 7, 1, 3, C_FUR_DARK)
-	_rect(img, c.x - 7, c.y - 1, 2, 1, C_FUR_DARK)
-	_rect(img, c.x - 7, c.y + 1, 2, 1, C_FUR_DARK)
-	_rect(img, c.x + 6, c.y - 1, 2, 1, C_FUR_DARK)
-	_rect(img, c.x + 6, c.y + 1, 2, 1, C_FUR_DARK)
-	# 주둥이
-	_rect(img, c.x - 3, c.y + 2, 7, 3, C_FUR_LIGHT)
-	_rect(img, c.x - 2, c.y + 5, 5, 1, C_FUR_LIGHT)
-	# 눈
-	_rect(img, c.x - 4, c.y - 2, 2, 3, C_EYE)
-	_rect(img, c.x + 3, c.y - 2, 2, 3, C_EYE)
-	_px(img, c.x - 4, c.y - 2, Color.WHITE)
-	_px(img, c.x + 3, c.y - 2, Color.WHITE)
+## 헬멧 안 얼굴: 귀(캐릭터별) → 머리 → 주둥이 → 눈·코·입·볼 → 캐릭터별 장식
+func _draw_face(img: Image, char_id: String, pal: Array) -> void:
+	var c := HELMET_C
+	var fur: Color = pal[0]
+	var dark: Color = pal[1]
+	var light: Color = pal[2]
+	var inner: Color = pal[3]
+	match char_id:
+		"rabbit":                            # 길쭉하게 선 두 귀
+			for ex in [c.x - 6, c.x + 3]:
+				_rect(img, ex, c.y - 15, 4, 8, fur)
+				_rect(img, ex + 1, c.y - 14, 2, 6, inner)
+		"koala":                             # 크고 둥근 복슬 귀
+			for ex in [c.x - 9, c.x + 9]:
+				_disc(img, ex, c.y - 6, 4, fur)
+				_disc(img, ex, c.y - 6, 2, light)
+		"otter":                             # 작고 둥근 귀
+			for ex in [c.x - 8, c.x + 8]:
+				_disc(img, ex, c.y - 8, 2, dark)
+		"bear":                              # 둥근 곰 귀
+			for ex in [c.x - 7, c.x + 7]:
+				_disc(img, ex, c.y - 8, 3, fur)
+				_disc(img, ex, c.y - 8, 1, inner)
+		_:                                   # 고양이: 뾰족한 세모 귀
+			for i in 5:
+				_rect(img, c.x - 9 + i, c.y - 12 + i, 5 - i, 1, fur)
+				_rect(img, c.x + 5, c.y - 12 + i, 5 - i, 1, fur)
+			_px(img, c.x - 8, c.y - 10, inner)
+			_px(img, c.x + 6, c.y - 10, inner)
+	_disc(img, c.x, c.y, HEAD_R, fur)
+	# 주둥이 (수달은 넓게)
+	if char_id == "otter":
+		_rect(img, c.x - 6, c.y + 1, 13, 6, light)
+	else:
+		_rect(img, c.x - 4, c.y + 2, 9, 4, light)
+		_rect(img, c.x - 3, c.y + 6, 7, 1, light)
+	# 눈 (2x3 + 반짝임)
+	for e: Vector2i in [EYE_L, EYE_R]:
+		_rect(img, e.x, e.y, 2, 3, C_EYE)
+		_px(img, e.x, e.y, Color.WHITE)
 	# 코·입
-	_rect(img, c.x, c.y + 2, 1, 1, C_EAR_IN)
-	_px(img, c.x - 1, c.y + 3, C_FUR_DARK)
-	_px(img, c.x + 1, c.y + 3, C_FUR_DARK)
-	# 수염 (헬멧 안쪽까지)
-	for wy in [c.y + 2, c.y + 4]:
-		_rect(img, c.x - 9, wy, 3, 1, Color(1, 1, 1, 0.8))
-		_rect(img, c.x + 7, wy, 3, 1, Color(1, 1, 1, 0.8))
+	if char_id == "koala":
+		_rect(img, c.x - 1, c.y, 3, 4, Color("2b2b33"))
+	elif char_id == "otter" or char_id == "bear":
+		_rect(img, c.x - 1, c.y + 2, 3, 2, Color("2b2b33"))
+	else:
+		_rect(img, c.x, c.y + 2, 1, 1, inner)
+	_px(img, c.x - 1, c.y + 4, dark)
+	_px(img, c.x + 1, c.y + 4, dark)
+	# 볼
+	_rect(img, c.x - 8, c.y + 2, 2, 1, inner)
+	_rect(img, c.x + 7, c.y + 2, 2, 1, inner)
+	# 캐릭터별 장식
+	match char_id:
+		"cat":                               # 이마 줄무늬 + 수염
+			for sx in [c.x - 3, c.x, c.x + 3]:
+				_rect(img, sx, c.y - 10, 1, 4 if sx == c.x else 3, dark)
+			for wy in [c.y + 3, c.y + 5]:
+				_rect(img, c.x - 13, wy, 4, 1, Color(1, 1, 1, 0.8))
+				_rect(img, c.x + 10, wy, 4, 1, Color(1, 1, 1, 0.8))
+		"otter":                             # 수염
+			for wy in [c.y + 3, c.y + 5]:
+				_rect(img, c.x - 12, wy, 4, 1, Color(1, 1, 1, 0.7))
+				_rect(img, c.x + 9, wy, 4, 1, Color(1, 1, 1, 0.7))
+		"rabbit":                            # 앞니
+			_rect(img, c.x, c.y + 5, 1, 2, Color.WHITE)
 
 
 # ───────────────────────── 글자 생물 ─────────────────────────
@@ -239,69 +273,120 @@ func create_net_texture() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-# ───────────────────────── 코스튬 오버레이 ─────────────────────────
-# 48x48 투명 레이어. 캐릭터 스프라이트(오른쪽을 보는 48x48, 헬멧 중심 (33,23) 반지름 11,
-# 목 링 x 22~24)에 그대로 겹쳐 입는다. 같은 규격의 다른 동물 캐릭터에도 공용.
+# ───────────────────────── 3부위 코스튬 오버레이 (64x64) ─────────────────────────
+# 다이버와 같은 64x64 투명 캔버스·같은 기준점(HELMET_C, EYE_L/R)에 그려 그대로 겹쳐 입는다.
+# 5종 캐릭터 모두 같은 규격이라 어떤 친구에게도 맞는다. 레이어 순서: outfit → face → hat.
 
-const COSTUME_HELMET := Vector2i(33, 23)
-
-## costume_id: "crown" / "explorer_hat" / "goggles" / "scarf". 모르는 id 나 "none" 이면 빈 레이어.
-func create_costume_texture(costume_id: String) -> ImageTexture:
+## slot: "hat" / "face" / "outfit". 모르는 id·"none" 이면 빈 레이어.
+func create_slot_costume_texture(slot: String, item_id: String) -> ImageTexture:
 	var img := _blank(SPRITE_SIZE, SPRITE_SIZE)
-	var h := COSTUME_HELMET
-	match costume_id:
-		"crown":
-			# 헬멧 꼭대기(y 12) 위 황금 왕관: 띠 + 뾰족 3개 + 보석
+	var c := HELMET_C
+	var outline := true
+	match [slot, item_id]:
+		["hat", "crown"]:                    # 헬멧 위 황금 왕관 + 보석
 			var gold := Color("ffd23f")
-			_rect(img, h.x - 6, 8, 13, 4, gold)
-			_rect(img, h.x - 6, 11, 13, 1, Color("c98a12"))
+			_rect(img, c.x - 8, 11, 17, 5, gold)
+			_rect(img, c.x - 8, 15, 17, 1, Color("c98a12"))
+			_rect(img, c.x - 7, 11, 15, 1, Color("fff3a8"))
 			for i in 3:
-				var px := h.x - 6 + i * 6
-				_rect(img, px, 5, 1, 3, gold)
-				_rect(img, px - 1, 6, 3, 2, gold)
-				_px(img, px, 4, Color("fff3a8"))
-			_rect(img, h.x - 5, 8, 11, 1, Color("fff3a8"))
-			_px(img, h.x - 3, 9, Color("ff4d6d"))
-			_px(img, h.x, 9, Color("4dabf7"))
-			_px(img, h.x + 3, 9, Color("51cf66"))
-		"explorer_hat":
-			# 갈색 탐험가 챙모자: 넓은 챙 + 둥근 꼭대기 + 진한 띠
-			var brown := Color("a0652f")
-			_rect(img, h.x - 11, 11, 23, 2, Color("8a5426"))
-			_rect(img, h.x - 7, 5, 15, 6, brown)
-			_rect(img, h.x - 6, 4, 13, 1, brown)
-			_rect(img, h.x - 7, 9, 15, 2, Color("5a3a22"))
-			_rect(img, h.x - 5, 5, 4, 1, Color("c08347"))
-			_px(img, h.x + 5, 9, Color("ffd23f"))           # 띠 장식
-		"goggles":
-			# 무지개빛 별 수경: 두 눈(헬멧 안 고양이 눈) 위 무지개 테 + 끈
-			for e in [Vector2i(h.x - 4, h.y - 1), Vector2i(h.x + 3, h.y - 1)]:
-				for dy in range(-3, 4):
-					for dx in range(-3, 4):
+				var px := c.x - 8 + i * 8
+				_rect(img, px, 7, 1, 4, gold)
+				_rect(img, px - 1, 8, 3, 3, gold)
+				_px(img, px, 6, Color("fff3a8"))
+			_rect(img, c.x - 4, 12, 2, 2, Color("ff4d6d"))
+			_rect(img, c.x, 12, 2, 2, Color("4dabf7"))
+			_rect(img, c.x + 4, 12, 2, 2, Color("51cf66"))
+		["hat", "explorer_hat"]:             # 넓은 챙 + 둥근 꼭대기 + 진한 띠
+			_rect(img, c.x - 15, 14, 31, 3, Color("8a5426"))
+			_rect(img, c.x - 9, 5, 19, 9, Color("a0652f"))
+			_rect(img, c.x - 8, 4, 17, 1, Color("a0652f"))
+			_rect(img, c.x - 9, 11, 19, 3, Color("5a3a22"))
+			_rect(img, c.x - 7, 6, 5, 1, Color("c08347"))
+			_rect(img, c.x + 6, 11, 2, 2, Color("ffd23f"))
+		["hat", "gat"]:                      # 한국 전통 갓: 아주 넓은 얇은 챙 + 높은 원통 + 구슬 갓끈
+			var black := Color(0.1, 0.1, 0.13, 0.95)
+			_rect(img, c.x - 18, 15, 37, 2, Color(0.12, 0.12, 0.15, 0.85))
+			_rect(img, c.x - 6, 3, 13, 12, black)
+			_rect(img, c.x - 5, 2, 11, 1, black)
+			_rect(img, c.x - 5, 4, 1, 9, Color(0.35, 0.35, 0.42, 0.9))   # 윤기
+			_rect(img, c.x - 6, 12, 13, 1, Color(0.25, 0.25, 0.3, 0.95))
+			for k in 8:                                                  # 갓끈 (호박 구슬)
+				_rect(img, c.x + 12 - k, 18 + k * 3, 2, 2, Color("d9a441"))
+		["face", "goggles"]:                 # 무지개빛 별 수경
+			for e: Vector2i in [EYE_L, EYE_R]:
+				var ec := e + Vector2i(1, 1)
+				for dy in range(-4, 5):
+					for dx in range(-4, 5):
 						var d := Vector2(dx, dy).length()
-						if d <= 1.6:
-							_px(img, e.x + dx, e.y + dy, Color(0.8, 0.95, 1.0, 0.55))
-						elif d <= 3.2:
-							var hue := fposmod(Vector2(dx, dy).angle() / TAU, 1.0)
-							_px(img, e.x + dx, e.y + dy, Color.from_hsv(hue, 0.7, 1.0))
-				_px(img, e.x - 1, e.y - 1, Color.WHITE)        # 별 반짝임
-			_rect(img, h.x - 1, h.y - 1, 2, 1, Color("ff6bd5"))   # 콧등 다리
-			_rect(img, h.x - 11, h.y - 2, 4, 2, Color("9775fa"))  # 뒤로 감기는 끈
-		"scarf":
-			# 빨간 히어로 머플러: 목 링을 감싸고 뒤로 휘날리는 꼬리
+						if d <= 2.2:
+							_px(img, ec.x + dx, ec.y + dy, Color(0.8, 0.95, 1.0, 0.5))
+						elif d <= 4.2:
+							_px(img, ec.x + dx, ec.y + dy, Color.from_hsv(fposmod(Vector2(dx, dy).angle() / TAU, 1.0), 0.7, 1.0))
+				_px(img, ec.x - 1, ec.y - 2, Color.WHITE)
+			_rect(img, c.x - 1, c.y - 2, 3, 1, Color("ff6bd5"))
+			_rect(img, c.x - 14, c.y - 3, 6, 2, Color("9775fa"))
+		["face", "heart_glasses"]:           # 하트 선글라스
+			var red := Color("ff4d8d")
+			for e: Vector2i in [EYE_L, EYE_R]:
+				var hx := e.x - 3
+				var hy := e.y - 2
+				_rect(img, hx, hy, 3, 2, red)
+				_rect(img, hx + 5, hy, 3, 2, red)
+				_rect(img, hx - 1, hy + 1, 10, 3, red)
+				_rect(img, hx, hy + 4, 8, 1, red)
+				_rect(img, hx + 1, hy + 5, 6, 1, red)
+				_rect(img, hx + 2, hy + 6, 4, 1, red)
+				_rect(img, hx + 3, hy + 7, 2, 1, red)
+				_px(img, hx + 1, hy + 1, Color("ffd0e0"))
+			_rect(img, c.x - 1, c.y - 2, 3, 1, Color("3a1f2e"))
+			_rect(img, c.x - 14, c.y - 2, 5, 1, Color("3a1f2e"))
+		["face", "blush"]:                   # 반짝이 볼터치 (부드럽게 — 외곽선 없이)
+			outline = false
+			for bx in [c.x - 9, c.x + 6]:
+				_rect(img, bx, c.y + 2, 4, 2, Color(1.0, 0.45, 0.6, 0.85))
+				_px(img, bx + 1, c.y + 2, Color(1, 0.8, 0.88, 0.95))
+			for st in [Vector2i(c.x - 12, c.y - 1), Vector2i(c.x + 11, c.y + 6), Vector2i(c.x + 9, c.y - 2)]:
+				_px(img, st.x, st.y, Color("fff27a"))
+				_px(img, st.x - 1, st.y, Color(1, 1, 1, 0.9))
+				_px(img, st.x + 1, st.y, Color(1, 1, 1, 0.9))
+				_px(img, st.x, st.y - 1, Color(1, 1, 1, 0.9))
+				_px(img, st.x, st.y + 1, Color(1, 1, 1, 0.9))
+		["outfit", "scarf"]:                 # 빨간 히어로 머플러 (목에 감고 뒤로 휘날림)
 			var red := Color("d9342b")
 			var red_d := Color("a01e1a")
-			_rect(img, 20, 27, 8, 5, red)
-			_rect(img, 20, 31, 8, 1, red_d)
-			_rect(img, 21, 28, 6, 1, Color("ff6b5b"))
-			for i in 12:                                        # 꼬리 (왼쪽 뒤로 물결)
-				var tx := 19 - i
-				var ty := 28 + roundi(sin(i * 0.8) * 1.5) + int(i / 4.0)
-				_rect(img, tx, ty, 1, 3, red if i % 3 != 2 else red_d)
-			_rect(img, 7, 31, 1, 2, Color("ffd23f"))            # 술
-	if img.is_invisible():
-		return ImageTexture.create_from_image(img)
-	_outline(img, C_OUTLINE)
+			# 헬멧과 몸이 만나는 목(링 x 30~33, y 24~)을 감싸고, 등 위로 길게 휘날린다
+			_rect(img, 28, 24, 8, 8, red)
+			_rect(img, 28, 31, 8, 1, red_d)
+			_rect(img, 29, 25, 6, 1, Color("ff6b5b"))
+			for i in 16:
+				var tx := 27 - i
+				var ty := 25 + roundi(sin(i * 0.7) * 2.0) - int(i / 6.0)
+				_rect(img, tx, ty, 1, 4, red if i % 3 != 2 else red_d)
+			_rect(img, 11, 22, 1, 3, Color("ffd23f"))
+		["outfit", "turtle_shell"]:          # 거북이 등껍질 백팩 (등 위 초록 돔 + 육각 무늬)
+			var green := Color("5aa344")
+			for dy in range(-9, 4):
+				var half := int(sqrt(maxf(0.0, 1.0 - pow(dy / 9.5, 2.0))) * 13.0)
+				_rect(img, 23 - half, 24 + dy, half * 2 + 1, 1, green)
+			_rect(img, 11, 27, 25, 2, Color("c9b45a"))
+			for hx in [16, 23, 30]:
+				_rect(img, hx - 2, 18, 5, 1, Color("2f5f2a"))
+				_rect(img, hx - 3, 19, 1, 4, Color("2f5f2a"))
+				_rect(img, hx + 3, 19, 1, 4, Color("2f5f2a"))
+				_rect(img, hx - 2, 23, 5, 1, Color("2f5f2a"))
+			_rect(img, 14, 16, 4, 1, Color("8fd07a"))
+		["outfit", "angel_wings"]:           # 등에서 위·뒤로 펼친 하얀 천사 날개
+			for i in 6:
+				var wx := 22 - i * 3
+				var wy := 4 + i * 3
+				_rect(img, wx, wy, 14 - i, 3, Color.WHITE)
+				_rect(img, wx, wy + 2, 14 - i, 1, Color("d6e4f0"))
+			_rect(img, 20, 20, 8, 5, Color.WHITE)
+			_px(img, 24, 6, Color("fff8c0"))
+		_:
+			return ImageTexture.create_from_image(img)
+	if outline:
+		_outline(img, C_OUTLINE)
 	return ImageTexture.create_from_image(img)
 
 
