@@ -1,7 +1,8 @@
 class_name CatDiver
 extends Node2D
 ## 고양이 다이버 — 원터치 수중 이동, 방향 버튼 연속 유영, 물결 링·기포 이펙트,
-## 싱글/더블 탱크 외형 교체, 심해 야광 해구 헬멧 라이트 연출.
+## 싱글/더블 탱크 외형 교체, 심해 야광 해구 헬멧 라이트 연출,
+## 보트 대기(is_diving == false) ↔ 입수(start_dive) ↔ 복귀(return_to_boat) 순환.
 
 const SURFACE_Y := 140.0
 const MIN_Y := 145.0           # 수면 부력 제한: 이보다 위(하늘)로는 못 올라간다
@@ -19,6 +20,10 @@ const BUBBLE_INTERVAL := 0.22
 const HELMET_TOP := Vector2(9, -13)   # 스프라이트 중심 기준 헬멧 꼭대기 (오른쪽을 볼 때)
 const HELMET_CENTER := Vector2(9, -1) # 스프라이트 중심 기준 헬멧 유리 중심 (오른쪽을 볼 때)
 const EDGE_EPS := 0.5          # 경계에 이만큼 붙으면 그 방향으로 더 못 간다고 본다
+
+# 보트 대기·입수 위치 (보트는 OceanWorld.BOAT_POS 340,135 에서 sin(t*1.6)*1.5 로 출렁인다)
+const BOAT_SPOT := Vector2(340, 122)
+const DIVE_SPOT := Vector2(340, 240)
 
 # 심해 야광 해구(5번째 행) 조명 연출 — 바이옴 판정은 OceanWorld.get_biome_at()
 const DEEP_COLOR := Color("182442")
@@ -41,6 +46,12 @@ var _bubble_timer := 0.0
 var _time := 0.0
 var _swim_dir := Vector2.ZERO  # 방향 버튼으로 연속 유영 중인 방향 (정규화, 없으면 ZERO)
 
+## true = 수중 조작 가능, false = 보트 위 대기 (터치 이동·방향 버튼 무시)
+var is_diving := false
+var _entering := false         # 입수 연출(트윈) 진행 중
+var _dive_tween: Tween
+var _splash_sfx: AudioStreamPlayer
+
 @onready var _light: PointLight2D = get_node_or_null(^"HelmetLight") as PointLight2D
 var _canvas_mod: CanvasModulate
 var _light_energy := 1.0       # 씬에 설정된 라이트 최대 밝기
@@ -54,8 +65,13 @@ func _ready() -> void:
 	_sfx.stream = _factory.create_bubble_sound()
 	_sfx.volume_db = -4.0
 	add_child(_sfx)
+	_splash_sfx = AudioStreamPlayer.new()
+	_splash_sfx.stream = _factory.create_splash_sound()
+	_splash_sfx.volume_db = -2.0
+	add_child(_splash_sfx)
 	set_tank_count(tank_count)
-	position = _clamp_to_water(position)
+	# 게임은 보트 위 대기 상태로 시작한다
+	position = BOAT_SPOT if not is_diving else _clamp_to_water(position)
 	target = position
 
 	_canvas_mod = get_node_or_null(canvas_modulate_path) as CanvasModulate
@@ -88,7 +104,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	# 터치 (마우스 좌클릭은 project.godot 의 터치 에뮬레이션으로 함께 들어온다)
 	var touch := event as InputEventScreenTouch
-	if touch and touch.pressed:
+	if touch and touch.pressed and is_diving:
 		var world_pos: Vector2 = get_canvas_transform().affine_inverse() * touch.position
 		move_to(world_pos)
 		get_viewport().set_input_as_handled()
@@ -96,6 +112,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## 월드 좌표를 목표 지점으로 정하고 물결 링·물방울 소리를 낸다.
 func move_to(world_pos: Vector2) -> void:
+	if not is_diving:
+		return
 	target = _clamp_to_water(world_pos)
 	_ripples.append({"pos": target.round(), "t": 0.0})
 	_sfx.play()
@@ -103,6 +121,9 @@ func move_to(world_pos: Vector2) -> void:
 
 ## HUD 방향 버튼용: 누르고 있는 동안 dir 방향으로 계속 헤엄친다. ZERO 를 주면 멈춘다.
 func set_swim_direction(dir: Vector2) -> void:
+	if not is_diving:
+		_swim_dir = Vector2.ZERO
+		return
 	var d := dir.normalized() if dir != Vector2.ZERO else Vector2.ZERO
 	if d == _swim_dir:
 		return
@@ -117,6 +138,8 @@ func set_swim_direction(dir: Vector2) -> void:
 
 ## 현재 위치에서 dir 방향(상하좌우 단위 벡터)으로 더 이동할 수 있는지 (수면·월드 경계 검사)
 func can_move(dir: Vector2) -> bool:
+	if not is_diving:
+		return false
 	if dir.x < 0.0 and position.x <= BODY_MARGIN + EDGE_EPS:
 		return false
 	if dir.x > 0.0 and position.x >= WORLD_W - BODY_MARGIN - EDGE_EPS:
@@ -128,9 +151,90 @@ func can_move(dir: Vector2) -> bool:
 	return true
 
 
+## 보트에서 폴짝 뛰어 "풍덩" 입수한 뒤 수중(DIVE_SPOT)까지 내려가고, 도착하면 조작을 켠다.
+func start_dive() -> void:
+	if is_diving or _entering:
+		return
+	_entering = true
+	_swim_dir = Vector2.ZERO
+	velocity = Vector2.ZERO
+	facing = 1.0
+	_sprite.flip_h = false
+	_sprite.position = Vector2.ZERO
+	position = BOAT_SPOT
+	if _dive_tween:
+		_dive_tween.kill()
+	var tw := create_tween()
+	_dive_tween = tw
+	# 1) 살짝 뛰어오르며 고개를 든다
+	tw.tween_property(self, "position:y", BOAT_SPOT.y - 18.0, 0.18) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(_sprite, "rotation", -0.25, 0.18)
+	# 2) 머리부터 수면으로 떨어진다
+	tw.tween_property(self, "position:y", SURFACE_Y, 0.2) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(_sprite, "rotation", MAX_TILT * 2.0, 0.2)
+	# 3) 풍덩! 물보라 소리 + 물결 링 + 기포
+	tw.tween_callback(_splash)
+	# 4) 감속하며 수중 위치까지 내려가 자세를 바로잡는다
+	tw.tween_property(self, "position", DIVE_SPOT, 0.55) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(_sprite, "rotation", 0.0, 0.55)
+	tw.tween_callback(_finish_dive)
+
+
+## 보트 위로 즉시 돌아와 대기 상태가 된다 (심해 조명도 낮 밝기로 초기화).
+func return_to_boat() -> void:
+	if _dive_tween:
+		_dive_tween.kill()
+		_dive_tween = null
+	_entering = false
+	is_diving = false
+	_swim_dir = Vector2.ZERO
+	velocity = Vector2.ZERO
+	position = BOAT_SPOT
+	target = position
+	facing = 1.0
+	_sprite.flip_h = false
+	_sprite.rotation = 0.0
+	_sprite.position = Vector2.ZERO
+	_ripples.clear()
+	_bubbles.clear()
+	reset_lighting()
+
+
+## 심해 어둠·헬멧 라이트를 즉시 낮 시간 밝기로 되돌린다.
+func reset_lighting() -> void:
+	_deep_blend = 0.0
+	_apply_depth_light()
+
+
+func _splash() -> void:
+	_splash_sfx.play()
+	_ripples.append({"pos": Vector2(position.x, SURFACE_Y).round(), "t": 0.0})
+	for i in 8:
+		_bubbles.append({
+			"pos": Vector2(position.x + randf_range(-16, 16), SURFACE_Y + randf_range(14, 60)),
+			"speed": randf_range(45.0, 75.0),
+			"phase": randf() * TAU,
+			"size": 2.0 if randf() < 0.6 else 3.0,
+		})
+
+
+func _finish_dive() -> void:
+	_entering = false
+	_dive_tween = null
+	is_diving = true
+	target = position
+	velocity = Vector2.ZERO
+
+
 func _process(delta: float) -> void:
 	_time += delta
-	_update_swim(delta)
+	if is_diving:
+		_update_swim(delta)
+	elif not _entering:
+		_rest_on_boat(delta)
 	_update_effects(delta)
 	_update_depth_light(delta)
 	queue_redraw()
@@ -164,6 +268,15 @@ func _update_swim(delta: float) -> void:
 	# 헤엄치지 않을 때는 살짝 둥실거린다
 	var idle := 1.0 - clampf(velocity.length() / 40.0, 0.0, 1.0)
 	_sprite.position.y = roundf(sin(_time * 2.2) * 1.5 * idle)
+
+
+## 보트 위 대기: 보트와 같은 박자로 출렁이며 제자리에 머문다.
+func _rest_on_boat(delta: float) -> void:
+	position = BOAT_SPOT + Vector2(0, roundf(sin(_time * 1.6) * 1.5))
+	target = position
+	velocity = Vector2.ZERO
+	_sprite.rotation = lerp_angle(_sprite.rotation, 0.0, minf(1.0, 8.0 * delta))
+	_sprite.position.y = 0.0
 
 
 func _update_effects(delta: float) -> void:

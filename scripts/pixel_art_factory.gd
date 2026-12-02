@@ -235,6 +235,61 @@ func create_bubble_sound() -> AudioStreamWAV:
 			s += sin(phases[b]) * env * vol
 		data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 32767.0))
 
+	return _make_wav(data, rate)
+
+
+## "풍덩" — 입수 물보라. 아래로 떨어지는 사인 "풍" + 물보라 노이즈 "쏴" + 뒤따르는 경쾌한 뽀글 블립.
+func create_splash_sound() -> AudioStreamWAV:
+	var rate := 22050
+	var total := int(rate * 0.7)
+	var data := PackedByteArray()
+	data.resize(total * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7                     # 매번 같은 소리
+	var blips := [
+		# [시작(s), 길이(s), 시작 Hz, 끝 Hz, 볼륨]
+		[0.13, 0.06, 620.0, 1500.0, 0.30],
+		[0.22, 0.05, 900.0, 1900.0, 0.22],
+		[0.31, 0.07, 520.0, 1300.0, 0.26],
+		[0.43, 0.05, 1050.0, 2200.0, 0.16],
+	]
+	var phases := [0.0, 0.0, 0.0, 0.0]
+	var plunk_phase := 0.0
+	var lp := 0.0                    # 노이즈 저역 통과 상태
+	var floor_lp := 0.0              # 아주 낮은 대역(빼서 웅웅거림 제거)
+	for i in total:
+		var t := float(i) / rate
+		var s := 0.0
+		# 1) 풍 — 320Hz → 95Hz 로 떨어지는 둥근 사인
+		if t < 0.22:
+			var k := t / 0.22
+			plunk_phase += TAU * 320.0 * pow(95.0 / 320.0, k) / rate
+			s += sin(plunk_phase) * minf(1.0, t / 0.004) * pow(1.0 - k, 1.5) * 0.6
+		# 2) 쏴 — 대역을 좁힌 노이즈, 빠른 어택 + 지수 감쇠 + 살짝 출렁임
+		var n := rng.randf_range(-1.0, 1.0)
+		lp += (n - lp) * 0.35
+		floor_lp += (lp - floor_lp) * 0.04
+		var env := minf(1.0, t / 0.015) * exp(-t * 7.0) * (0.75 + 0.25 * sin(t * 90.0))
+		s += (lp - floor_lp) * env * 0.9
+		# 3) 뽀글 — 주파수가 올라가는 짧은 블립들
+		for b in blips.size():
+			var bl: Array = blips[b]
+			var start: float = bl[0]
+			var dur: float = bl[1]
+			var lt := t - start
+			if lt < 0.0 or lt > dur:
+				continue
+			var kk := lt / dur
+			var f0: float = bl[2]
+			var f1: float = bl[3]
+			phases[b] += TAU * f0 * pow(f1 / f0, kk) / rate
+			var vol: float = bl[4]
+			s += sin(phases[b]) * minf(1.0, lt / 0.004) * pow(1.0 - kk, 2.0) * vol
+		data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 32767.0))
+	return _make_wav(data, rate)
+
+
+func _make_wav(data: PackedByteArray, rate: int) -> AudioStreamWAV:
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = rate

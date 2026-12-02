@@ -11,7 +11,7 @@
 script = ExtResource("1_ocean")
 
 [node name="CatDiver" type="Node2D" parent="."]
-position = Vector2(341, 240)
+position = Vector2(340, 122)
 script = ExtResource("2_diver")
 canvas_modulate_path = NodePath("../CanvasModulate")
 

@@ -67,12 +67,13 @@ Godot 실행 파일은 PATH에 없다: `~/Downloads/Godot.app/Contents/MacOS/God
 - **`scripts/pixel_art_factory.gd`** (`class_name PixelArtFactory`, RefCounted): 이미지·오디오 파일 없이 런타임에 에셋을 만든다. 스프라이트는 `Image.fill_rect`와 픽셀 헬퍼(`_rect`/`_px`/`_disc`/`_ring`/`_blend`)로 그리고 마지막에 `_outline()`으로 1px 외곽선을 두른다. 효과음은 사인파 합성 `AudioStreamWAV`(16bit 모노 22050Hz). `create_radial_light_texture()`는 헬멧 라이트용 원형 그라데이션.
 - **`scripts/cat_diver.gd`** (`class_name CatDiver`, Node2D): 노드 위치 = 스프라이트 중심. 자식 `Sprite2D`·`AudioStreamPlayer`는 `_ready()`에서 코드로 만든다(`HelmetLight`만 씬에 있음). 스프라이트는 오른쪽을 보는 그림이 기준이며, 좌우 반전은 `flip_h`, 기울기는 `Sprite2D.rotation`에만 적용한다(노드 자체는 회전하지 않음).
   - 이동: `move_to(world_pos)`가 목표를 정하고, 터치 좌표는 `get_canvas_transform().affine_inverse()`로 월드 좌표로 바꾼다. 입력은 `InputEventScreenTouch`만 받는다(마우스 클릭은 터치 에뮬레이션으로 들어오므로 마우스 이벤트까지 받으면 이중 처리됨). `_clamp_to_water()`로 Y ≥ 145(수면 부력 제한)와 월드 경계를 지킨다.
-  - HUD용 API: `set_swim_direction(dir)`(누르는 동안 연속 유영, ZERO면 관성 정지), `can_move(dir)`(수면·월드 경계 검사).
+  - 상태: `is_diving == false`면 보트 위(`BOAT_SPOT` 340,122)에서 보트와 같은 박자로 출렁이며 터치 이동·방향 버튼을 무시한다. `start_dive()`는 트윈으로 폴짝 → 수면에서 `create_splash_sound()` 재생 → `DIVE_SPOT`(340,240) 도착 후 `is_diving = true`. `return_to_boat()`는 즉시 보트 위로 돌아오고 `reset_lighting()`으로 낮 밝기 복귀.
+  - HUD용 API: `set_swim_direction(dir)`(누르는 동안 연속 유영, ZERO면 관성 정지), `can_move(dir)`(수면·월드 경계 검사, 대기 중엔 항상 false).
   - 심해 조명: 심해 야광 해구에 있으면 1.2초에 걸쳐 `../CanvasModulate` 색을 `#182442`로, `HelmetLight`(PointLight2D) 밝기를 씬 설정값까지 올리고, 벗어나면 `Color.WHITE`·소등으로 되돌린다.
   - 물결 링·기포는 월드 좌표 배열(`_ripples`/`_bubbles`)로 관리하고, 다이버의 `_draw()`에서 `pos - global_position`으로 바꿔 그린다. 기포는 수면(Y=140)에서 사라진다.
-- **`scripts/hud_controller.gd`** (CanvasLayer, layer 10 — `CanvasModulate` 영향 없음): UI 노드를 전부 `_ready()`에서 코드로 만든다. 좌상단 바이옴 뱃지(+탱크 아이콘), 우상단 90×90 5×5 미니맵, 화면 4면 물방울 방향 버튼. 빈 영역은 `MOUSE_FILTER_IGNORE`, 버튼만 `MOUSE_FILTER_STOP`이라 버튼 위 터치는 다이버 이동으로 새지 않는다.
+- **`scripts/hud_controller.gd`** (CanvasLayer, layer 10 — `CanvasModulate` 영향 없음): UI 노드를 전부 `_ready()`에서 코드로 만든다. 좌상단 바이옴 뱃지(+탱크 아이콘), 우상단 90×90 5×5 미니맵, 화면 4면 물방울 방향 버튼, 미니맵 아래 [보트 복귀], 출항 전 해상 캠프 오버레이(싱글/더블 탱크 카드 + [잠수 시작!]). `_set_diving_ui(on)`이 수중 HUD와 캠프 오버레이를 서로 바꿔 보여 준다. 버튼은 `_make_button()`(flat `Button` + `draw` 시그널로 도트 그림)으로 만든다. 빈 영역은 `MOUSE_FILTER_IGNORE`, 버튼만 `MOUSE_FILTER_STOP`이라 버튼 위 터치는 다이버 이동으로 새지 않는다.
 - **`scripts/world_camera.gd`** (Camera2D): `target_path`(기본 `../CatDiver`)를 `lerp(…, 4.5 * delta)`로 따라간다. `process_priority = 10`이라 다이버 이동 뒤에 처리된다. 카메라 중심은 뷰포트 절반 크기(341.5, 256)만큼 안쪽으로 제한해 월드 밖이 보이지 않게 한다.
-- **`scenes/main.tscn`**: `Main(Node2D)` → `OceanWorld`, `CatDiver`(341,240) → `HelmetLight`, `Camera2D`(`world_camera.gd`), `CanvasModulate`, `HUDLayer`(`hud_controller.gd`).
+- **`scenes/main.tscn`**: `Main(Node2D)` → `OceanWorld`, `CatDiver`(340,122 보트 위) → `HelmetLight`, `Camera2D`(`world_camera.gd`), `CanvasModulate`, `HUDLayer`(`hud_controller.gd`).
 
 ## GDScript 주의사항
 

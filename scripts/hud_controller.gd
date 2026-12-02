@@ -3,6 +3,8 @@ extends CanvasLayer
 ## - 좌측 상단: 현재 바이옴 이름 목재 뱃지 + 장착 탱크 개수 아이콘
 ## - 우측 상단: 90x90 5x5 목재 미니맵 (깜빡이는 빨간 점 = 다이버 위치)
 ## - 화면 4면 가장자리: 반투명 물방울 방향 버튼 (누르고 있는 동안 연속 유영)
+## - 미니맵 아래: [보트 복귀] 버튼
+## - 출항 전 해상 캠프 오버레이: 싱글/더블 탱크 카드 + [잠수 시작!] (시작 시·보트 복귀 시 표시)
 ## 빈 배경은 MOUSE_FILTER_IGNORE 라 바닷속 터치 이동을 막지 않고, 방향 버튼만 입력을 받는다.
 ## 바이옴 이름·미니맵 칸 색은 모두 OceanWorld.get_biome_at() 결과만 쓴다.
 
@@ -25,12 +27,31 @@ const C_TANK := Color("ffd84a")
 const C_TANK_LIGHT := Color("fff3a8")
 const C_TANK_DARK := Color("c9961a")
 const C_METAL := Color("9aa7b8")
+# 캠프 카드·버튼
+const C_CARD := Color("f3e2bd")
+const C_CARD_ON := Color("fff6dc")
+const C_CARD_SHADE := Color("d9c08e")
+const C_HILITE := Color("fff27a")
+const C_TEXT_DARK := Color("4a2a12")
+const C_GREEN := Color("3fae49")
+const C_GREEN_LIGHT := Color("7bd67a")
+const C_GREEN_DARK := Color("23762c")
+const C_GREEN_EDGE := Color("123d17")
 
 const BADGE_H := 30
 const MAP_SIZE := 90
 const MAP_BORDER := 5
 const MAP_CELL := 16                     # (90 - 5*2) / 5
 const ARROW_SIZE := 40
+const RETURN_SIZE := Vector2(90, 30)
+const PANEL_SIZE := Vector2(440, 300)
+const CARD_SIZE := Vector2(170, 150)
+const START_SIZE := Vector2(220, 48)
+const CARD_INFO := [
+	# [탱크 수, 이름, 설명]
+	[1, "싱글 탱크", "1단어 짧은 탐험"],
+	[2, "더블 탱크", "3단어 긴 탐험"],
+]
 
 @export var diver_path: NodePath = ^"../CatDiver"
 
@@ -46,6 +67,12 @@ var _minimap: Control
 var _arrows: Array[TextureButton] = []
 var _arrow_dirs: Array[Vector2] = []
 var _map_colors: Array[Color] = []      # 5x5 미니맵 칸 색 (get_biome_at 으로 채움)
+var _return_btn: Button
+var _camp: Control                      # 해상 캠프 오버레이 (패널 + 카드 + 시작 버튼)
+var _camp_panel: Control
+var _cards: Array[Button] = []
+var _start_btn: Button
+var _diving_ui := false                 # true = 수중 HUD(미니맵·화살표·복귀 버튼) 표시 중
 
 
 func _ready() -> void:
@@ -61,6 +88,9 @@ func _ready() -> void:
 	_build_badge()
 	_build_minimap()
 	_build_arrows()
+	_build_return_button()
+	_build_camp()
+	_set_diving_ui(false)
 
 
 func _process(delta: float) -> void:
@@ -78,6 +108,11 @@ func _process(delta: float) -> void:
 		_tanks = t
 		_badge_label.text = biome.name
 		_layout_badge()
+		for card in _cards:
+			card.queue_redraw()
+
+	if not _diving_ui:
+		return
 
 	# 방향 버튼: 경계 방향은 비활성화 + 서서히 숨김, 눌린 버튼 방향을 합쳐 유영
 	var dir := Vector2.ZERO
@@ -178,15 +213,12 @@ func _draw_shell(ci: CanvasItem, o: Vector2i) -> void:
 	_px(ci, o.x + 5, o.y + 9, 4, 2, C_SHELL_DARK)
 
 
-## 8x14 노란 산소 탱크
-func _draw_tank_icon(ci: CanvasItem, o: Vector2i) -> void:
-	_px(ci, o.x + 2, o.y - 1, 4, 3, C_WOOD_EDGE)
-	_px(ci, o.x + 3, o.y, 2, 2, C_METAL)
-	_px(ci, o.x, o.y + 2, 8, 12, C_WOOD_EDGE)
-	_px(ci, o.x + 1, o.y + 3, 6, 10, C_TANK)
-	_px(ci, o.x + 2, o.y + 4, 1, 7, C_TANK_LIGHT)
-	_px(ci, o.x + 1, o.y + 12, 6, 1, C_TANK_DARK)
-	_px(ci, o.x + 6, o.y + 4, 1, 8, C_TANK_DARK)
+## 8x14 노란 산소 탱크 (sc = 도트 확대 배율)
+func _draw_tank_icon(ci: CanvasItem, o: Vector2i, sc: int = 1) -> void:
+	for r in [[2, -1, 4, 3, C_WOOD_EDGE], [3, 0, 2, 2, C_METAL], [0, 2, 8, 12, C_WOOD_EDGE],
+			[1, 3, 6, 10, C_TANK], [2, 4, 1, 7, C_TANK_LIGHT], [1, 12, 6, 1, C_TANK_DARK],
+			[6, 4, 1, 8, C_TANK_DARK]]:
+		_px(ci, o.x + r[0] * sc, o.y + r[1] * sc, r[2] * sc, r[3] * sc, r[4])
 
 
 # ───────────────────────── 미니맵 ─────────────────────────
@@ -317,7 +349,188 @@ func _outline(img: Image, c: Color) -> void:
 					break
 
 
+# ───────────────────────── 보트 복귀 버튼 ─────────────────────────
+
+func _build_return_button() -> void:
+	_return_btn = _make_button(RETURN_SIZE)
+	_return_btn.position = Vector2(_screen_size().x - MARGIN - MAP_SIZE, MARGIN + MAP_SIZE + 6)
+	_return_btn.draw.connect(_draw_return_button)
+	_return_btn.pressed.connect(_on_return_pressed)
+	var lb := _make_label("보트 복귀", 14, Color("fff3d6"), C_WOOD_EDGE, 4)
+	lb.size = RETURN_SIZE
+	_return_btn.add_child(lb)
+	_root.add_child(_return_btn)
+
+
+func _draw_return_button() -> void:
+	var r := Rect2i(Vector2i.ZERO, Vector2i(RETURN_SIZE))
+	_draw_wood_panel(_return_btn, r)
+	if _return_btn.get_draw_mode() == BaseButton.DRAW_PRESSED:
+		_px(_return_btn, 1, 1, r.size.x - 2, r.size.y - 2, Color(0, 0, 0, 0.25))
+
+
+func _on_return_pressed() -> void:
+	if _diver == null:
+		return
+	_diver.reset_lighting()      # 심해 어둠 → 낮 시간 밝기
+	_diver.return_to_boat()
+	_set_diving_ui(false)
+
+
+# ───────────────────────── 해상 캠프 오버레이 ─────────────────────────
+
+func _build_camp() -> void:
+	var s := _screen_size()
+	_camp = Control.new()
+	_camp.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_camp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_camp)
+
+	# 화면 아래쪽 중앙 목재 패널 (위쪽의 보트·다이버가 가려지지 않게)
+	_camp_panel = Control.new()
+	_camp_panel.size = PANEL_SIZE
+	_camp_panel.position = Vector2(roundf((s.x - PANEL_SIZE.x) * 0.5), s.y - PANEL_SIZE.y - 14)
+	_camp_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_camp_panel.draw.connect(_draw_camp_panel)
+	_camp.add_child(_camp_panel)
+
+	var title := _make_label("어떤 탐험을 떠날까요?", 18, Color("fff3d6"), C_WOOD_EDGE, 5)
+	title.position = Vector2(0, 10)
+	title.size = Vector2(PANEL_SIZE.x, 30)
+	_camp_panel.add_child(title)
+
+	# 탱크 선택 카드 2장
+	for i in CARD_INFO.size():
+		var info: Array = CARD_INFO[i]
+		var n: int = info[0]
+		var card := _make_button(CARD_SIZE)
+		card.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS   # 닿는 즉시 반응
+		card.position = Vector2(40 + i * (CARD_SIZE.x + 20), 46)
+		card.draw.connect(_draw_card.bind(card, n))
+		card.pressed.connect(_on_card_pressed.bind(n))
+		var name_lb := _make_label(info[1], 17, C_TEXT_DARK, Color(1, 1, 1, 0.6), 3)
+		name_lb.position = Vector2(0, 84)
+		name_lb.size = Vector2(CARD_SIZE.x, 24)
+		card.add_child(name_lb)
+		var sub_lb := _make_label(info[2], 13, Color("7a4a22"), Color(1, 1, 1, 0), 0)
+		sub_lb.position = Vector2(0, 110)
+		sub_lb.size = Vector2(CARD_SIZE.x, 20)
+		card.add_child(sub_lb)
+		_camp_panel.add_child(card)
+		_cards.append(card)
+
+	# 잠수 시작 버튼
+	_start_btn = _make_button(START_SIZE)
+	_start_btn.position = Vector2(roundf((PANEL_SIZE.x - START_SIZE.x) * 0.5),
+			PANEL_SIZE.y - START_SIZE.y - 16)
+	_start_btn.draw.connect(_draw_start_button)
+	_start_btn.pressed.connect(_on_start_pressed)
+	var go_lb := _make_label("잠수 시작!", 21, Color.WHITE, C_GREEN_EDGE, 5)
+	go_lb.size = START_SIZE
+	_start_btn.add_child(go_lb)
+	_camp_panel.add_child(_start_btn)
+
+
+func _draw_camp_panel() -> void:
+	_draw_wood_panel(_camp_panel, Rect2i(Vector2i.ZERO, Vector2i(PANEL_SIZE)))
+	# 제목 아래 가로 판자 이음새
+	_px(_camp_panel, 8, 40, int(PANEL_SIZE.x) - 16, 1, C_WOOD_GRAIN)
+	_px(_camp_panel, 8, 41, int(PANEL_SIZE.x) - 16, 1, C_WOOD_LIGHT)
+
+
+func _draw_card(card: Button, n: int) -> void:
+	var selected := _diver != null and _diver.tank_count == n
+	var pressed := card.get_draw_mode() == BaseButton.DRAW_PRESSED
+	var w := int(CARD_SIZE.x)
+	var h := int(CARD_SIZE.y)
+	var dy := 2 if pressed else 0
+	# 선택 강조: 밝은 노란 테두리 3px
+	if selected:
+		_px(card, -3, -3 + dy, w + 6, h + 6, C_HILITE)
+	_px(card, 0, dy, w, h, C_WOOD_EDGE)
+	_px(card, 1, 1 + dy, w - 2, h - 2, C_CARD_ON if selected else C_CARD)
+	_px(card, 1, h - 4 + dy, w - 2, 3, C_CARD_SHADE)
+	if not selected:
+		_px(card, 1, 1 + dy, w - 2, h - 2, Color(0.2, 0.1, 0.0, 0.12))   # 선택 안 된 카드는 살짝 어둡게
+	# 노란 산소통 그림 (3배 확대)
+	var sc := 3
+	var tank_w := 8 * sc
+	var gap := 10
+	var total := n * tank_w + (n - 1) * gap
+	var x0 := (w - total) >> 1
+	for i in n:
+		_draw_tank_icon(card, Vector2i(x0 + i * (tank_w + gap), 22 + dy), sc)
+
+
+func _draw_start_button() -> void:
+	var pressed := _start_btn.get_draw_mode() == BaseButton.DRAW_PRESSED
+	var w := int(START_SIZE.x)
+	var h := int(START_SIZE.y)
+	_px(_start_btn, 0, 0, w, h, C_GREEN_EDGE)
+	if pressed:
+		_px(_start_btn, 1, 1, w - 2, h - 2, C_GREEN_DARK)
+		_px(_start_btn, 1, 3, w - 2, h - 4, C_GREEN)
+	else:
+		_px(_start_btn, 1, 1, w - 2, h - 2, C_GREEN)
+		_px(_start_btn, 1, 1, w - 2, 3, C_GREEN_LIGHT)
+		_px(_start_btn, 1, h - 5, w - 2, 4, C_GREEN_DARK)
+
+
+func _on_card_pressed(n: int) -> void:
+	if _diver == null:
+		return
+	_diver.set_tank_count(n)    # 등 뒤 산소통 즉시 교체 → 뱃지 탱크 표시는 _process 에서 갱신
+	for card in _cards:
+		card.queue_redraw()
+
+
+func _on_start_pressed() -> void:
+	if _diver == null:
+		return
+	_set_diving_ui(true)
+	_diver.start_dive()
+
+
+## 수중 HUD(미니맵·화살표·복귀 버튼)와 캠프 오버레이를 서로 바꿔 보여 준다.
+func _set_diving_ui(on: bool) -> void:
+	_diving_ui = on
+	_minimap.visible = on
+	_return_btn.visible = on
+	_camp.visible = not on
+	for btn in _arrows:
+		btn.modulate.a = 0.0     # 입수가 끝나 can_move() 가 참이 되면 서서히 나타난다
+		btn.visible = false
+	if _diver and not on:
+		_diver.set_swim_direction(Vector2.ZERO)
+	for card in _cards:
+		card.queue_redraw()
+
+
 # ───────────────────────── 헬퍼 ─────────────────────────
+
+## 그림은 draw 시그널로 직접 그리는 납작한 버튼 (터치만 받고 포커스는 받지 않는다)
+func _make_button(sz: Vector2) -> Button:
+	var b := Button.new()
+	b.flat = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_filter = Control.MOUSE_FILTER_STOP
+	b.size = sz
+	return b
+
+
+func _make_label(text: String, font_size: int, color: Color, outline: Color, outline_size: int) -> Label:
+	var lb := Label.new()
+	lb.text = text
+	lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lb.add_theme_font_size_override("font_size", font_size)
+	lb.add_theme_color_override("font_color", color)
+	if outline_size > 0:
+		lb.add_theme_color_override("font_outline_color", outline)
+		lb.add_theme_constant_override("outline_size", outline_size)
+	return lb
+
 
 func _px(ci: CanvasItem, x: int, y: int, w: int, h: int, c: Color) -> void:
 	ci.draw_rect(Rect2(x, y, w, h), c)
