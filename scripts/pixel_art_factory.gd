@@ -1,0 +1,243 @@
+class_name PixelArtFactory
+extends RefCounted
+## 외부 이미지·오디오 파일 없이 코드로 도트 텍스처와 효과음을 만드는 팩토리.
+
+const SPRITE_SIZE := 48
+
+# 고양이 다이버 팔레트
+const C_OUTLINE := Color("10203a")
+const C_SUIT := Color("2f6fd6")
+const C_SUIT_DARK := Color("1f4a9e")
+const C_SUIT_LIGHT := Color("6fa8ff")
+const C_FIN := Color("ffd23f")
+const C_FIN_DARK := Color("d9a21b")
+const C_TANK := Color("ffd84a")
+const C_TANK_LIGHT := Color("fff3a8")
+const C_TANK_DARK := Color("c9961a")
+const C_STRAP := Color("3a3f4a")
+const C_METAL := Color("9aa7b8")
+const C_METAL_DARK := Color("5d6878")
+const C_FUR := Color("f0932b")
+const C_FUR_DARK := Color("c2611a")
+const C_FUR_LIGHT := Color("ffe2b8")
+const C_EAR_IN := Color("ffa8b8")
+const C_EYE := Color("1a1a2e")
+const C_GLASS := Color(0.75, 0.93, 1.0, 0.30)
+const C_GLASS_RIM := Color(0.88, 0.97, 1.0, 0.95)
+const C_GLINT := Color(1.0, 1.0, 1.0, 0.85)
+
+
+# ───────────────────────── 고양이 다이버 텍스처 ─────────────────────────
+
+## 오른쪽을 보고 수평으로 헤엄치는 48x48 고양이 다이버. tank_count 는 1(싱글) 또는 2(더블).
+func create_cat_diver_texture(tank_count: int) -> ImageTexture:
+	var img := Image.create(SPRITE_SIZE, SPRITE_SIZE, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+
+	_draw_tanks(img, clampi(tank_count, 1, 2))
+
+	# 오리발 (뒤쪽 = 왼쪽 끝)
+	_rect(img, 1, 19, 6, 7, C_FIN)
+	_rect(img, 1, 29, 6, 7, C_FIN)
+	_rect(img, 1, 19, 2, 7, C_FIN_DARK)
+	_rect(img, 1, 29, 2, 7, C_FIN_DARK)
+	# 다리
+	_rect(img, 7, 21, 7, 4, C_SUIT)
+	_rect(img, 7, 30, 7, 4, C_SUIT)
+	_rect(img, 7, 24, 7, 1, C_SUIT_DARK)
+	_rect(img, 7, 33, 7, 1, C_SUIT_DARK)
+	# 몸통 (잠수복)
+	_rect(img, 13, 20, 11, 14, C_SUIT)
+	_rect(img, 12, 21, 1, 12, C_SUIT)
+	_rect(img, 13, 31, 11, 3, C_SUIT_DARK)
+	_rect(img, 14, 23, 9, 2, C_SUIT_LIGHT)  # 가슴 줄무늬
+	# 헬멧 목 링(황동빛 금속)
+	_rect(img, 22, 19, 3, 14, C_METAL)
+	_rect(img, 22, 19, 1, 14, C_METAL_DARK)
+
+	# 유리 헬멧 — 먼저 은은한 유리색을 깔고 그 안에 얼굴을 그린다
+	var hc := Vector2i(33, 23)
+	_disc(img, hc.x, hc.y, 11, C_GLASS)
+	_draw_cat_face(img, hc)
+	_ring(img, hc.x, hc.y, 11, C_GLASS_RIM)
+	# 유리 반사광 (좌상단 호)
+	for p in [Vector2i(27, 15), Vector2i(28, 14), Vector2i(29, 13), Vector2i(30, 13),
+			Vector2i(26, 17), Vector2i(26, 16)]:
+		_blend(img, p.x, p.y, C_GLINT)
+	_blend(img, 39, 29, C_GLINT)
+
+	# 앞으로 뻗은 팔과 고양이 앞발 (헬멧 앞에 그려야 보인다)
+	_rect(img, 18, 32, 9, 3, C_SUIT)
+	_rect(img, 18, 34, 9, 1, C_SUIT_DARK)
+	_rect(img, 27, 32, 3, 3, C_FUR)
+	_px(img, 29, 34, C_FUR_LIGHT)
+
+	_outline(img, C_OUTLINE)
+	return ImageTexture.create_from_image(img)
+
+
+func _draw_tanks(img: Image, tank_count: int) -> void:
+	if tank_count >= 2:
+		# 뒤쪽 탱크: 위로 6px, 오른쪽으로 2px 어긋나게 나란히 (아랫면 그림자가 경계선이 된다)
+		_tank(img, 11, 8)
+	_tank(img, 9, 14)
+	# 고정 스트랩
+	var top := 8 if tank_count >= 2 else 14
+	for sx in [13, 19]:
+		_rect(img, sx, top, 2, 20 - top, C_STRAP)
+	# 레귤레이터 밸브 → 헬멧 호스
+	_rect(img, 23, 15, 2, 3, C_METAL)
+	_px(img, 25, 16, C_METAL_DARK)
+	_px(img, 26, 17, C_METAL_DARK)
+
+
+## 가로로 누운 산소통 하나 (14x6)
+func _tank(img: Image, x: int, y: int) -> void:
+	_rect(img, x + 1, y, 12, 6, C_TANK)
+	_rect(img, x, y + 1, 14, 4, C_TANK)
+	_rect(img, x + 1, y + 1, 11, 1, C_TANK_LIGHT)
+	_rect(img, x + 1, y + 5, 12, 1, C_TANK_DARK)
+	_rect(img, x + 13, y + 1, 1, 4, C_TANK_DARK)
+
+
+func _draw_cat_face(img: Image, c: Vector2i) -> void:
+	# 귀
+	for i in 4:
+		_rect(img, c.x - 6 + i, c.y - 8 + i, 4 - i, 1, C_FUR)
+		_rect(img, c.x + 3, c.y - 8 + i, 4 - i, 1, C_FUR)
+	_px(img, c.x - 5, c.y - 6, C_EAR_IN)
+	_px(img, c.x + 4, c.y - 6, C_EAR_IN)
+	# 머리
+	_disc(img, c.x, c.y, 7, C_FUR)
+	# 치즈 태비 줄무늬 (이마 3줄 + 볼 양옆)
+	_rect(img, c.x - 3, c.y - 7, 1, 3, C_FUR_DARK)
+	_rect(img, c.x, c.y - 7, 1, 4, C_FUR_DARK)
+	_rect(img, c.x + 3, c.y - 7, 1, 3, C_FUR_DARK)
+	_rect(img, c.x - 7, c.y - 1, 2, 1, C_FUR_DARK)
+	_rect(img, c.x - 7, c.y + 1, 2, 1, C_FUR_DARK)
+	_rect(img, c.x + 6, c.y - 1, 2, 1, C_FUR_DARK)
+	_rect(img, c.x + 6, c.y + 1, 2, 1, C_FUR_DARK)
+	# 주둥이
+	_rect(img, c.x - 3, c.y + 2, 7, 3, C_FUR_LIGHT)
+	_rect(img, c.x - 2, c.y + 5, 5, 1, C_FUR_LIGHT)
+	# 눈
+	_rect(img, c.x - 4, c.y - 2, 2, 3, C_EYE)
+	_rect(img, c.x + 3, c.y - 2, 2, 3, C_EYE)
+	_px(img, c.x - 4, c.y - 2, Color.WHITE)
+	_px(img, c.x + 3, c.y - 2, Color.WHITE)
+	# 코·입
+	_rect(img, c.x, c.y + 2, 1, 1, C_EAR_IN)
+	_px(img, c.x - 1, c.y + 3, C_FUR_DARK)
+	_px(img, c.x + 1, c.y + 3, C_FUR_DARK)
+	# 수염 (헬멧 안쪽까지)
+	for wy in [c.y + 2, c.y + 4]:
+		_rect(img, c.x - 9, wy, 3, 1, Color(1, 1, 1, 0.8))
+		_rect(img, c.x + 7, wy, 3, 1, Color(1, 1, 1, 0.8))
+
+
+# ───────────────────────── 조명 텍스처 ─────────────────────────
+
+## 심해 헬멧 라이트(PointLight2D)용 원형 그라데이션.
+## 중심은 흰색 알파 1.0, 가장자리로 갈수록 smoothstep 곡선으로 알파 0.0 까지 부드럽게 감쇠한다.
+func create_radial_light_texture(size: int = 256) -> ImageTexture:
+	size = maxi(size, 2)
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var c := (size - 1) * 0.5
+	var r := size * 0.5
+	for y in size:
+		for x in size:
+			var d := Vector2(x - c, y - c).length() / r
+			var a := clampf(1.0 - d, 0.0, 1.0)
+			a = a * a * (3.0 - 2.0 * a)
+			img.set_pixel(x, y, Color(1, 1, 1, a))
+	return ImageTexture.create_from_image(img)
+
+
+# ───────────────────────── 픽셀 헬퍼 ─────────────────────────
+
+func _px(img: Image, x: int, y: int, c: Color) -> void:
+	if x >= 0 and y >= 0 and x < img.get_width() and y < img.get_height():
+		img.set_pixel(x, y, c)
+
+
+func _blend(img: Image, x: int, y: int, c: Color) -> void:
+	if x >= 0 and y >= 0 and x < img.get_width() and y < img.get_height():
+		img.set_pixel(x, y, img.get_pixel(x, y).blend(c))
+
+
+func _rect(img: Image, x: int, y: int, w: int, h: int, c: Color) -> void:
+	img.fill_rect(Rect2i(x, y, w, h).intersection(Rect2i(0, 0, img.get_width(), img.get_height())), c)
+
+
+func _disc(img: Image, cx: int, cy: int, r: int, c: Color) -> void:
+	for dy in range(-r, r + 1):
+		var half := int(sqrt(float(r * r - dy * dy)) + 0.35)
+		_rect(img, cx - half, cy + dy, half * 2 + 1, 1, c)
+
+
+func _ring(img: Image, cx: int, cy: int, r: int, c: Color) -> void:
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var d := sqrt(float(dx * dx + dy * dy))
+			if d <= r + 0.35 and d > r - 0.75:
+				_px(img, cx + dx, cy + dy, c)
+
+
+## 실루엣 바깥 1px 을 어두운 외곽선으로 둘러 배경과 구분한다.
+func _outline(img: Image, c: Color) -> void:
+	var w := img.get_width()
+	var h := img.get_height()
+	var src := img.duplicate() as Image
+	for y in h:
+		for x in w:
+			if src.get_pixel(x, y).a > 0.05:
+				continue
+			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var nx: int = x + d.x
+				var ny: int = y + d.y
+				if nx >= 0 and ny >= 0 and nx < w and ny < h and src.get_pixel(nx, ny).a > 0.05:
+					img.set_pixel(x, y, c)
+					break
+
+
+# ───────────────────────── 효과음 ─────────────────────────
+
+## "뽀글" — 주파수가 빠르게 올라가는 짧은 사인파 블립 두 개.
+func create_bubble_sound() -> AudioStreamWAV:
+	var rate := 22050
+	var blips := [
+		# [시작(s), 길이(s), 시작 Hz, 끝 Hz, 볼륨]
+		[0.0, 0.075, 520.0, 1250.0, 0.55],
+		[0.085, 0.065, 760.0, 1750.0, 0.38],
+	]
+	var total := int(rate * 0.16)
+	var data := PackedByteArray()
+	data.resize(total * 2)
+	var phases := [0.0, 0.0]
+	for i in total:
+		var t := float(i) / rate
+		var s := 0.0
+		for b in blips.size():
+			var bl: Array = blips[b]
+			var start: float = bl[0]
+			var dur: float = bl[1]
+			var lt := t - start
+			if lt < 0.0 or lt > dur:
+				continue
+			var k := lt / dur
+			# 지수형 주파수 상승 + 빠른 어택 / 부드러운 감쇠
+			var f0: float = bl[2]
+			var f1: float = bl[3]
+			var freq := f0 * pow(f1 / f0, k)
+			phases[b] += TAU * freq / rate
+			var env := minf(1.0, lt / 0.004) * pow(1.0 - k, 2.0)
+			var vol: float = bl[4]
+			s += sin(phases[b]) * env * vol
+		data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 32767.0))
+
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = rate
+	wav.stereo = false
+	wav.data = data
+	return wav

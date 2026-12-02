@@ -1,0 +1,82 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## 프로젝트 개요
+
+〈바닷속 한글 탐험〉 — 유아용 2D 픽셀 아트 한글 학습 게임.
+
+- **타겟 기기**: iPad Pro 12.9인치 **가로 모드** (2732×2048 = 기준 화면 683×512의 정확히 4배). 사파리 Web(HTML5) 빌드로 터치 테스트한다 (`/ipad` 명령).
+- **엔진**: Godot 4.7, **언어**: GDScript — 4.x 최신 문법 엄수, **Godot 3 문법 절대 금지** (`onready var`/`export var` 대신 `@onready`/`@export`, `yield` 대신 `await`, `KinematicBody2D` 대신 `CharacterBody2D`, 문자열 시그널 연결 대신 `signal.connect(callable)` 등).
+- **파일 위치**: 씬(`.tscn`)은 `scenes/`, 스크립트(`.gd`)는 `scripts/`에 둔다.
+
+마일스톤/스텝 단위로 구현을 진행하며, 사용자가 스텝마다 **만들 파일을 지정**한다. 지정되지 않은 파일은 만들지 않는다. 코드 주석과 사용자 응답은 한국어.
+
+## 기술 고정 규격 (`project.godot` — 임의로 바꾸지 말 것)
+
+| 항목 | 값 |
+|---|---|
+| 뷰포트 | `window/size/viewport_width=683`, `viewport_height=512` |
+| 스트레치 | `window/stretch/mode="viewport"`, `aspect="keep"` (픽셀 퍼펙트) |
+| 텍스처 필터 | `rendering/textures/canvas_textures/default_texture_filter=0` (Nearest) |
+| 렌더러 | `renderer/rendering_method="gl_compatibility"` (모바일·웹 포함) |
+| 입력 | `input_devices/pointing/emulate_touch_from_mouse=true` |
+
+## 기획 고정 원칙
+
+- **원터치(One-Touch) 조작 전용**: 화면을 한 번 터치해 이동·선택한다. 가상 조이스틱·듀얼 조이스틱 UI는 **금지**. (HUD 물방울 방향 버튼은 누르고 있기만 하는 보조 입력이다.)
+- **음절 단위 학습 + 글자/생물 분리 조립 방식 (Method B)**: 한글은 음절 단위로 가르치며, 글자와 생물을 분리해 두었다가 조립(짝 맞추기)하는 방식으로 진행한다.
+- **오답 처리**: 오답을 터치하면 그 음절의 **발음을 재생한 뒤 탄성 있게 튕겨 내는** 피드백을 준다 (벌점·실패 화면 없음).
+
+## 작업 운영 규칙
+
+- **디버깅 안전장치**: Godot MCP(`run_project` → `get_debug_output`)나 CLI로 디버그 실행할 때 **같은 에러가 3회 이상 반복되면 즉시 실행을 중단**(`stop_project`)하고, 사용자에게 원인과 다음 조치를 설명한 뒤 지시를 기다린다. 같은 수정을 되풀이해 재시도하지 않는다.
+- **자동 체크포인트 커밋**: 기능 하나를 구현하고 디버그 테스트(아래 헤드리스 검사 + 필요 시 화면 확인)가 정상 통과할 때마다 **로컬 git에 자동 커밋**한다. 메시지는 한국어로 무엇을 했는지 한 줄. 테스트가 실패한 상태는 커밋하지 않고, `push`는 사용자가 요청할 때만 한다.
+- `.godot/`, `*.import`, `build/`, `export_presets.cfg`는 `.gitignore` 대상이다. Web 내보내기 프리셋은 `/ipad` 명령이 없으면 만든다.
+
+## 명령어
+
+Godot 실행 파일은 PATH에 없다: `~/Downloads/Godot.app/Contents/MacOS/Godot` (4.7.2). 테스트·린트 도구는 없으므로 아래 방법으로 검증한다. macOS에는 `timeout` 명령이 없으니 `--quit-after`를 쓴다.
+
+스크립트 파싱/런타임 오류 확인 (출력에 엔진 배너 외 메시지가 없으면 정상):
+
+```bash
+~/Downloads/Godot.app/Contents/MacOS/Godot --headless --path . --quit-after 120
+```
+
+새 `class_name`을 추가하면 먼저 전역 클래스 캐시를 갱신해야 다른 스크립트에서 그 이름을 쓸 수 있다:
+
+```bash
+~/Downloads/Godot.app/Contents/MacOS/Godot --headless --path . --import
+```
+
+화면 확인: `extends SceneTree` 스크립트를 스크래치패드에 만들어 `-s <절대경로>`로 실행한다. `_initialize()`에서 `res://scenes/main.tscn`을 인스턴스화해 `root`에 붙이고, `_process()`에서 `CatDiver.move_to()`를 부르거나 위치를 옮겨 가며 `root.get_texture().get_image().save_png(...)`로 캡처한 뒤 PNG를 Read로 본다. 카메라는 다이버를 따라가므로 카메라를 직접 옮기는 대신 다이버를 옮긴다. 프레임 속도가 제한되지 않아 프레임 수 기준으로는 시간이 거의 흐르지 않으니, 캡처 시점은 누적 `delta`(경과 시간) 기준으로 잡는다. 노드의 `_ready()`는 `_initialize()`가 끝난 뒤 실행되므로, 생성 결과 검사는 첫 `_process()` 이후에 한다. 이 방식은 `--headless` 없이 창 모드로 실행해야 한다.
+
+```bash
+~/Downloads/Godot.app/Contents/MacOS/Godot --path . -s /abs/path/to/shot.gd
+```
+
+## 아키텍처
+
+- **월드 좌표계**: 월드는 3415×2560 (화면 5×5 그리드, 1칸 683×512). Y=0~140 하늘, Y=140 수면. 바이옴은 그리드 기준: 0~1행 왼쪽(x 0~2) 햇살 얕은 여울 / 오른쪽(x 3~4) 무지개 산호 정원, 2~3행 왼쪽 거대 다시마 숲 / 오른쪽 고대 난파선 동굴, 4행 전체 심해 야광 해구. **바이옴 판정은 반드시 `OceanWorld.get_biome_at(pos)`(static, `{id, name, color, grid}` 반환) 하나만 쓴다** — 배경 수색, 오브젝트 배치, HUD 뱃지·미니맵, 다이버 심해 조명이 모두 이 함수를 참조한다.
+- **`scripts/ocean_world.gd`** (`class_name OceanWorld`): 텍스처 에셋 없이 모든 배경·오브젝트를 `_draw()`의 `draw_rect` 도트(1칸 = `P` = 4px)로 그린다.
+  - `_ready()`에서 고정 시드 RNG로 `objects: Array[Dictionary]`를 생성한다. 각 항목은 `t`(종류), 4px 스냅된 `x`/`y`(대개 바닥 중앙 기준), 변형용 랜덤 `v`, 컬링용 월드 `rect`, 종류별 추가 필드를 가진다. 새 오브젝트 종류는 `_generate()`에서 `_place(type, biome, rel, …)`(영역 네 귀퉁이가 모두 그 바이옴일 때만 놓음; 하늘 구름만 `_add()` 직접)로 등록하고 `_draw_object()`의 `match`에 그리기 함수를 추가한다. 애니메이션(흔들림·출렁임)이 `rect` 밖으로 나가지 않게 여유를 둘 것.
+  - 매 프레임 `queue_redraw()`하고, `_view_rect()`(캔버스 변환의 역행렬 × 뷰포트 + 48px 마진) 안의 배경·오브젝트·바닥 기둥만 그리는 **뷰포트 컬링**에 의존한다. 그리기 루프를 추가할 때도 이 컬링을 지킬 것.
+  - 물 색: `_ready()`에서 5×5 칸 중심의 `get_biome_at().color`(`BIOME_WATER`)를 칸 경계 근처(`BLEND_FRAC`)에서만 섞어 월드 16×8px당 1픽셀 텍스처로 한 번 굽고, `_draw_background()`는 화면에 보이는 영역만 `draw_texture_rect_region`으로 그린다.
+  - 다이빙 보트(`BOAT_POS` 340,135)는 오브젝트 목록이 아닌 `_draw_boat()`에서 셀 오프셋(`_bc`)으로 직접 그리며, 그리기 순서상 수면 위에 마지막으로 그려진다.
+- **`scripts/pixel_art_factory.gd`** (`class_name PixelArtFactory`, RefCounted): 이미지·오디오 파일 없이 런타임에 에셋을 만든다. 스프라이트는 `Image.fill_rect`와 픽셀 헬퍼(`_rect`/`_px`/`_disc`/`_ring`/`_blend`)로 그리고 마지막에 `_outline()`으로 1px 외곽선을 두른다. 효과음은 사인파 합성 `AudioStreamWAV`(16bit 모노 22050Hz). `create_radial_light_texture()`는 헬멧 라이트용 원형 그라데이션.
+- **`scripts/cat_diver.gd`** (`class_name CatDiver`, Node2D): 노드 위치 = 스프라이트 중심. 자식 `Sprite2D`·`AudioStreamPlayer`는 `_ready()`에서 코드로 만든다(`HelmetLight`만 씬에 있음). 스프라이트는 오른쪽을 보는 그림이 기준이며, 좌우 반전은 `flip_h`, 기울기는 `Sprite2D.rotation`에만 적용한다(노드 자체는 회전하지 않음).
+  - 이동: `move_to(world_pos)`가 목표를 정하고, 터치 좌표는 `get_canvas_transform().affine_inverse()`로 월드 좌표로 바꾼다. 입력은 `InputEventScreenTouch`만 받는다(마우스 클릭은 터치 에뮬레이션으로 들어오므로 마우스 이벤트까지 받으면 이중 처리됨). `_clamp_to_water()`로 Y ≥ 145(수면 부력 제한)와 월드 경계를 지킨다.
+  - HUD용 API: `set_swim_direction(dir)`(누르는 동안 연속 유영, ZERO면 관성 정지), `can_move(dir)`(수면·월드 경계 검사).
+  - 심해 조명: 심해 야광 해구에 있으면 1.2초에 걸쳐 `../CanvasModulate` 색을 `#182442`로, `HelmetLight`(PointLight2D) 밝기를 씬 설정값까지 올리고, 벗어나면 `Color.WHITE`·소등으로 되돌린다.
+  - 물결 링·기포는 월드 좌표 배열(`_ripples`/`_bubbles`)로 관리하고, 다이버의 `_draw()`에서 `pos - global_position`으로 바꿔 그린다. 기포는 수면(Y=140)에서 사라진다.
+- **`scripts/hud_controller.gd`** (CanvasLayer, layer 10 — `CanvasModulate` 영향 없음): UI 노드를 전부 `_ready()`에서 코드로 만든다. 좌상단 바이옴 뱃지(+탱크 아이콘), 우상단 90×90 5×5 미니맵, 화면 4면 물방울 방향 버튼. 빈 영역은 `MOUSE_FILTER_IGNORE`, 버튼만 `MOUSE_FILTER_STOP`이라 버튼 위 터치는 다이버 이동으로 새지 않는다.
+- **`scripts/world_camera.gd`** (Camera2D): `target_path`(기본 `../CatDiver`)를 `lerp(…, 4.5 * delta)`로 따라간다. `process_priority = 10`이라 다이버 이동 뒤에 처리된다. 카메라 중심은 뷰포트 절반 크기(341.5, 256)만큼 안쪽으로 제한해 월드 밖이 보이지 않게 한다.
+- **`scenes/main.tscn`**: `Main(Node2D)` → `OceanWorld`, `CatDiver`(341,240) → `HelmetLight`, `Camera2D`(`world_camera.gd`), `CanvasModulate`, `HUDLayer`(`hud_controller.gd`).
+
+## GDScript 주의사항
+
+- Dictionary 값에서 `:=` 타입 추론을 하면 오류가 난다. `var x: float = o.x`처럼 명시 타입을 쓴다.
+- 다른 스크립트의 상수를 `const`에 쓰려면 `OceanWorld.WORLD_W`처럼 `class_name`으로 접근한다 (그 스크립트에 파싱 오류가 있으면 연쇄로 "not a constant expression" 오류가 난다 — 첫 오류부터 본다).
+- `len` 등 내장 함수 이름을 지역 변수로 쓰지 않는다.
+- 들여쓰기는 탭. `.godot/`은 생성물이므로 수정하지 않는다.

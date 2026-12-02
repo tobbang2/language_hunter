@@ -1,0 +1,579 @@
+class_name OceanWorld
+extends Node2D
+## 〈바닷속 한글 탐험〉 바다 월드
+## 하늘·수면·다이빙 보트·5대 바이옴 배경과 도트 오브젝트를 전부 코드(Rect 픽셀)로 그린다.
+## 카메라 화면 영역 안의 배경/오브젝트만 그리는 뷰포트 컬링을 적용한다.
+## 바이옴 판정은 전부 get_biome_at() 하나로만 한다 (배경 수색·오브젝트 배치·HUD 뱃지·미니맵).
+
+const WORLD_W := 3415.0
+const WORLD_H := 2560.0
+const SURFACE_Y := 140.0
+const BOAT_POS := Vector2(340, 135)
+const P := 4.0            # 도트 1칸 크기(px)
+const BAND := 8.0         # 하늘 그라데이션 밴드 높이(px)
+const CULL_MARGIN := 48.0
+
+# 5x5 그리드 (1칸 = 화면 1장 683x512)
+const GRID := 5
+const CELL_W := WORLD_W / GRID
+const CELL_H := WORLD_H / GRID
+
+enum Biome { SHOAL, CORAL, KELP, WRECK, TRENCH }
+const BIOME_NAMES: Array[String] = [
+	"햇살 얕은 여울", "무지개 산호 정원", "거대 다시마 숲", "고대 난파선 동굴", "심해 야광 해구",
+]
+# 바이옴 대표 물색 — 배경 수색 보간과 미니맵 칸 색이 함께 쓴다
+const BIOME_WATER: Array[Color] = [
+	Color("3cc0e0"),   # 햇살 얕은 여울: 맑은 하늘색
+	Color("6a8ce0"),   # 무지개 산호 정원: 라벤더빛 파랑
+	Color("1f7a68"),   # 거대 다시마 숲: 초록빛 청록
+	Color("34465e"),   # 고대 난파선 동굴: 탁한 회청색
+	Color("0c1a36"),   # 심해 야광 해구: 짙은 남색
+]
+const SURFACE_WATER := Color("63d6ea")  # 수면 바로 아래 밝은 물빛
+const WATER_BLOCK := Vector2(16, 8)     # 수색 텍스처 1픽셀 = 월드 16x8px (도트 계단 느낌)
+const BLEND_FRAC := 0.2                 # 칸 경계 양쪽으로 칸 크기의 20% 구간에서 물색이 섞인다
+
+var sky_top := Color("7cc8f5")
+var sky_bottom := Color("d6f2ff")
+var coral_palette: Array[Color] = [
+	Color("ff5d73"), Color("ff922b"), Color("ffd43b"), Color("51cf66"),
+	Color("339af0"), Color("9775fa"), Color("f06595"),
+]
+var jelly_palette: Array[Color] = [
+	Color("7df9ff"), Color("ff7bd5"), Color("b388ff"), Color("8affc1"),
+]
+
+var objects: Array[Dictionary] = []
+var _rng := RandomNumberGenerator.new()
+var _time := 0.0
+var _cell_water: Array[Color] = []     # 5x5 칸별 물색 (get_biome_at 으로 채움, 인덱스 gy*GRID+gx)
+var _water_tex: ImageTexture
+
+
+func _ready() -> void:
+	_rng.seed = 20261202
+	_build_water_texture()
+	_generate()
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	queue_redraw()
+
+
+# ───────────────────────── 바이옴 ─────────────────────────
+
+## 월드 좌표 → 바이옴 정보. 바이옴 판정은 반드시 이 함수 하나로만 한다.
+## 반환: {id: Biome, name: String, color: 대표 물색(미니맵 칸 색), grid: Vector2i(5x5 좌표)}
+static func get_biome_at(pos: Vector2) -> Dictionary:
+	var g := Vector2i(
+		clampi(floori(pos.x / CELL_W), 0, GRID - 1),
+		clampi(floori(pos.y / CELL_H), 0, GRID - 1))
+	var id: int
+	if g.y >= 4:
+		id = Biome.TRENCH                                 # 맨 아래 행 전체
+	elif g.y >= 2:
+		id = Biome.WRECK if g.x >= 3 else Biome.KELP      # 3~4행: 오른쪽 난파선 / 왼쪽 다시마
+	else:
+		id = Biome.CORAL if g.x >= 3 else Biome.SHOAL     # 1~2행: 오른쪽 산호 / 왼쪽 여울
+	return {"id": id, "name": BIOME_NAMES[id], "color": BIOME_WATER[id], "grid": g}
+
+
+## 월드 좌표의 물색. 이웃한 네 칸 중심의 바이옴 물색을 칸 경계 근처에서만 부드럽게 섞는다.
+func water_color(p: Vector2) -> Color:
+	var u := p.x / CELL_W - 0.5
+	var v := p.y / CELL_H - 0.5
+	var gx0 := clampi(floori(u), 0, GRID - 1)
+	var gy0 := clampi(floori(v), 0, GRID - 1)
+	var gx1 := mini(gx0 + 1, GRID - 1)
+	var gy1 := mini(gy0 + 1, GRID - 1)
+	var tx := smoothstep(0.5 - BLEND_FRAC, 0.5 + BLEND_FRAC, u - floorf(u))
+	var ty := smoothstep(0.5 - BLEND_FRAC, 0.5 + BLEND_FRAC, v - floorf(v))
+	var top := _cell_water[gy0 * GRID + gx0].lerp(_cell_water[gy0 * GRID + gx1], tx)
+	var bottom := _cell_water[gy1 * GRID + gx0].lerp(_cell_water[gy1 * GRID + gx1], tx)
+	var c := top.lerp(bottom, ty)
+	# 수면 바로 아래는 햇빛으로 밝게, 깊을수록 살짝 어둡게
+	c = c.lerp(SURFACE_WATER, (1.0 - smoothstep(SURFACE_Y, SURFACE_Y + 220.0, p.y)) * 0.6)
+	return c.darkened(0.12 * clampf((p.y - SURFACE_Y) / (WORLD_H - SURFACE_Y), 0.0, 1.0))
+
+
+## 수색은 시간에 따라 변하지 않으므로 한 번만 계산해 저해상도 텍스처로 굽는다.
+func _build_water_texture() -> void:
+	_cell_water.clear()
+	for gy in GRID:
+		for gx in GRID:
+			var b := get_biome_at(Vector2((gx + 0.5) * CELL_W, (gy + 0.5) * CELL_H))
+			_cell_water.append(b.color)
+	var iw := ceili(WORLD_W / WATER_BLOCK.x)
+	var ih := ceili((WORLD_H - SURFACE_Y) / WATER_BLOCK.y)
+	var img := Image.create(iw, ih, false, Image.FORMAT_RGBA8)
+	for y in ih:
+		for x in iw:
+			var wp := Vector2((x + 0.5) * WATER_BLOCK.x, SURFACE_Y + (y + 0.5) * WATER_BLOCK.y)
+			img.set_pixel(x, y, water_color(wp))
+	_water_tex = ImageTexture.create_from_image(img)
+
+
+# ───────────────────────── 생성 ─────────────────────────
+
+func _add(type: String, x: float, y: float, rel: Rect2, extra: Dictionary = {}) -> void:
+	var sx := snappedf(clampf(x, 0.0, WORLD_W), P)
+	var sy := snappedf(y, P)
+	var o := {"t": type, "x": sx, "y": sy, "v": _rng.randi(),
+		"rect": Rect2(rel.position + Vector2(sx, sy), rel.size)}
+	o.merge(extra)
+	objects.append(o)
+
+
+func _rand_x() -> float:
+	return _rng.randf_range(40.0, WORLD_W - 40.0)
+
+
+## biome 구역 안에 오브젝트를 놓는다. 오브젝트 영역(rel) 네 귀퉁이가 모두 그 바이옴이어야 한다.
+func _place(type: String, biome: int, rel: Rect2, extra: Dictionary = {},
+		y_min: float = SURFACE_Y + 60.0) -> void:
+	for attempt in 300:
+		var x := snappedf(_rand_x(), P)
+		var y := snappedf(_rng.randf_range(y_min, WORLD_H - 16.0), P)
+		var r := Rect2(rel.position + Vector2(x, y), rel.size)
+		if _rect_in_biome(r, biome):
+			_add(type, x, y, rel, extra)
+			return
+
+
+func _rect_in_biome(r: Rect2, biome: int) -> bool:
+	for corner in [r.position, Vector2(r.end.x - 1.0, r.position.y),
+			Vector2(r.position.x, r.end.y - 1.0), r.end - Vector2.ONE]:
+		var b := get_biome_at(corner)
+		if b.id != biome:
+			return false
+	return true
+
+
+func _generate() -> void:
+	# 하늘: 구름
+	for i in 10:
+		var s := _rng.randi_range(1, 2)
+		_add("cloud", _rand_x(), _rng.randf_range(12.0, 80.0),
+			Rect2(-16, 0, 16 * P * s + 32, 4 * P * s), {"s": s})
+	# 햇살 얕은 여울: 해초 바위·불가사리
+	for i in 30:
+		var w := _rng.randi_range(5, 9)
+		var h := _rng.randi_range(4, 7)
+		_place("srock", Biome.SHOAL, Rect2(-w * P, -(h + 8) * P, w * 2 * P, (h + 9) * P),
+			{"w": w, "h": h}, SURFACE_Y + 160.0)
+	# 무지개 산호 정원
+	for i in 40:
+		_place("coral", Biome.CORAL, Rect2(-9 * P, -18 * P, 18 * P, 19 * P),
+			{"c": coral_palette[_rng.randi() % coral_palette.size()]}, SURFACE_Y + 160.0)
+	# 거대 다시마 숲
+	for i in 55:
+		var h := _rng.randi_range(28, 70)
+		_place("kelp", Biome.KELP, Rect2(-12 * P, -(h + 3) * P, 24 * P, (h + 5) * P), {"h": h})
+	for i in 12:
+		var w := _rng.randi_range(8, 14)
+		var h := _rng.randi_range(4, 7)
+		_place("krock", Biome.KELP, Rect2(-w * P, -h * P, w * 2 * P, h * P), {"w": w, "h": h})
+	# 고대 난파선 동굴: 동굴 바위 + 난파선 3척
+	for i in 14:
+		var w := _rng.randi_range(22, 40)
+		var h := _rng.randi_range(12, 20)
+		_place("cave", Biome.WRECK, Rect2(-w * P, -h * P, w * 2 * P, h * P), {"w": w, "h": h})
+	for i in 3:
+		_place("wreck", Biome.WRECK, Rect2(-34 * P, -40 * P, 68 * P, 46 * P))
+	# 심해 야광 해구: 해파리·플랑크톤·어두운 바위
+	for i in 10:
+		var w := _rng.randi_range(6, 11)
+		var h := _rng.randi_range(5, 9)
+		_place("trock", Biome.TRENCH, Rect2(-w * P, -h * P, w * 2 * P, h * P), {"w": w, "h": h})
+	for i in 36:
+		_place("jelly", Biome.TRENCH, Rect2(-10 * P, -12 * P - 8, 20 * P, 24 * P + 16),
+			{"c": jelly_palette[_rng.randi() % jelly_palette.size()]})
+	for i in 110:
+		_place("plankton", Biome.TRENCH, Rect2(0, 0, P, P))
+
+
+# ───────────────────────── 그리기 ─────────────────────────
+
+func _draw() -> void:
+	var view := _view_rect()
+	_draw_background(view)
+	_draw_light_rays(view)
+	for o in objects:
+		if view.intersects(o.rect):
+			_draw_object(o)
+	_draw_trench_floor(view)
+	_draw_surface(view)
+	_draw_boat(view)
+
+
+## 현재 카메라가 보는 영역(이 노드의 로컬 좌표) + 여유 마진
+func _view_rect() -> Rect2:
+	var inv := get_global_transform_with_canvas().affine_inverse()
+	return (inv * get_viewport_rect()).grow(CULL_MARGIN)
+
+
+func _cells(x: float, y: float, w: float, h: float, c: Color) -> void:
+	draw_rect(Rect2(x, y, w * P, h * P), c)
+
+
+func _pixel_disc(center: Vector2, radius: int, c: Color) -> void:
+	for gy in range(-radius, radius + 1):
+		var half := int(sqrt(float(radius * radius - gy * gy)) + 0.5)
+		draw_rect(Rect2(center.x - half * P, center.y + gy * P, (half * 2 + 1) * P, P), c)
+
+
+func _draw_background(view: Rect2) -> void:
+	var x0 := maxf(view.position.x, 0.0)
+	var x1 := minf(view.end.x, WORLD_W)
+	if x1 <= x0:
+		return
+	# 하늘 (밴드 그라데이션)
+	var y := floorf(maxf(view.position.y, 0.0) / BAND) * BAND
+	var sky_end := minf(view.end.y, SURFACE_Y)
+	while y < sky_end:
+		var next := minf(y + BAND, SURFACE_Y)
+		draw_rect(Rect2(x0, y, x1 - x0, next - y), sky_top.lerp(sky_bottom, y / SURFACE_Y))
+		y = next
+	# 물 — 미리 구운 수색 텍스처에서 화면에 보이는 영역만 잘라 그린다
+	var tex_size := _water_tex.get_size()
+	var wy0 := maxf(view.position.y, SURFACE_Y)
+	var wy1 := minf(view.end.y, WORLD_H)
+	if wy1 > wy0:
+		var bx0 := floorf(x0 / WATER_BLOCK.x)
+		var bx1 := minf(ceilf(x1 / WATER_BLOCK.x), tex_size.x)
+		var by0 := floorf((wy0 - SURFACE_Y) / WATER_BLOCK.y)
+		var by1 := minf(ceilf((wy1 - SURFACE_Y) / WATER_BLOCK.y), tex_size.y)
+		var src := Rect2(bx0, by0, bx1 - bx0, by1 - by0)
+		var dst := Rect2(src.position * WATER_BLOCK + Vector2(0, SURFACE_Y), src.size * WATER_BLOCK)
+		draw_texture_rect_region(_water_tex, dst, src)
+	# 해
+	var sun := Vector2(600, 44)
+	if view.has_point(sun):
+		_pixel_disc(sun, 6, Color(1.0, 0.95, 0.6, 0.35))
+		_pixel_disc(sun, 4, Color("ffe680"))
+
+
+func _draw_light_rays(view: Rect2) -> void:
+	var top := SURFACE_Y + P
+	var bottom := 600.0
+	if view.position.y > bottom or view.end.y < top:
+		return
+	var y0 := maxf(top, floorf(view.position.y / BAND) * BAND)
+	var y1 := minf(bottom, view.end.y)
+	var rx := -160.0
+	while rx < WORLD_W:
+		var y := y0
+		while y < y1:
+			var k := (y - top) / (bottom - top)
+			var x := snappedf(rx + (y - top) * 0.45 + sin(_time * 0.6 + rx) * 6.0, P)
+			var w := snappedf(24.0 + k * 32.0, P)
+			if x + w > view.position.x and x < view.end.x:
+				draw_rect(Rect2(x, y, w, BAND), Color(1.0, 1.0, 0.85, 0.16 * (1.0 - k)))
+			y += BAND
+		rx += 230.0
+
+
+func _draw_surface(view: Rect2) -> void:
+	if view.position.y > SURFACE_Y + 12.0 or view.end.y < SURFACE_Y - 12.0:
+		return
+	var x := floorf(maxf(view.position.x, 0.0) / P) * P
+	var x_end := minf(view.end.x, WORLD_W)
+	draw_rect(Rect2(x, SURFACE_Y, x_end - x, P), Color("bff4ff"))
+	while x < x_end:
+		var wv := sin(x * 0.05 + _time * 2.0)
+		if wv > 0.55:
+			draw_rect(Rect2(x, SURFACE_Y - P, P, P), Color("e8fdff"))
+		elif wv < -0.6:
+			draw_rect(Rect2(x, SURFACE_Y + P, P, P), Color(1, 1, 1, 0.35))
+		x += P
+
+
+func _draw_trench_floor(view: Rect2) -> void:
+	if view.end.y < WORLD_H - 90.0:
+		return
+	var x := floorf(maxf(view.position.x, 0.0) / P) * P
+	var x_end := minf(view.end.x, WORLD_W)
+	while x < x_end:
+		var h := 28.0 + sin(x * 0.011) * 18.0 + sin(x * 0.037) * 9.0
+		h += 8.0 if sin(x * 0.13) > 0.7 else 0.0
+		var top := snappedf(WORLD_H - h, P)
+		draw_rect(Rect2(x, top, P, WORLD_H - top), Color("0d1a33"))
+		draw_rect(Rect2(x, top, P, P), Color("1f3358"))
+		if int(x / P) % 23 == 0:
+			var glow := 0.35 + 0.35 * sin(_time * 1.7 + x)
+			draw_rect(Rect2(x, top + P * 2.0, P, P), Color(0.4, 1.0, 0.9, glow))
+		x += P
+
+
+func _draw_object(o: Dictionary) -> void:
+	match o.t:
+		"cloud": _draw_cloud(o)
+		"srock": _draw_shallow_rock(o)
+		"coral": _draw_coral(o)
+		"kelp": _draw_kelp(o)
+		"krock":
+			_draw_rock(o.x, o.y, o.w, o.h, o.v, Color("3e5a5a"), Color("567575"), Color("2a4040"))
+		"cave": _draw_cave(o)
+		"wreck": _draw_wreck(o)
+		"trock":
+			_draw_rock(o.x, o.y, o.w, o.h, o.v, Color("141f3a"), Color("22325a"), Color("0b1328"))
+		"jelly": _draw_jelly(o)
+		"plankton": _draw_plankton(o)
+
+
+# ── 오브젝트별 도트 그리기 ──
+
+func _draw_cloud(o: Dictionary) -> void:
+	var s: float = P * float(o.s)
+	var ox: float = snappedf(o.x + sin(_time * 0.2 + float(o.v % 100)) * 8.0, P)
+	var oy: float = o.y
+	var rows := [[4, 6], [1, 13], [0, 16], [2, 12]]
+	for r in rows.size():
+		var c := Color("d4ecf7") if r == rows.size() - 1 else Color.WHITE
+		draw_rect(Rect2(ox + rows[r][0] * s, oy + r * s, rows[r][1] * s, s), c)
+
+
+## 바닥이 (ox, oy)인 도트 바위. inverted=false 면 위로 갈수록 좁아진다.
+func _draw_rock(ox: float, oy: float, w: int, h: int, v: int,
+		base: Color, light: Color, dark: Color) -> void:
+	for r in h:
+		var k := float(r + 1) / float(h)
+		var half := int(round(w * (0.35 + 0.65 * sqrt(k)))) + ((v >> (r % 24)) & 1)
+		var c := light if r == 0 else (dark if r == h - 1 else base)
+		_cells(ox - half * P, oy - float(h - r) * P, half * 2, 1, c)
+
+
+func _draw_shallow_rock(o: Dictionary) -> void:
+	var ox: float = o.x
+	var oy: float = o.y
+	var h: int = o.h
+	var v: int = o.v
+	_draw_rock(ox, oy, o.w, h, v, Color("7d8f99"), Color("a7bcc4"), Color("5b6b75"))
+	# 흔들리는 해초
+	var top := oy - h * P
+	for b in 4:
+		var bx := ox + float(b * 3 - 5) * P
+		var blen := 3 + (v >> (b * 3)) % 4
+		for i in blen:
+			var dx := roundf(sin(_time * 1.5 + b + i * 0.5) * i * 0.25)
+			var c := Color("81c784") if i == blen - 1 else Color("4caf50")
+			_cells(bx + dx * P, top - (i + 1) * P, 1, 1, c)
+	# 불가사리
+	if v % 3 == 0:
+		var sx := ox + 2.0 * P
+		var sy := oy - 2.0 * P
+		var star := Color("ff8a3d")
+		_cells(sx, sy - P, 1, 3, star)
+		_cells(sx - P, sy, 3, 1, star)
+		_cells(sx, sy, 1, 1, Color("ffc078"))
+
+
+func _draw_coral(o: Dictionary) -> void:
+	var ox: float = o.x
+	var oy: float = o.y
+	var v: int = o.v
+	var col: Color = o.c
+	var tip := col.lightened(0.35)
+	var shade := col.darkened(0.3)
+	_draw_rock(ox, oy, 5, 2, v, Color("8a7f9a"), Color("a99fb8"), Color("6a6080"))
+	var by := oy - 2.0 * P
+	match v % 4:
+		0:  # 가지 산호
+			var th := 8 + v % 5
+			_cells(ox, by - th * P, 1, th, col)
+			_cells(ox, by - th * P - P, 1, 1, tip)
+			for arm in [[-1, 3, 3], [1, 5, 4], [-1, 6, 2]]:
+				var d: int = arm[0]
+				var ay := by - float(arm[1]) * P
+				_cells(ox + d * P, ay, 1, 1, col)
+				_cells(ox + d * 2 * P, ay - float(arm[2]) * P, 1, arm[2] + 1, col)
+				_cells(ox + d * 2 * P, ay - float(arm[2] + 1) * P, 1, 1, tip)
+		1:  # 부채 산호
+			var rad := 5 + v % 3
+			for gy in rad:
+				var half := int(sqrt(float(rad * rad - gy * gy)))
+				for gx in range(-half, half + 1):
+					if (gx + gy) % 3 != 0:
+						var c := tip if gy == rad - 1 or absi(gx) == half else col
+						_cells(ox + gx * P, by - float(gy + 2) * P, 1, 1, c)
+			_cells(ox, by - 2.0 * P, 1, 2, shade)
+		2:  # 관 산호
+			for t in 4:
+				var th := 3 + (v >> (t * 3)) % 6
+				var tx := ox + float(t * 3 - 5) * P
+				_cells(tx, by - th * P, 2, th, col)
+				_cells(tx, by - th * P - P, 2, 1, tip)
+				_cells(tx, by - th * P - P, 1, 1, shade)
+		_:  # 뇌 산호
+			var rows := [[-2, 4], [-3, 6], [-4, 8], [-4, 8]]
+			for r in rows.size():
+				var y := by - float(rows.size() - r) * P
+				_cells(ox + rows[r][0] * P, y, rows[r][1], 1, tip if r % 2 == 0 else col)
+				_cells(ox + (rows[r][0] + 1 + r % 2) * P, y, 1, 1, shade)
+
+
+func _draw_kelp(o: Dictionary) -> void:
+	var ox: float = o.x
+	var oy: float = o.y
+	var h: int = o.h
+	var phase := float(int(o.v) % 628) / 100.0
+	var stalk := Color("3d7a35")
+	var leaf := Color("5aa344")
+	var leaf_d := Color("2f5f2a")
+	_draw_rock(ox, oy + 2.0 * P, 4, 2, o.v, Color("3e5a5a"), Color("567575"), Color("2a4040"))
+	var x := ox
+	for i in h:
+		var dx := roundf(sin(_time * 1.1 + phase + i * 0.12) * i * 0.06)
+		x = ox + dx * P
+		var y := oy - float(i + 1) * P
+		_cells(x, y, 1, 1, stalk)
+		if i % 5 == 2 and i > 4:
+			var side := 1.0 if (i % 10) < 5 else -1.0
+			_cells(x + side * P, y, 1, 1, leaf_d)
+			_cells(x + side * 2.0 * P, y, 1, 1, leaf)
+			_cells(x + side * 2.0 * P, y - P, 1, 1, leaf)
+			_cells(x + side * 3.0 * P, y - P, 1, 1, leaf)
+	# 꼭대기 공기주머니
+	_cells(x, oy - float(h + 2) * P, 2, 2, Color("a8b83a"))
+
+
+func _draw_cave(o: Dictionary) -> void:
+	var ox: float = o.x
+	var oy: float = o.y
+	var w: int = o.w
+	var h: int = o.h
+	var v: int = o.v
+	_draw_rock(ox, oy, w, h, v, Color("2b3d55"), Color("40597a"), Color("1b2a3d"))
+	# 동굴 입구
+	var oh := int(h * 0.55)
+	var ow := w * 0.4
+	var mouth := Color("070f1d")
+	for r in oh:
+		var half := int(round(ow * sqrt(float(r + 1) / float(oh))))
+		_cells(ox - half * P, oy - float(oh - r) * P, half * 2, 1, mouth)
+	# 어둠 속에서 깜빡이는 눈
+	if v % 3 == 0 and fmod(_time + float(v % 7), 5.0) > 0.25:
+		var ey := oy - float(int(oh * 0.5)) * P
+		_cells(ox - 2.0 * P, ey, 1, 1, Color("ffd43b"))
+		_cells(ox + P, ey, 1, 1, Color("ffd43b"))
+
+
+func _draw_wreck(o: Dictionary) -> void:
+	var ox: float = o.x
+	var oy: float = o.y
+	var v: int = o.v
+	var flip := 1.0 if v % 2 == 0 else -1.0
+	var wood := Color("5b4634")
+	var wood_l := Color("7a6048")
+	var wood_d := Color("3b2d22")
+	var moss := Color("3f6b4a")
+	var gap := [5, 9, 11, 8, 4]  # 부서진 구멍 깊이
+	var mast_top := 0.0
+	for cx in range(-28, 28):
+		var x := ox + cx * flip * P
+		var top := -14 + int(round(cx * 0.18))
+		var lift := int(pow(maxf(0.0, absf(cx) - 18.0), 2.0) / 6.0)
+		var bottom := int(round(cx * 0.18)) - lift
+		if cx >= 8 and cx < 13:
+			top += gap[cx - 8]
+		if bottom <= top:
+			continue
+		_cells(x, oy + top * P, 1, bottom - top, wood)
+		_cells(x, oy + top * P, 1, 1, moss if ((v >> ((cx + 28) % 24)) & 1) != 0 else wood_l)
+		for k in range(top + 4, bottom, 4):
+			_cells(x, oy + k * P, 1, 1, wood_d)
+		if cx % 7 == 0 and (cx < 8 or cx >= 13):
+			_cells(x, oy + (top + 6) * P, 1, 1, Color("6fa8a0"))
+		if cx == -8:
+			mast_top = oy + top * P
+	# 부러진 돛대
+	for i in 20:
+		var mx := ox + (-8.0 + roundf(i * 0.35)) * flip * P
+		_cells(mx, mast_top - float(i + 1) * P, 1, 1, wood_d if i % 6 == 5 else wood)
+	# 모래 언덕 + 보물상자
+	for r in 3:
+		_cells(ox - float(32 - r * 3) * P, oy + float(r - 1) * P, (32 - r * 3) * 2, 1, Color("3b4a5c"))
+	var chx := ox + 20.0 * flip * P
+	_cells(chx, oy - 4.0 * P, 4, 3, Color("6b4423"))
+	_cells(chx, oy - 3.0 * P, 4, 1, Color("e0b040"))
+	_cells(chx + P, oy - 3.0 * P, 1, 1, Color("fff3bf"))
+
+
+func _draw_jelly(o: Dictionary) -> void:
+	var phase := float(int(o.v) % 628) / 100.0
+	var ox: float = o.x
+	var oy: float = snappedf(o.y + sin(_time * 1.3 + phase) * 6.0, 2.0)
+	var col: Color = o.c
+	var pulse := 0.5 + 0.5 * sin(_time * 2.2 + phase)
+	# 발광
+	_pixel_disc(Vector2(ox, oy), 7, Color(col, 0.06 + 0.06 * pulse))
+	_pixel_disc(Vector2(ox, oy), 4, Color(col, 0.10 + 0.10 * pulse))
+	# 갓
+	var rows := [[-1, 3], [-2, 5], [-3, 7], [-3, 7]]
+	for r in rows.size():
+		var c := col.lightened(0.45) if r == 0 else col
+		_cells(ox + rows[r][0] * P, oy + float(r - 3) * P, rows[r][1], 1, c)
+	_cells(ox - P, oy - 2.0 * P, 1, 1, Color(1, 1, 1, 0.8))
+	# 촉수
+	for t in 4:
+		var tx := -3 + t * 2
+		for k in range(1, 6 + t % 2):
+			var wob := roundf(sin(_time * 2.0 + phase + k * 0.8 + t) * 0.8)
+			_cells(ox + (tx + wob) * P, oy + k * P, 1, 1, Color(col, 0.8 - k * 0.1))
+
+
+func _draw_plankton(o: Dictionary) -> void:
+	var a := 0.25 + 0.5 * absf(sin(_time * 0.9 + float(int(o.v) % 628) / 100.0))
+	draw_rect(Rect2(o.x, o.y, P, P), Color(0.6, 1.0, 0.95, a))
+
+
+# ── 다이빙 보트 ──
+
+func _bc(b: Vector2, cx: int, cy: int, w: int, h: int, c: Color) -> void:
+	draw_rect(Rect2(b.x + cx * P, b.y + cy * P, w * P, h * P), c)
+
+
+func _draw_boat(view: Rect2) -> void:
+	var b := Vector2(BOAT_POS.x, BOAT_POS.y + roundf(sin(_time * 1.6) * 1.5))
+	if not view.intersects(Rect2(b.x - 100.0, b.y - 90.0, 200.0, 120.0)):
+		return
+	var wood := Color("a0652f")
+	var wood_l := Color("c08347")
+	var wood_d := Color("5a3a22")
+	var steel := Color("b8c4cc")
+	# 물속 그림자
+	draw_rect(Rect2(b.x - 13.0 * P, SURFACE_Y + P * 2.0, 26.0 * P, P * 2.0), Color(0.0, 0.2, 0.3, 0.25))
+	# 선체 (행 0 = 수면 근처)
+	_bc(b, -16, -4, 32, 1, wood_d)
+	_bc(b, -15, -3, 30, 1, wood)
+	_bc(b, -14, -2, 28, 1, wood_l)
+	_bc(b, -13, -1, 26, 1, Color("c94f3d"))
+	_bc(b, -12, 0, 24, 1, wood)
+	_bc(b, -10, 1, 20, 1, wood_d)
+	for i in range(-12, 14, 5):
+		_bc(b, i, -3, 1, 1, wood_d)
+	# 선실
+	_bc(b, -10, -9, 11, 1, Color("c94f3d"))
+	_bc(b, -9, -8, 9, 4, Color("f2e6c9"))
+	_bc(b, -7, -7, 2, 2, Color("8fd3ff"))
+	_bc(b, -3, -7, 2, 3, wood_d)
+	# 돛대 + 다이빙 깃발(빨강 바탕 흰 대각선)
+	_bc(b, 5, -19, 1, 15, Color("6b4423"))
+	_bc(b, 6, -19, 5, 4, Color("d9342b"))
+	for i in 4:
+		_bc(b, 6 + i, -19 + i, 2 if i < 3 else 1, 1, Color.WHITE)
+	# 산소통
+	_bc(b, 9, -7, 2, 3, Color("ffd43b"))
+	_bc(b, 9, -8, 2, 1, steel)
+	_bc(b, 12, -6, 2, 2, Color("ff922b"))
+	_bc(b, 12, -7, 2, 1, steel)
+	# 선미 다이빙 사다리 (물속까지)
+	_bc(b, 16, -5, 1, 9, steel)
+	_bc(b, 18, -5, 1, 9, steel)
+	for k in [-4, -2, 0, 2]:
+		_bc(b, 17, k, 1, 1, steel)
+	# 수면 아래 잠긴 부분에 물빛 덧칠
+	var under := SURFACE_Y + P
+	draw_rect(Rect2(b.x - 17.0 * P, under, 37.0 * P, b.y + 5.0 * P - under), Color(0.39, 0.84, 0.92, 0.4))

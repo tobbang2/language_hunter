@@ -1,0 +1,27 @@
+# ── Godot 4 캐시·생성물 ──
+.godot/
+*.import
+/android/
+*.translation
+mono_crash.*.json
+
+# ── 내보내기 설정·빌드 결과 ──
+export_presets.cfg
+build/
+*.pck
+*.zip
+
+# ── macOS 시스템 파일 ──
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# ── 에디터·개인 설정 ──
+.vscode/
+.idea/
+*.swp
+*~
+.claude/settings.local.json
