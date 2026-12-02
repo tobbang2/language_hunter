@@ -1,0 +1,77 @@
+class_name WordDatabase
+extends RefCounted
+## 유아용 한글 학습 단어 20개 (3단계 난이도).
+## 각 항목: {word, syllables(정답 음절 순서), distractors(헷갈리기 쉬운 방해 음절), tier}
+## 한 판(라운드)에 나오는 생물은 ROUND_SIZE 마리 = 정답 음절 + 부족한 만큼의 방해 음절.
+
+const ROUND_SIZE := 6
+
+const WORDS: Array[Dictionary] = [
+	# ── 1단계: 단일 음절 (방해 음절 5개) ──
+	{"word": "가", "syllables": ["가"], "distractors": ["나", "다", "카", "마", "자"], "tier": 1},
+	{"word": "나", "syllables": ["나"], "distractors": ["가", "다", "라", "마", "너"], "tier": 1},
+	{"word": "다", "syllables": ["다"], "distractors": ["가", "나", "타", "라", "더"], "tier": 1},
+	{"word": "소", "syllables": ["소"], "distractors": ["수", "조", "고", "보", "오"], "tier": 1},
+	{"word": "물", "syllables": ["물"], "distractors": ["불", "풀", "말", "문", "술"], "tier": 1},
+	{"word": "배", "syllables": ["배"], "distractors": ["베", "대", "매", "개", "바"], "tier": 1},
+	# ── 2단계: 2음절 낱말 (방해 음절 4개) ──
+	{"word": "바다", "syllables": ["바", "다"], "distractors": ["소", "물", "리", "고"], "tier": 2},
+	{"word": "고래", "syllables": ["고", "래"], "distractors": ["거", "대", "구", "라"], "tier": 2},
+	{"word": "상어", "syllables": ["상", "어"], "distractors": ["산", "장", "아", "여"], "tier": 2},
+	{"word": "문어", "syllables": ["문", "어"], "distractors": ["물", "눈", "오", "머"], "tier": 2},
+	{"word": "조개", "syllables": ["조", "개"], "distractors": ["주", "고", "게", "재"], "tier": 2},
+	{"word": "새우", "syllables": ["새", "우"], "distractors": ["세", "오", "사", "유"], "tier": 2},
+	{"word": "게살", "syllables": ["게", "살"], "distractors": ["개", "기", "사", "날"], "tier": 2},
+	{"word": "거북", "syllables": ["거", "북"], "distractors": ["고", "버", "부", "국"], "tier": 2},
+	# ── 3단계: 3음절 & 받침 (방해 음절 4개, 한 판에 3개 사용) ──
+	{"word": "가오리", "syllables": ["가", "오", "리"], "distractors": ["고", "우", "라", "나"], "tier": 3},
+	{"word": "해파리", "syllables": ["해", "파", "리"], "distractors": ["하", "퍼", "라", "개"], "tier": 3},
+	{"word": "바지락", "syllables": ["바", "지", "락"], "distractors": ["버", "자", "랑", "미"], "tier": 3},
+	{"word": "소라게", "syllables": ["소", "라", "게"], "distractors": ["수", "러", "개", "고"], "tier": 3},
+	{"word": "달팽이", "syllables": ["달", "팽", "이"], "distractors": ["돌", "펭", "니", "발"], "tier": 3},
+	{"word": "복어찜", "syllables": ["복", "어", "찜"], "distractors": ["북", "오", "짐", "볶"], "tier": 3},
+]
+
+
+## 단어 문자열로 항목을 찾는다. 없으면 빈 Dictionary.
+static func get_word(word: String) -> Dictionary:
+	for w in WORDS:
+		if w.word == word:
+			return w
+	return {}
+
+
+## tier(1~3) 단어들. tier 가 0 이면 전체.
+static func get_words(tier: int = 0) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for w in WORDS:
+		if tier == 0 or int(w.tier) == tier:
+			out.append(w)
+	return out
+
+
+## 목표 단어 1개를 뽑아 한 판 데이터를 만든다. word 를 주면 그 단어, 아니면 tier 안에서 무작위.
+## 반환: {word, syllables, tier, choices: [{syllable: String, correct: bool}, ...] (섞인 순서)}
+static func pick_round(tier: int = 0, word: String = "") -> Dictionary:
+	var entry := get_word(word) if word != "" else {}
+	if entry.is_empty():
+		var pool := get_words(tier)
+		if pool.is_empty():
+			return {}
+		entry = pool.pick_random()
+	return make_round(entry)
+
+
+## 단어 항목 → 정답 음절 + (ROUND_SIZE - 정답 수)개의 방해 음절을 섞은 한 판 데이터.
+static func make_round(entry: Dictionary) -> Dictionary:
+	var choices: Array[Dictionary] = []
+	var syllables: Array = entry.syllables
+	for s in syllables:
+		choices.append({"syllable": s, "correct": true})
+	var distractors: Array = entry.distractors.duplicate()
+	distractors.shuffle()
+	var need := maxi(0, ROUND_SIZE - syllables.size())
+	for i in mini(need, distractors.size()):
+		choices.append({"syllable": distractors[i], "correct": false})
+	choices.shuffle()
+	return {"word": entry.word, "syllables": syllables.duplicate(), "tier": entry.tier, "choices": choices}

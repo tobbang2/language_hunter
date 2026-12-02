@@ -29,6 +29,10 @@ const DIVE_SPOT := Vector2(340, 240)
 const DEEP_COLOR := Color("182442")
 const DEEP_FADE_TIME := 1.2    # 밝기 전환에 걸리는 시간(초)
 
+## 입수를 시작할 때 / 보트로 돌아왔을 때 (OceanWorld 가 글자 생물 스폰·정리에 쓴다)
+signal dive_started
+signal returned_to_boat
+
 @export var tank_count := 1
 @export var canvas_modulate_path: NodePath = ^"../CanvasModulate"
 
@@ -156,6 +160,7 @@ func start_dive() -> void:
 	if is_diving or _entering:
 		return
 	_entering = true
+	dive_started.emit()
 	_swim_dir = Vector2.ZERO
 	velocity = Vector2.ZERO
 	facing = 1.0
@@ -201,6 +206,7 @@ func return_to_boat() -> void:
 	_ripples.clear()
 	_bubbles.clear()
 	reset_lighting()
+	returned_to_boat.emit()
 
 
 ## 심해 어둠·헬멧 라이트를 즉시 낮 시간 밝기로 되돌린다.

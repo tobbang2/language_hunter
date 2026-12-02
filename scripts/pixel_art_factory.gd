@@ -135,6 +135,72 @@ func _draw_cat_face(img: Image, c: Vector2i) -> void:
 		_rect(img, c.x + 7, wy, 3, 1, Color(1, 1, 1, 0.8))
 
 
+# ───────────────────────── 글자 생물 ─────────────────────────
+
+## 32x32 분홍 갓 + 하늘빛 촉수 해파리 (물속을 떠다니는 부유형)
+func create_jellyfish_texture() -> ImageTexture:
+	var img := _blank(32, 32)
+	var pink := Color("ff8fc8")
+	var sky := Color("8fdcff")
+	# 갓: 원을 그린 뒤 아랫부분을 잘라 반구로
+	_disc(img, 16, 15, 11, pink)
+	img.fill_rect(Rect2i(0, 17, 32, 15), Color(0, 0, 0, 0))
+	_rect(img, 5, 15, 22, 2, sky)                       # 갓 테두리
+	_disc(img, 12, 9, 2, Color("ffd6ec"))               # 윤기
+	_px(img, 11, 8, Color.WHITE)
+	_rect(img, 12, 11, 1, 2, C_EYE)                     # 눈
+	_rect(img, 19, 11, 1, 2, C_EYE)
+	_px(img, 10, 13, Color("ff5fa8"))                   # 볼
+	_px(img, 21, 13, Color("ff5fa8"))
+	# 물결치는 촉수 5가닥 (하늘색/분홍 번갈아)
+	for i in 5:
+		var tx := 7 + i * 4 + (1 if i >= 3 else 0)
+		for y in range(17, 30 - (i % 2) * 2):
+			_px(img, tx + roundi(sin(y * 0.7 + i) * 1.2), y, sky if i % 2 == 0 else pink)
+	_outline(img, Color("5a2b6e"))
+	return ImageTexture.create_from_image(img)
+
+
+## 32x24 보라 껍데기 + 노란 줄무늬 바닥 조개 (해저에 붙어 사는 바닥형)
+func create_clam_texture() -> ImageTexture:
+	var img := _blank(32, 24)
+	var purple := Color("9b6bd6")
+	var purple_d := Color("6b45a8")
+	var yellow := Color("ffd84a")
+	# 위 껍데기: 부채꼴 반원
+	_disc(img, 16, 14, 12, purple)
+	img.fill_rect(Rect2i(0, 15, 32, 9), Color(0, 0, 0, 0))
+	for gx: int in [9, 13, 18, 22]:                     # 노란 부채 골 (가장자리일수록 짧게)
+		var d := int(absi(16 - gx) / 3.0)
+		_rect(img, gx, 5 + d, 1, 9 - d, yellow)
+	_rect(img, 7, 3, 3, 1, Color("c9a6ff"))             # 윤기
+	# 입 틈 + 진주
+	_rect(img, 5, 15, 22, 1, Color("3a1f5c"))
+	_disc(img, 16, 16, 2, Color("fff6d8"))
+	# 아래 껍데기
+	_rect(img, 4, 16, 24, 3, purple)
+	_rect(img, 6, 19, 20, 2, purple_d)
+	_rect(img, 10, 21, 12, 1, purple_d)
+	_rect(img, 8, 17, 16, 1, yellow)
+	_rect(img, 10, 17, 1, 1, C_EYE)                     # 눈
+	_rect(img, 21, 17, 1, 1, C_EYE)
+	_outline(img, Color("2e1748"))
+	return ImageTexture.create_from_image(img)
+
+
+## 26x26 밝은 진주빛 반투명 글자 방울 (음절 글자를 담는다)
+func create_letter_orb_texture() -> ImageTexture:
+	var img := _blank(26, 26)
+	_disc(img, 13, 13, 12, Color(1.0, 0.97, 1.0, 0.55))      # 반투명 몸
+	_disc(img, 15, 15, 8, Color(0.86, 0.82, 1.0, 0.25))      # 라벤더빛 진주 광택
+	_ring(img, 13, 13, 12, Color(1, 1, 1, 0.95))             # 테두리
+	_ring(img, 13, 13, 11, Color(0.8, 0.92, 1.0, 0.45))
+	for p in [Vector2i(6, 8), Vector2i(7, 7), Vector2i(8, 6), Vector2i(7, 10)]:
+		_px(img, p.x, p.y, Color.WHITE)                      # 반짝임
+	_px(img, 19, 19, Color(1.0, 0.85, 0.95, 0.9))
+	return ImageTexture.create_from_image(img)
+
+
 # ───────────────────────── 조명 텍스처 ─────────────────────────
 
 ## 심해 헬멧 라이트(PointLight2D)용 원형 그라데이션.
@@ -154,6 +220,12 @@ func create_radial_light_texture(size: int = 256) -> ImageTexture:
 
 
 # ───────────────────────── 픽셀 헬퍼 ─────────────────────────
+
+func _blank(w: int, h: int) -> Image:
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	return img
+
 
 func _px(img: Image, x: int, y: int, c: Color) -> void:
 	if x >= 0 and y >= 0 and x < img.get_width() and y < img.get_height():

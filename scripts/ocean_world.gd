@@ -44,17 +44,37 @@ var jelly_palette: Array[Color] = [
 	Color("7df9ff"), Color("ff7bd5"), Color("b388ff"), Color("8affc1"),
 ]
 
+# 글자 생물 스폰 (Step 2-1: 잠수 시작 시 임시 테스트 단어)
+const TEST_WORD := "바다"
+const SPAWN_R_MIN := 220.0      # 다이버(입수 지점)로부터 거리
+const SPAWN_R_MAX := 650.0
+const SPAWN_MIN_Y := 230.0      # 수면(140) 아래 — 방울 꼭대기까지 물속에 들도록
+const SPAWN_GAP := 110.0        # 생물끼리 최소 간격
+const CLAM_ROCKS := ["srock", "krock", "trock", "cave"]   # 조개를 올려놓을 바위 종류
+
+@export var diver_path: NodePath = ^"../CatDiver"
+
 var objects: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 var _time := 0.0
 var _cell_water: Array[Color] = []     # 5x5 칸별 물색 (get_biome_at 으로 채움, 인덱스 gy*GRID+gx)
 var _water_tex: ImageTexture
+var _creature_layer: Node2D           # 글자 생물들의 부모 (월드 배경·오브젝트 위에 그려진다)
+var _spawn_rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
 	_rng.seed = 20261202
+	_spawn_rng.randomize()
 	_build_water_texture()
 	_generate()
+	_creature_layer = Node2D.new()
+	_creature_layer.name = "Creatures"
+	add_child(_creature_layer)
+	var diver := get_node_or_null(diver_path) as CatDiver
+	if diver:
+		diver.dive_started.connect(_on_dive_started)
+		diver.returned_to_boat.connect(clear_word_creatures)
 
 
 func _process(delta: float) -> void:
@@ -113,6 +133,96 @@ func _build_water_texture() -> void:
 			var wp := Vector2((x + 0.5) * WATER_BLOCK.x, SURFACE_Y + (y + 0.5) * WATER_BLOCK.y)
 			img.set_pixel(x, y, water_color(wp))
 	_water_tex = ImageTexture.create_from_image(img)
+
+
+# ───────────────────────── 글자 생물 ─────────────────────────
+
+## 입수 시작: 다이버가 내려갈 입수 지점(DIVE_SPOT)을 기준으로 테스트 단어 생물을 놓는다.
+func _on_dive_started() -> void:
+	spawn_word_creatures(WordDatabase.pick_round(0, TEST_WORD), CatDiver.DIVE_SPOT)
+
+
+## 한 판 데이터(WordDatabase.pick_round/make_round 결과, 또는 단어 항목)를 받아
+## center 주변 링(SPAWN_R_MIN~MAX)에 정답·방해 음절 생물을 겹치지 않게 놓는다.
+## 부유형(해파리)과 바닥형(조개)을 번갈아 배정해 고르게 섞는다. 조개는 근처 바위 위에 붙인다.
+func spawn_word_creatures(word_data: Dictionary, center: Vector2 = CatDiver.DIVE_SPOT) -> Array[LetterCreature]:
+	clear_word_creatures()
+	var round_data := word_data if word_data.has("choices") else WordDatabase.make_round(word_data)
+	var choices: Array = round_data.get("choices", [])
+	var placed: Array[Vector2] = []
+	var out: Array[LetterCreature] = []
+	var rock_spots := _rock_tops_near(center)
+	for i in choices.size():
+		var ch: Dictionary = choices[i]
+		var bottom := i % 2 == 1
+		var pos := _find_spawn_spot(center, placed, rock_spots if bottom else [])
+		placed.append(pos)
+		var c := LetterCreature.new()
+		c.creature_type = "bottom" if bottom else "floating"
+		c.syllable = ch.syllable
+		c.is_correct = ch.correct
+		c.position = pos
+		_creature_layer.add_child(c)
+		out.append(c)
+	return out
+
+
+func clear_word_creatures() -> void:
+	if _creature_layer == null:
+		return
+	for c in _creature_layer.get_children():
+		c.queue_free()
+
+
+func get_word_creatures() -> Array[Node]:
+	return _creature_layer.get_children()
+
+
+## center 링 안에 있는 바위 윗면(조개를 올려놓을 자리) 후보. 무작위 순서.
+func _rock_tops_near(center: Vector2) -> Array[Vector2]:
+	var spots: Array[Vector2] = []
+	for o in objects:
+		if not CLAM_ROCKS.has(o.t):
+			continue
+		var w: int = o.w
+		var h: int = o.h
+		var half := maxf(0.0, w * P - 20.0)       # 조개(32px)가 바위 밖으로 삐져나오지 않게
+		var x: float = o.x + _spawn_rng.randf_range(-half, half) * 0.6
+		var top: float = o.y - h * P
+		var p := Vector2(snappedf(x, P), top)
+		var d := p.distance_to(center)
+		if d >= SPAWN_R_MIN and d <= SPAWN_R_MAX and p.y >= SPAWN_MIN_Y:
+			spots.append(p)
+	spots.shuffle()
+	return spots
+
+
+## 겹치지 않는 스폰 위치. rock_spots 가 있으면 그중 먼저 고르고, 없으면 링 안 무작위 물속.
+func _find_spawn_spot(center: Vector2, placed: Array[Vector2], rock_spots: Array) -> Vector2:
+	for s in rock_spots:
+		var sp: Vector2 = s
+		if _far_from_all(sp, placed, SPAWN_GAP):
+			rock_spots.erase(s)
+			return sp
+	var gap := SPAWN_GAP
+	for attempt in 600:
+		if attempt == 400:
+			gap *= 0.7                               # 자리가 모자라면 간격을 조금 줄인다
+		var ang := _spawn_rng.randf() * TAU
+		var r := sqrt(_spawn_rng.randf_range(SPAWN_R_MIN * SPAWN_R_MIN, SPAWN_R_MAX * SPAWN_R_MAX))
+		var p := center + Vector2.from_angle(ang) * r
+		p = Vector2(clampf(p.x, 40.0, WORLD_W - 40.0), clampf(p.y, SPAWN_MIN_Y, WORLD_H - 30.0))
+		var d := p.distance_to(center)
+		if d >= SPAWN_R_MIN and d <= SPAWN_R_MAX and _far_from_all(p, placed, gap):
+			return p.round()
+	return (center + Vector2(SPAWN_R_MIN, 0).rotated(placed.size())).round()
+
+
+func _far_from_all(p: Vector2, placed: Array[Vector2], gap: float) -> bool:
+	for q in placed:
+		if p.distance_to(q) < gap:
+			return false
+	return true
 
 
 # ───────────────────────── 생성 ─────────────────────────
