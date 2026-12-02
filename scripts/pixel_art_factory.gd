@@ -239,6 +239,92 @@ func create_net_texture() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
+# ───────────────────────── 코스튬 오버레이 ─────────────────────────
+# 48x48 투명 레이어. 캐릭터 스프라이트(오른쪽을 보는 48x48, 헬멧 중심 (33,23) 반지름 11,
+# 목 링 x 22~24)에 그대로 겹쳐 입는다. 같은 규격의 다른 동물 캐릭터에도 공용.
+
+const COSTUME_HELMET := Vector2i(33, 23)
+
+## costume_id: "crown" / "explorer_hat" / "goggles" / "scarf". 모르는 id 나 "none" 이면 빈 레이어.
+func create_costume_texture(costume_id: String) -> ImageTexture:
+	var img := _blank(SPRITE_SIZE, SPRITE_SIZE)
+	var h := COSTUME_HELMET
+	match costume_id:
+		"crown":
+			# 헬멧 꼭대기(y 12) 위 황금 왕관: 띠 + 뾰족 3개 + 보석
+			var gold := Color("ffd23f")
+			_rect(img, h.x - 6, 8, 13, 4, gold)
+			_rect(img, h.x - 6, 11, 13, 1, Color("c98a12"))
+			for i in 3:
+				var px := h.x - 6 + i * 6
+				_rect(img, px, 5, 1, 3, gold)
+				_rect(img, px - 1, 6, 3, 2, gold)
+				_px(img, px, 4, Color("fff3a8"))
+			_rect(img, h.x - 5, 8, 11, 1, Color("fff3a8"))
+			_px(img, h.x - 3, 9, Color("ff4d6d"))
+			_px(img, h.x, 9, Color("4dabf7"))
+			_px(img, h.x + 3, 9, Color("51cf66"))
+		"explorer_hat":
+			# 갈색 탐험가 챙모자: 넓은 챙 + 둥근 꼭대기 + 진한 띠
+			var brown := Color("a0652f")
+			_rect(img, h.x - 11, 11, 23, 2, Color("8a5426"))
+			_rect(img, h.x - 7, 5, 15, 6, brown)
+			_rect(img, h.x - 6, 4, 13, 1, brown)
+			_rect(img, h.x - 7, 9, 15, 2, Color("5a3a22"))
+			_rect(img, h.x - 5, 5, 4, 1, Color("c08347"))
+			_px(img, h.x + 5, 9, Color("ffd23f"))           # 띠 장식
+		"goggles":
+			# 무지개빛 별 수경: 두 눈(헬멧 안 고양이 눈) 위 무지개 테 + 끈
+			for e in [Vector2i(h.x - 4, h.y - 1), Vector2i(h.x + 3, h.y - 1)]:
+				for dy in range(-3, 4):
+					for dx in range(-3, 4):
+						var d := Vector2(dx, dy).length()
+						if d <= 1.6:
+							_px(img, e.x + dx, e.y + dy, Color(0.8, 0.95, 1.0, 0.55))
+						elif d <= 3.2:
+							var hue := fposmod(Vector2(dx, dy).angle() / TAU, 1.0)
+							_px(img, e.x + dx, e.y + dy, Color.from_hsv(hue, 0.7, 1.0))
+				_px(img, e.x - 1, e.y - 1, Color.WHITE)        # 별 반짝임
+			_rect(img, h.x - 1, h.y - 1, 2, 1, Color("ff6bd5"))   # 콧등 다리
+			_rect(img, h.x - 11, h.y - 2, 4, 2, Color("9775fa"))  # 뒤로 감기는 끈
+		"scarf":
+			# 빨간 히어로 머플러: 목 링을 감싸고 뒤로 휘날리는 꼬리
+			var red := Color("d9342b")
+			var red_d := Color("a01e1a")
+			_rect(img, 20, 27, 8, 5, red)
+			_rect(img, 20, 31, 8, 1, red_d)
+			_rect(img, 21, 28, 6, 1, Color("ff6b5b"))
+			for i in 12:                                        # 꼬리 (왼쪽 뒤로 물결)
+				var tx := 19 - i
+				var ty := 28 + roundi(sin(i * 0.8) * 1.5) + int(i / 4.0)
+				_rect(img, tx, ty, 1, 3, red if i % 3 != 2 else red_d)
+			_rect(img, 7, 31, 1, 2, Color("ffd23f"))            # 술
+	if img.is_invisible():
+		return ImageTexture.create_from_image(img)
+	_outline(img, C_OUTLINE)
+	return ImageTexture.create_from_image(img)
+
+
+## "따라란!" — 장비 강화·코스튬 구매. 솔·시·레·솔이 빠르게 오르고 반짝이는 고음이 남는다.
+func create_upgrade_sound() -> AudioStreamWAV:
+	var notes := [[0.0, 783.99], [0.06, 987.77], [0.12, 1174.7], [0.18, 1568.0]]
+	var lvl := func(t: float) -> float:
+		var s := 0.0
+		for n in notes:
+			var lt: float = t - float(n[0])
+			if lt < 0.0:
+				continue
+			var f: float = n[1]
+			var env := minf(1.0, lt / 0.004) * exp(-lt * (9.0 if f < 1500.0 else 4.0))
+			# 사각파 느낌(홀수 배음)으로 게임스러운 소리
+			s += (sin(TAU * f * lt) + 0.33 * sin(TAU * f * 3.0 * lt) + 0.2 * sin(TAU * f * 5.0 * lt)) * env * 0.2
+		var sp := t - 0.24                                  # 마지막 반짝임
+		if sp > 0.0:
+			s += sin(TAU * 3136.0 * sp) * exp(-sp * 10.0) * 0.08
+		return s
+	return _synth(0.6, lvl)
+
+
 # ───────────────────────── 보상 ─────────────────────────
 
 ## 16x16 진주 — 흰 바탕에 분홍빛 그늘, 왼쪽 위 하이라이트, 은은한 분홍 반사.

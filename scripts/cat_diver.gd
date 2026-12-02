@@ -28,8 +28,11 @@ const BOAT_SPOT := Vector2(340, 122)
 const DIVE_SPOT := Vector2(340, 240)
 
 # 자동 도구
-const HARPOON_RANGE := 110.0   # 해파리(floating) 사거리
-const NET_RANGE := 65.0        # 조개(bottom) 사거리
+# 장비 강화 단계별 성능 (Lv.1 / Lv.2 / Lv.3) — SaveManager.upgrade_levels 로 고른다
+const HARPOON_RANGES := [110.0, 145.0, 180.0]   # 해파리(floating) 사거리
+const HARPOON_SPEEDS := [520.0, 650.0, 800.0]   # 작살 비행 속도 (px/s)
+const NET_RANGES := [65.0, 95.0, 125.0]         # 조개(bottom) 사거리
+const FIN_SPEED_MULTS := [1.0, 1.2, 1.4]        # 터보 오리발: 유영 속도 배율
 const HAND := Vector2(4, 9)    # 스프라이트 중심 기준 앞발 (오른쪽을 볼 때)
 const ROPE_COLOR := Color("f3e2bd")
 
@@ -83,6 +86,16 @@ var _fanfare_sfx: AudioStreamPlayer
 var _celebrate_fx: CPUParticles2D
 var _ko_voice := ""            # 한국어 TTS 음성 ID ("" = 없음 → 효과음만)
 
+## 현재 장비 성능 (apply_upgrades_and_costume 가 채운다)
+var harpoon_range: float = HARPOON_RANGES[0]
+var harpoon_speed: float = HARPOON_SPEEDS[0]
+var net_range: float = NET_RANGES[0]
+var speed_mult: float = FIN_SPEED_MULTS[0]
+var equipped_costume := "none"
+var _costume: Sprite2D         # 본체 스프라이트의 자식 "CostumeSprite" (기울기·둥실거림을 그대로 따라간다)
+var _costume_tex := {}         # costume id → ImageTexture 캐시
+var _save: Node                # Autoload "SaveManager" (노드로 찾는다 — 없으면 null)
+
 @onready var _light: PointLight2D = get_node_or_null(^"HelmetLight") as PointLight2D
 var _canvas_mod: CanvasModulate
 var _light_energy := 1.0       # 씬에 설정된 라이트 최대 밝기
@@ -92,6 +105,10 @@ var _deep_blend := 0.0         # 0 = 원래 밝기, 1 = 심해 어둠 + 헬멧 �
 func _ready() -> void:
 	_sprite = Sprite2D.new()
 	add_child(_sprite)
+	_costume = Sprite2D.new()
+	_costume.name = "CostumeSprite"
+	_costume.visible = false
+	_sprite.add_child(_costume)
 	_sfx = AudioStreamPlayer.new()
 	_sfx.stream = _factory.create_bubble_sound()
 	_sfx.volume_db = -4.0
@@ -120,6 +137,11 @@ func _ready() -> void:
 	add_child(_net)
 	_ko_voice = _find_korean_voice()
 	set_tank_count(tank_count)
+	_save = get_node_or_null(^"/root/SaveManager")
+	if _save:
+		_save.upgrades_changed.connect(func(_l: Dictionary) -> void: apply_upgrades_and_costume())
+		_save.costume_changed.connect(func(_e: String, _u: Array[String]) -> void: apply_upgrades_and_costume())
+	apply_upgrades_and_costume()
 	# 게임은 보트 위 대기 상태로 시작한다
 	position = BOAT_SPOT if not is_diving else _clamp_to_water(position)
 	target = position
@@ -328,7 +350,7 @@ func clear_target() -> void:
 
 
 func tool_range_for(c: LetterCreature) -> float:
-	return HARPOON_RANGE if c.creature_type == "floating" else NET_RANGE
+	return harpoon_range if c.creature_type == "floating" else net_range
 
 
 ## 타겟이 있으면 사거리 안쪽 접근 지점으로 목표를 잡고, 사거리에 들면 도구를 쓴다.
@@ -366,7 +388,7 @@ func _fire_tool(c: LetterCreature) -> void:
 	if _tool_kind == "harpoon":
 		# 버블 작살: 밧줄을 달고 날아가 명중 → 되감기
 		_harpoon.visible = true
-		var dur := clampf(_hand_global().distance_to(_tool_aim) / 520.0, 0.12, 0.3)
+		var dur := clampf(_hand_global().distance_to(_tool_aim) / harpoon_speed, 0.1, 0.3)
 		tw.tween_method(_set_harpoon_k, 0.0, 1.0, dur)
 		tw.tween_callback(_tool_resolve)
 		tw.tween_method(_set_harpoon_k, 1.0, 0.0, 0.22)
@@ -450,6 +472,34 @@ func speak_syllable(text: String) -> void:
 
 
 ## 단어 완성 팡파르 "띠리링~"
+## SaveManager 의 장비 레벨·착용 코스튬을 즉시 반영한다 (저장이 바뀔 때마다 자동 호출).
+func apply_upgrades_and_costume() -> void:
+	var lv := {"harpoon": 1, "net": 1, "fins": 1}
+	var costume := "none"
+	if _save:
+		for k: String in lv:
+			lv[k] = clampi(int(_save.get_level(k)), 1, 3)
+		costume = str(_save.equipped_costume)
+	harpoon_range = HARPOON_RANGES[lv.harpoon - 1]
+	harpoon_speed = HARPOON_SPEEDS[lv.harpoon - 1]
+	net_range = NET_RANGES[lv.net - 1]
+	speed_mult = FIN_SPEED_MULTS[lv.fins - 1]
+	equipped_costume = costume
+	if costume == "none":
+		_costume.visible = false
+	else:
+		if not _costume_tex.has(costume):
+			_costume_tex[costume] = _factory.create_costume_texture(costume)
+		_costume.texture = _costume_tex[costume]
+		_costume.visible = true
+	_costume.flip_h = _sprite.flip_h
+
+
+## 도구의 현재 강화 레벨 ("harpoon" / "net")
+func tool_level(kind: String) -> int:
+	return clampi(int(_save.get_level(kind)), 1, 3) if _save else 1
+
+
 func play_fanfare() -> void:
 	_fanfare_sfx.play()
 
@@ -505,6 +555,7 @@ func _make_player(stream: AudioStream, db: float) -> AudioStreamPlayer:
 
 func _process(delta: float) -> void:
 	_time += delta
+	_costume.flip_h = _sprite.flip_h          # 코스튬도 본체와 같은 방향을 본다
 	if is_diving:
 		_update_swim(delta)
 	elif not _entering:
@@ -526,8 +577,8 @@ func _update_swim(delta: float) -> void:
 	# 도착 반경 안에서는 거리에 비례해 원하는 속도를 줄여 부드럽게 감속
 	var desired := Vector2.ZERO
 	if dist > 1.5:
-		desired = to_target / dist * MAX_SPEED * minf(1.0, dist / ARRIVE_RADIUS)
-	velocity = velocity.move_toward(desired, ACCEL * delta)
+		desired = to_target / dist * MAX_SPEED * speed_mult * minf(1.0, dist / ARRIVE_RADIUS)
+	velocity = velocity.move_toward(desired, ACCEL * speed_mult * delta)
 	position = _clamp_to_water(position + velocity * delta)
 	if position.y <= MIN_Y and velocity.y < 0.0:
 		velocity.y = 0.0
@@ -540,7 +591,7 @@ func _update_swim(delta: float) -> void:
 	_sprite.flip_h = facing < 0.0
 
 	# 몸체 기울기: 아래로 갈 때 머리를 숙이고 위로 갈 때 든다 (최대 ±15도)
-	var tilt := clampf(velocity.y / MAX_SPEED, -1.0, 1.0) * MAX_TILT * facing
+	var tilt := clampf(velocity.y / (MAX_SPEED * speed_mult), -1.0, 1.0) * MAX_TILT * facing
 	_sprite.rotation = lerp_angle(_sprite.rotation, tilt, minf(1.0, 8.0 * delta))
 	# 헤엄치지 않을 때는 살짝 둥실거린다
 	var idle := 1.0 - clampf(velocity.length() / 40.0, 0.0, 1.0)

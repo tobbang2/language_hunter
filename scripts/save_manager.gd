@@ -8,16 +8,31 @@ extends Node
 const DEFAULT_PATH := "user://save_data.json"
 const SAVE_VERSION := 1
 const DEFAULT_UPGRADES := {"harpoon": 1, "net": 1, "fins": 1}
+const MAX_UPGRADE_LEVEL := 3
+## 다음 레벨로 올리는 비용 (도달 레벨 → 진주)
+const UPGRADE_COSTS := {2: 3, 3: 6}
+## 코스튬 카탈로그 (id → 이름·가격). "none" = 기본 헬멧(무료, 처음부터 보유)
+const COSTUMES := {
+	"none": {"name": "기본 헬멧", "price": 0},
+	"crown": {"name": "황금 왕관", "price": 4},
+	"explorer_hat": {"name": "탐험가 모자", "price": 4},
+	"goggles": {"name": "별빛 수경", "price": 3},
+	"scarf": {"name": "히어로 머플러", "price": 3},
+}
+const COSTUME_ORDER := ["none", "crown", "explorer_hat", "goggles", "scarf"]
 
 signal pearls_changed(total: int)
 signal words_changed(unlocked: Array[String])
+signal upgrades_changed(levels: Dictionary)
+signal costume_changed(equipped: String, unlocked: Array[String])
 
 var save_path := DEFAULT_PATH
 var total_pearls := 0
 var unlocked_words: Array[String] = []        # 완성한 단어 (WordDatabase 에 있는 것만)
 var equipped_costume := "none"                # Step 3-2 연동용
 var selected_character := "cat"               # Step 3-3 연동용
-var upgrade_levels: Dictionary = DEFAULT_UPGRADES.duplicate()   # Step 3-2 연동용
+var upgrade_levels: Dictionary = DEFAULT_UPGRADES.duplicate()
+var unlocked_costumes: Array[String] = ["none"]
 
 
 func _ready() -> void:
@@ -51,6 +66,67 @@ func is_unlocked(word: String) -> bool:
 	return unlocked_words.has(word)
 
 
+## 진주를 amount 만큼 쓴다. 모자라면 아무것도 바꾸지 않고 false.
+func spend_pearls(amount: int) -> bool:
+	if amount < 0 or total_pearls < amount:
+		return false
+	if amount > 0:
+		total_pearls -= amount
+		save_data()
+		pearls_changed.emit(total_pearls)
+	return true
+
+
+func get_level(type: String) -> int:
+	return int(upgrade_levels.get(type, 1))
+
+
+## 다음 레벨 강화 비용. 최고 단계이거나 없는 장비면 -1.
+func upgrade_cost(type: String) -> int:
+	if not upgrade_levels.has(type) or get_level(type) >= MAX_UPGRADE_LEVEL:
+		return -1
+	return int(UPGRADE_COSTS[get_level(type) + 1])
+
+
+## 장비를 한 단계 강화한다 (진주 차감 + 즉시 저장). 성공하면 true.
+func upgrade_equipment(type: String) -> bool:
+	var cost := upgrade_cost(type)
+	if cost < 0 or not spend_pearls(cost):
+		return false
+	upgrade_levels[type] = get_level(type) + 1
+	save_data()
+	upgrades_changed.emit(upgrade_levels)
+	return true
+
+
+func has_costume(id: String) -> bool:
+	return unlocked_costumes.has(id)
+
+
+## 코스튬을 산다 (이미 있으면 그대로 true, 진주가 모자라면 false).
+func unlock_costume(id: String) -> bool:
+	if not COSTUMES.has(id):
+		return false
+	if has_costume(id):
+		return true
+	if not spend_pearls(int(COSTUMES[id].price)):
+		return false
+	unlocked_costumes.append(id)
+	save_data()
+	costume_changed.emit(equipped_costume, unlocked_costumes)
+	return true
+
+
+## 가진 코스튬을 착용한다 ("none" = 기본 헬멧).
+func equip_costume(id: String) -> bool:
+	if not has_costume(id):
+		return false
+	equipped_costume = id
+	save_data()
+	costume_changed.emit(equipped_costume, unlocked_costumes)
+	return true
+
+
 # ───────────────────────── 파일 ─────────────────────────
 
 func save_data() -> bool:
@@ -61,6 +137,7 @@ func save_data() -> bool:
 		"equipped_costume": equipped_costume,
 		"selected_character": selected_character,
 		"upgrade_levels": upgrade_levels,
+		"unlocked_costumes": unlocked_costumes,
 	}
 	var tmp := save_path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
@@ -96,11 +173,20 @@ func load_data() -> void:
 		for w: Variant in words:
 			if w is String and not unlocked_words.has(w) and not WordDatabase.get_word(w).is_empty():
 				unlocked_words.append(w)
+	# 코스튬: 구버전 세이브에는 unlocked_costumes 가 없다 → 기본 ["none"]. 모르는 id 는 버린다.
+	unlocked_costumes = ["none"]
+	var costumes: Variant = d.get("unlocked_costumes", [])
+	if costumes is Array:
+		for c: Variant in costumes:
+			if c is String and COSTUMES.has(c) and not unlocked_costumes.has(c):
+				unlocked_costumes.append(c)
 	equipped_costume = str(d.get("equipped_costume", "none"))
+	if not unlocked_costumes.has(equipped_costume):
+		equipped_costume = "none"
 	selected_character = str(d.get("selected_character", "cat"))
 	upgrade_levels = DEFAULT_UPGRADES.duplicate()
 	var up: Variant = d.get("upgrade_levels", {})
 	if up is Dictionary:
 		for k: String in upgrade_levels:
 			if (up as Dictionary).has(k):
-				upgrade_levels[k] = maxi(1, int(up[k]))
+				upgrade_levels[k] = clampi(int(up[k]), 1, MAX_UPGRADE_LEVEL)
