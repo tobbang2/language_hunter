@@ -224,6 +224,19 @@ func play_capture(to: Node2D) -> void:
 	tw.tween_callback(finish)
 
 
+## 단어가 완성되어 남은 방해 생물이 물러날 때: 더 이상 터치되지 않고 서서히 투명해지며 사라진다.
+func fade_out(duration: float = 0.6) -> void:
+	if captured:
+		return
+	captured = true
+	set_targeted(false)
+	remove_from_group(GROUP)
+	var tw := create_tween()
+	tw.tween_property(self, "modulate:a", 0.0, duration)
+	tw.parallel().tween_property(self, "position:y", position.y - 10.0, duration)
+	tw.tween_callback(queue_free)
+
+
 ## 노랑→흰색으로 사라지는 사각 도트 반짝임 (부모 레이어에 붙여 생물이 사라져도 끝까지 보인다)
 func _sparkle(at: Vector2) -> void:
 	var host := get_parent()

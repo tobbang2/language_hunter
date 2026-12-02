@@ -44,18 +44,26 @@ var jelly_palette: Array[Color] = [
 	Color("7df9ff"), Color("ff7bd5"), Color("b388ff"), Color("8affc1"),
 ]
 
-# 글자 생물 스폰 (Step 2-2: 잠수 시작 시 임시 테스트 단어를 차례로 — 완성하면 다음 단어)
-const TEST_WORDS := ["바다", "고래"]
-const NEXT_WORD_DELAY := 1.4    # 단어 완성 후 다음 단어가 나타나기까지(초)
+# 탐험 코스: 출항 때 고른 난이도(tier)에서 목표 단어 수(싱글 1 / 더블 3)만큼 단어를 차례로
+const CELEBRATE_TIME := 1.5     # 단어 완성 축하 연출 시간(초) — 그 뒤 다음 단어 또는 완주
+const SPEAK_WORD_DELAY := 0.7   # 팡파르가 어느 정도 울린 뒤 낱말을 읽는다
+const COMPLETE_BONUS := 1       # 3단어 이상 완주 보너스 진주
 const SPAWN_R_MIN := 220.0      # 다이버(입수 지점)로부터 거리
 const SPAWN_R_MAX := 650.0
 const SPAWN_MIN_Y := 230.0      # 수면(140) 아래 — 방울 꼭대기까지 물속에 들도록
 const SPAWN_GAP := 110.0        # 생물끼리 최소 간격
 const CLAM_ROCKS := ["srock", "krock", "trock", "cave"]   # 조개를 올려놓을 바위 종류
 
-## 단어 진행 (HUD·다음 단계용): 맞힌 음절 수 / 전체, 단어 완성
+## 새 단어 판 시작 (round = make_round 결과, word_no = 1부터, goal = 목표 단어 수)
+signal round_started(round_data: Dictionary, word_no: int, goal: int)
+## 정답 음절 포획 (index = 지금까지 맞힌 음절 수)
 signal syllable_captured(word: String, index: int)
-signal word_completed(word: String)
+## 단어 하나 완성 (word_no = 완성한 단어 수)
+signal word_completed(word: String, word_no: int, goal: int)
+## 목표 단어를 모두 채움 — reward = 보트로 돌아가면 받을 진주
+signal course_completed(reward: int)
+## 누적 진주가 바뀜 (보트 복귀 정산)
+signal pearls_changed(total: int)
 
 @export var diver_path: NodePath = ^"../CatDiver"
 
@@ -67,10 +75,18 @@ var _water_tex: ImageTexture
 var _creature_layer: Node2D           # 글자 생물들의 부모 (월드 배경·오브젝트 위에 그려진다)
 var _spawn_rng := RandomNumberGenerator.new()
 var _diver: CatDiver
+## 코스 설정·진행
+var course_tier := 2
+var course_goal := 1               # 목표 단어 수
+var words_done := 0                # 이번 탐험에서 완성한 단어 수
+var course_pearls := 0             # 이번 탐험에서 얻은 진주 (단어당 1, 완주 보너스 포함)
+var course_done := false
+var total_pearls := 0              # 누적 진주 (보트 복귀 때 정산)
+var _reward_pending := 0
+var _used_words: Array[String] = []
 ## 현재 판 데이터 (WordDatabase.make_round 결과) 와 다음에 맞혀야 할 음절 순서
 var current_round := {}
 var next_index := 0
-var _test_word_i := 0
 var _round_gen := 0               # 판이 바뀌면 증가 — 지난 판의 지연 콜백을 무시하기 위함
 
 
@@ -85,7 +101,7 @@ func _ready() -> void:
 	_diver = get_node_or_null(diver_path) as CatDiver
 	if _diver:
 		_diver.dive_started.connect(_on_dive_started)
-		_diver.returned_to_boat.connect(clear_word_creatures)
+		_diver.returned_to_boat.connect(_on_returned_to_boat)
 		_diver.tool_hit.connect(_on_tool_hit)
 
 
@@ -149,10 +165,47 @@ func _build_water_texture() -> void:
 
 # ───────────────────────── 글자 생물 ─────────────────────────
 
-## 입수 시작: 다이버가 내려갈 입수 지점(DIVE_SPOT)을 기준으로 첫 테스트 단어 생물을 놓는다.
+## 출항 설정: 학습 단계(1~3)와 목표 단어 수. 잠수 시작 전에 HUD 가 부른다.
+func configure_course(tier: int, goal: int) -> void:
+	course_tier = clampi(tier, 1, 3)
+	course_goal = maxi(1, goal)
+
+
+## 탱크 수 → 목표 단어 수 (싱글 1 / 더블 3)
+static func goal_for_tanks(tanks: int) -> int:
+	return 3 if tanks >= 2 else 1
+
+
+## 입수 시작: 코스를 초기화하고 입수 지점(DIVE_SPOT) 둘레에 첫 단어를 놓는다.
 func _on_dive_started() -> void:
-	_test_word_i = 0
-	spawn_word_creatures(WordDatabase.pick_round(0, TEST_WORDS[0]), CatDiver.DIVE_SPOT)
+	words_done = 0
+	course_pearls = 0
+	course_done = false
+	_reward_pending = 0
+	_used_words.clear()
+	_start_next_word(CatDiver.DIVE_SPOT)
+
+
+## 같은 난이도에서 이번 탐험에 아직 안 나온 단어를 뽑아 center 둘레에 스폰한다.
+func _start_next_word(center: Vector2) -> void:
+	var pool: Array[Dictionary] = []
+	for w in WordDatabase.get_words(course_tier):
+		if not _used_words.has(w.word):
+			pool.append(w)
+	if pool.is_empty():
+		pool = WordDatabase.get_words(course_tier)   # 다 썼으면 다시 처음부터
+	var entry: Dictionary = pool[_spawn_rng.randi() % pool.size()]
+	_used_words.append(entry.word)
+	spawn_word_creatures(WordDatabase.make_round(entry), center)
+	round_started.emit(current_round, words_done + 1, course_goal)
+
+
+## 지금 찾아야 할 음절 ("" = 없음) — HUD 힌트 다시 듣기용
+func expected_syllable() -> String:
+	if current_round.is_empty():
+		return ""
+	var syllables: Array = current_round.syllables
+	return syllables[next_index] if next_index < syllables.size() else ""
 
 
 ## 도구 명중 판정: 다음 순서 음절이면 포획, 아니면 발음 + 탄성 튕김.
@@ -174,20 +227,43 @@ func _on_tool_hit(c: LetterCreature, _tool: String) -> void:
 		c.push_away(_diver.global_position)
 
 
-## 단어 완성: 잠시 뒤 낱말 전체를 한 번 읽어 주고 다음 테스트 단어를 다이버 주변에 스폰.
+## 단어 완성: 남은 방해 생물을 흐리게 지우고, 팡파르 → 낱말 전체 발음, 축하 연출 1.5초 뒤
+## 남은 단어가 있으면 다음 단어를 스폰하고, 목표를 채웠으면 완주(진주 정산 대기).
 func _on_word_completed() -> void:
 	var word: String = current_round.word
-	word_completed.emit(word)
+	words_done += 1
+	course_pearls += 1
+	for c in get_tree().get_nodes_in_group(LetterCreature.GROUP):
+		(c as LetterCreature).fade_out()
+	_diver.play_fanfare()
+	_diver.celebrate(CELEBRATE_TIME)
+	word_completed.emit(word, words_done, course_goal)
 	var gen := _round_gen
-	await get_tree().create_timer(0.6).timeout
-	if gen != _round_gen or _diver == null or not _diver.is_diving:
-		return
-	_diver.speak_syllable(word)
-	await get_tree().create_timer(NEXT_WORD_DELAY - 0.6).timeout
+	await get_tree().create_timer(SPEAK_WORD_DELAY).timeout
 	if gen != _round_gen or not _diver.is_diving:
 		return
-	_test_word_i = (_test_word_i + 1) % TEST_WORDS.size()
-	spawn_word_creatures(WordDatabase.pick_round(0, TEST_WORDS[_test_word_i]), _diver.global_position)
+	_diver.speak_syllable(word)
+	await get_tree().create_timer(CELEBRATE_TIME - SPEAK_WORD_DELAY).timeout
+	if gen != _round_gen or not _diver.is_diving:
+		return
+	if words_done < course_goal:
+		_start_next_word(_diver.global_position)
+	else:
+		if course_goal >= 3:
+			course_pearls += COMPLETE_BONUS
+		course_done = true
+		_reward_pending = course_pearls
+		course_completed.emit(_reward_pending)
+
+
+## 보트 복귀: 완주했으면 진주를 누적하고, 바닷속 생물을 정리한다.
+func _on_returned_to_boat() -> void:
+	if course_done and _reward_pending > 0:
+		total_pearls += _reward_pending
+		_reward_pending = 0
+		pearls_changed.emit(total_pearls)
+	course_done = false
+	clear_word_creatures()
 
 
 ## 한 판 데이터(WordDatabase.pick_round/make_round 결과, 또는 단어 항목)를 받아

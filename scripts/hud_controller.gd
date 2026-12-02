@@ -5,6 +5,8 @@ extends CanvasLayer
 ## - 화면 4면 가장자리: 반투명 물방울 방향 버튼 (누르고 있는 동안 연속 유영)
 ## - 미니맵 아래: [보트 복귀] 버튼
 ## - 우측 하단: 방금 쓴 자동 도구(버블 작살 / 무지개 뜰채) 뱃지
+## - 상단 중앙: 단어 조립 패널 (진행도·이번 진주·음절 슬롯, 터치하면 찾을 음절 다시 듣기)
+## - 단어 완성 배너, 완주 시 [탐험 완료! 보트로 돌아가기] 버튼
 ## - 출항 전 해상 캠프 오버레이: 싱글/더블 탱크 카드 + [잠수 시작!] (시작 시·보트 복귀 시 표시)
 ## 빈 배경은 MOUSE_FILTER_IGNORE 라 바닷속 터치 이동을 막지 않고, 방향 버튼만 입력을 받는다.
 ## 바이옴 이름·미니맵 칸 색은 모두 OceanWorld.get_biome_at() 결과만 쓴다.
@@ -50,8 +52,24 @@ const FONT_L := 24
 const RETURN_SIZE := Vector2(90, 30)
 const TOOL_SIZE := Vector2(120, 32)
 const TOOL_NAMES := {"harpoon": "버블 작살", "net": "무지개 뜰채"}
-const PANEL_SIZE := Vector2(440, 300)
-const CARD_SIZE := Vector2(170, 150)
+const PANEL_SIZE := Vector2(480, 340)
+const CARD_SIZE := Vector2(170, 140)
+const TIER_SIZE := Vector2(146, 34)
+const TIER_INFO := [[1, "1단계: 한 글자"], [2, "2단계: 두 글자"], [3, "3단계: 세 글자·받침"]]
+const C_GOLD := Color("ffc83a")
+# 단어 조립 패널
+const SLOT := 48
+const SLOT_GAP := 8
+const WORD_PAD := 14
+const WORD_PANEL_Y := 6
+const WORD_PANEL_H := 90
+const SLOT_Y := 30
+const C_SLOT_DONE := Color("8ff0d8")
+const C_SLOT_DONE_HI := Color("c9fff0")
+const C_SLOT_NOW := Color("1d3550")
+const C_SLOT_LATER := Color("1a2232")
+const C_SLOT_EDGE := Color("0f1622")
+const FINISH_SIZE := Vector2(320, 64)
 const START_SIZE := Vector2(220, 48)
 const CARD_INFO := [
 	# [탱크 수, 이름, 설명]
@@ -60,8 +78,10 @@ const CARD_INFO := [
 ]
 
 @export var diver_path: NodePath = ^"../CatDiver"
+@export var world_path: NodePath = ^"../OceanWorld"
 
 var _diver: CatDiver
+var _world: OceanWorld
 var _biome := -1
 var _tanks := 0
 var _time := 0.0
@@ -83,12 +103,27 @@ var _tool_label: Label
 var _tool_icons := {}                   # "harpoon"/"net" → ImageTexture
 var _tool_kind := ""                    # 마지막으로 쓴 도구 ("" = 아직 없음)
 var _tool_pop: Tween
+var _tier := 2                          # 출항 때 고른 학습 단계 (기본 2단계)
+var _tier_btns: Array[Button] = []
+var _pearl_tex: ImageTexture
+var _pearl_label: Label                 # 캠프 패널 "보유 진주: N개"
+var _word_panel: Button                 # 상단 단어 조립 패널 (터치 → 힌트 다시 듣기)
+var _progress_label: Label
+var _slot_labels: Array[Label] = []
+var _hint_flash := 0.0
+var _banner: Control                    # "바다 완성!" 배너
+var _banner_label: Label
+var _banner_tw: Tween
+var _finish_btn: Button                 # [탐험 완료! 보트로 돌아가기]
+var _finish_sub: Label
 var _diving_ui := false                 # true = 수중 HUD(미니맵·화살표·복귀 버튼) 표시 중
 
 
 func _ready() -> void:
 	layer = 10
 	_diver = get_node_or_null(diver_path) as CatDiver
+	_world = get_node_or_null(world_path) as OceanWorld
+	_pearl_tex = PixelArtFactory.new().create_pearl_texture()
 
 	# 화면 전체를 덮는 루트 — 입력은 통과시킨다
 	_root = Control.new()
@@ -101,9 +136,19 @@ func _ready() -> void:
 	_build_arrows()
 	_build_return_button()
 	_build_tool_badge()
+	_build_word_panel()
+	_build_banner()
+	_build_finish_button()
 	_build_camp()
 	if _diver:
 		_diver.tool_used.connect(_on_tool_used)
+	if _world:
+		_world.round_started.connect(_on_round_started)
+		_world.syllable_captured.connect(func(_w: String, _i: int) -> void: _refresh_word_panel())
+		_world.word_completed.connect(_on_word_completed)
+		_world.course_completed.connect(_on_course_completed)
+		_world.pearls_changed.connect(func(_t: int) -> void: _refresh_pearl_label())
+	_refresh_pearl_label()
 	_set_diving_ui(false)
 
 
@@ -127,6 +172,13 @@ func _process(delta: float) -> void:
 
 	if not _diving_ui:
 		return
+	_hint_flash = maxf(0.0, _hint_flash - delta)
+	if _word_panel.visible:
+		_word_panel.queue_redraw()             # 다음 음절 칸 반짝임
+	if _finish_btn.visible:
+		var k := 1.0 + 0.04 * sin(_time * 5.0)
+		_finish_btn.scale = Vector2(k, k)
+		_finish_btn.queue_redraw()
 
 	# 방향 버튼: 경계 방향은 비활성화 + 서서히 숨김, 눌린 버튼 방향을 합쳐 유영
 	var dir := Vector2.ZERO
@@ -289,7 +341,7 @@ func _build_arrows() -> void:
 	var s := _screen_size()
 	var half := ARROW_SIZE * 0.5
 	var specs := [
-		[Vector2.UP, Vector2(roundf(s.x * 0.5 - half), 6)],
+		[Vector2.UP, Vector2(roundf(s.x * 0.5 - half), WORD_PANEL_Y + WORD_PANEL_H + 4)],   # 단어 패널 아래
 		[Vector2.DOWN, Vector2(roundf(s.x * 0.5 - half), s.y - 6 - ARROW_SIZE)],
 		[Vector2.LEFT, Vector2(6, roundf(s.y * 0.5 - half))],
 		[Vector2.RIGHT, Vector2(s.x - 6 - ARROW_SIZE, roundf(s.y * 0.5 - half))],
@@ -434,6 +486,183 @@ func _on_tool_used(kind: String) -> void:
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
+# ───────────────────────── 단어 조립 패널 (상단 중앙) ─────────────────────────
+
+func _build_word_panel() -> void:
+	_word_panel = _make_button(Vector2(200, WORD_PANEL_H))
+	_word_panel.draw.connect(_draw_word_panel)
+	_word_panel.pressed.connect(_on_word_panel_pressed)
+	_progress_label = _make_label("", FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
+	_progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_progress_label.position = Vector2(WORD_PAD, 4)
+	_progress_label.size = Vector2(110, 22)
+	_word_panel.add_child(_progress_label)
+	_word_panel.visible = false
+	_root.add_child(_word_panel)
+
+
+func _on_round_started(round_data: Dictionary, word_no: int, goal: int) -> void:
+	for lb in _slot_labels:
+		lb.queue_free()
+	_slot_labels.clear()
+	var syllables: Array = round_data.syllables
+	var n := syllables.size()
+	var w := maxi(200, n * SLOT + (n - 1) * SLOT_GAP + WORD_PAD * 2)
+	_word_panel.size = Vector2(w, WORD_PANEL_H)
+	_word_panel.position = Vector2(roundf((_screen_size().x - w) * 0.5), WORD_PANEL_Y)
+	var x0 := (w - (n * SLOT + (n - 1) * SLOT_GAP)) >> 1
+	for i in n:
+		var lb := _make_label(syllables[i], FONT_L, Color.WHITE, Color.BLACK, 0)
+		lb.position = Vector2(x0 + i * (SLOT + SLOT_GAP), SLOT_Y)
+		lb.size = Vector2(SLOT, SLOT)
+		_word_panel.add_child(lb)
+		_slot_labels.append(lb)
+	_progress_label.text = "단어 %d / %d" % [word_no, goal]
+	_word_panel.visible = _diving_ui
+	_finish_btn.visible = false
+	_refresh_word_panel()
+
+
+## 슬롯 글자 색: 잡은 음절 = 진한 글자, 지금 찾을 음절 = 흐린 안내 글자, 뒤쪽 = 숨김
+func _refresh_word_panel() -> void:
+	var next := _world.next_index if _world else 0
+	for i in _slot_labels.size():
+		var lb := _slot_labels[i]
+		if i < next:
+			lb.add_theme_color_override("font_color", Color("0e3a4a"))
+			lb.visible = true
+		elif i == next:
+			lb.add_theme_color_override("font_color", Color(1, 1, 1, 0.35))
+			lb.visible = true
+		else:
+			lb.visible = false
+	_word_panel.queue_redraw()
+
+
+func _draw_word_panel() -> void:
+	var w := int(_word_panel.size.x)
+	_draw_wood_panel(_word_panel, Rect2i(0, 0, w, WORD_PANEL_H))
+	# 이번 탐험에서 얻은 진주 (오른쪽 위)
+	var pearls := _world.course_pearls if _world else 0
+	for i in mini(pearls, 6):
+		_word_panel.draw_texture(_pearl_tex, Vector2(w - WORD_PAD - 16 - i * 14, 6))
+	# 음절 슬롯
+	var next := _world.next_index if _world else 0
+	var n := _slot_labels.size()
+	var x0 := (w - (n * SLOT + (n - 1) * SLOT_GAP)) >> 1
+	for i in n:
+		var x := x0 + i * (SLOT + SLOT_GAP)
+		var y := SLOT_Y
+		if i < next:                                       # 잡은 음절: 밝은 민트
+			_px(_word_panel, x, y, SLOT, SLOT, Color("16424a"))
+			_px(_word_panel, x + 2, y + 2, SLOT - 4, SLOT - 4, C_SLOT_DONE)
+			_px(_word_panel, x + 2, y + 2, SLOT - 4, 3, C_SLOT_DONE_HI)
+		elif i == next:                                    # 지금 찾을 음절: 반짝이는 노란 테두리
+			var a := 0.55 + 0.45 * sin(_time * 4.0) + _hint_flash
+			_px(_word_panel, x - 2, y - 2, SLOT + 4, SLOT + 4, Color(1.0, 0.88, 0.3, clampf(a, 0.0, 1.0)))
+			_px(_word_panel, x + 1, y + 1, SLOT - 2, SLOT - 2, C_SLOT_NOW)
+		else:                                              # 아직 순서가 아닌 음절: 차분한 어두운 칸
+			_px(_word_panel, x, y, SLOT, SLOT, C_SLOT_EDGE)
+			_px(_word_panel, x + 2, y + 2, SLOT - 4, SLOT - 4, C_SLOT_LATER)
+			_px(_word_panel, x + (SLOT >> 1) - 2, y + (SLOT >> 1) - 2, 4, 4, Color(1, 1, 1, 0.12))
+
+
+## 패널을 터치하면 지금 찾아야 할 음절을 다시 들려준다.
+func _on_word_panel_pressed() -> void:
+	if _world == null or _diver == null:
+		return
+	var syl := _world.expected_syllable()
+	if syl != "":
+		_diver.speak_syllable(syl)
+		_hint_flash = 0.5
+
+
+# ───────────────────────── 단어 완성 배너 ─────────────────────────
+
+func _build_banner() -> void:
+	_banner = Control.new()
+	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banner.draw.connect(func() -> void:
+		_draw_wood_panel(_banner, Rect2i(Vector2i.ZERO, Vector2i(_banner.size))))
+	_banner_label = _make_label("", 48, Color("fff27a"), C_WOOD_EDGE, 8)
+	_banner.add_child(_banner_label)
+	_banner.visible = false
+	_root.add_child(_banner)
+
+
+func _on_word_completed(word: String, _word_no: int, _goal: int) -> void:
+	_refresh_word_panel()
+	_banner_label.text = "%s 완성!" % word
+	var ls := _banner_label.get_minimum_size()
+	var sz := Vector2(ceilf(ls.x) + 48, 76)
+	_banner.size = sz
+	_banner.pivot_offset = sz * 0.5
+	_banner.position = ((_screen_size() - sz) * 0.5 + Vector2(0, -80)).round()   # 고양이·반짝임이 가려지지 않게 위로
+	_banner_label.size = sz
+	_banner.visible = true
+	_banner.modulate.a = 1.0
+	_banner.scale = Vector2(0.6, 0.6)
+	if _banner_tw:
+		_banner_tw.kill()
+	_banner_tw = create_tween()
+	_banner_tw.tween_property(_banner, "scale", Vector2.ONE, 0.3) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_banner_tw.tween_interval(0.9)
+	_banner_tw.tween_property(_banner, "modulate:a", 0.0, 0.3)
+	_banner_tw.tween_callback(func() -> void: _banner.visible = false)
+
+
+# ───────────────────────── 완주 버튼 ─────────────────────────
+
+func _build_finish_button() -> void:
+	_finish_btn = _make_button(FINISH_SIZE)
+	_finish_btn.position = Vector2(roundf((_screen_size().x - FINISH_SIZE.x) * 0.5), 8)
+	_finish_btn.pivot_offset = FINISH_SIZE * 0.5
+	_finish_btn.draw.connect(_draw_finish_button)
+	_finish_btn.pressed.connect(_on_finish_pressed)
+	var top := _make_label("탐험 완료!", FONT_L, Color.WHITE, Color("5a3a0a"), 6)
+	top.position = Vector2(0, 6)
+	top.size = Vector2(FINISH_SIZE.x, 30)
+	_finish_btn.add_child(top)
+	_finish_sub = _make_label("", FONT_S, Color("4a2a06"), Color(1, 1, 1, 0.5), 2)
+	_finish_sub.position = Vector2(0, 38)
+	_finish_sub.size = Vector2(FINISH_SIZE.x, 20)
+	_finish_btn.add_child(_finish_sub)
+	_finish_btn.visible = false
+	_root.add_child(_finish_btn)
+
+
+func _on_course_completed(reward: int) -> void:
+	_word_panel.visible = false
+	_finish_sub.text = "보트로 돌아가기 (+진주 %d개)" % reward
+	_finish_btn.visible = _diving_ui
+
+
+func _draw_finish_button() -> void:
+	var w := int(FINISH_SIZE.x)
+	var h := int(FINISH_SIZE.y)
+	var pressed := _finish_btn.get_draw_mode() == BaseButton.DRAW_PRESSED
+	_px(_finish_btn, 0, 0, w, h, Color("5a3a0a"))
+	_px(_finish_btn, 2, 2, w - 4, h - 4, Color("e0a422") if pressed else C_GOLD)
+	_px(_finish_btn, 2, 2, w - 4, 4, Color("fff0a8"))
+	_px(_finish_btn, 2, h - 7, w - 4, 5, Color("c98a12"))
+	# 반짝이는 별 도트 (번갈아 깜빡임)
+	var stars := [Vector2i(14, 12), Vector2i(w - 18, 14), Vector2i(26, h - 18), Vector2i(w - 30, h - 16)]
+	for i in stars.size():
+		if fmod(_time * 2.0 + i * 0.5, 2.0) < 1.2:
+			var st: Vector2i = stars[i]
+			_px(_finish_btn, st.x - 1, st.y - 4, 2, 10, Color.WHITE)
+			_px(_finish_btn, st.x - 4, st.y - 1, 10, 2, Color.WHITE)
+	_finish_btn.draw_texture(_pearl_tex, Vector2(w - 44, 40))
+
+
+func _on_finish_pressed() -> void:
+	if _diver == null:
+		return
+	_diver.return_to_boat()       # 보트 위로 복귀 → OceanWorld 가 진주 정산
+	_set_diving_ui(false)
+
+
 # ───────────────────────── 해상 캠프 오버레이 ─────────────────────────
 
 func _build_camp() -> void:
@@ -446,15 +675,38 @@ func _build_camp() -> void:
 	# 화면 아래쪽 중앙 목재 패널 (위쪽의 보트·다이버가 가려지지 않게)
 	_camp_panel = Control.new()
 	_camp_panel.size = PANEL_SIZE
-	_camp_panel.position = Vector2(roundf((s.x - PANEL_SIZE.x) * 0.5), s.y - PANEL_SIZE.y - 14)
+	_camp_panel.position = Vector2(roundf((s.x - PANEL_SIZE.x) * 0.5), s.y - PANEL_SIZE.y - 10)
 	_camp_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_camp_panel.draw.connect(_draw_camp_panel)
 	_camp.add_child(_camp_panel)
 
 	var title := _make_label("어떤 탐험을 떠날까요?", FONT_L, Color("fff3d6"), C_WOOD_EDGE, 5)
-	title.position = Vector2(0, 10)
-	title.size = Vector2(PANEL_SIZE.x, 30)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	title.position = Vector2(16, 8)
+	title.size = Vector2(300, 30)
 	_camp_panel.add_child(title)
+
+	# 누적 진주 (우측 상단, 아이콘은 패널 draw 에서)
+	_pearl_label = _make_label("", FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
+	_pearl_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_pearl_label.position = Vector2(PANEL_SIZE.x - 122, 10)
+	_pearl_label.size = Vector2(110, 24)
+	_camp_panel.add_child(_pearl_label)
+
+	# 학습 단계 버튼 3개
+	for i in TIER_INFO.size():
+		var info: Array = TIER_INFO[i]
+		var t: int = info[0]
+		var b := _make_button(TIER_SIZE)
+		b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+		b.position = Vector2(15 + i * (TIER_SIZE.x + 6), 50)
+		b.draw.connect(_draw_tier_button.bind(b, t))
+		b.pressed.connect(_on_tier_pressed.bind(t))
+		var lb := _make_label(info[1], FONT_S, C_TEXT_DARK, Color(1, 1, 1, 0), 0)
+		lb.size = TIER_SIZE
+		b.add_child(lb)
+		_camp_panel.add_child(b)
+		_tier_btns.append(b)
 
 	# 탱크 선택 카드 2장
 	for i in CARD_INFO.size():
@@ -462,15 +714,15 @@ func _build_camp() -> void:
 		var n: int = info[0]
 		var card := _make_button(CARD_SIZE)
 		card.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS   # 닿는 즉시 반응
-		card.position = Vector2(40 + i * (CARD_SIZE.x + 20), 46)
+		card.position = Vector2(60 + i * (CARD_SIZE.x + 20), 94)
 		card.draw.connect(_draw_card.bind(card, n))
 		card.pressed.connect(_on_card_pressed.bind(n))
 		var name_lb := _make_label(info[1], FONT_L, C_TEXT_DARK, Color(1, 1, 1, 0.6), 3)
-		name_lb.position = Vector2(0, 78)
+		name_lb.position = Vector2(0, 76)
 		name_lb.size = Vector2(CARD_SIZE.x, 30)
 		card.add_child(name_lb)
 		var sub_lb := _make_label(info[2], FONT_S, Color("7a4a22"), Color(1, 1, 1, 0), 0)
-		sub_lb.position = Vector2(0, 114)
+		sub_lb.position = Vector2(0, 110)
 		sub_lb.size = Vector2(CARD_SIZE.x, 20)
 		card.add_child(sub_lb)
 		_camp_panel.add_child(card)
@@ -479,7 +731,7 @@ func _build_camp() -> void:
 	# 잠수 시작 버튼
 	_start_btn = _make_button(START_SIZE)
 	_start_btn.position = Vector2(roundf((PANEL_SIZE.x - START_SIZE.x) * 0.5),
-			PANEL_SIZE.y - START_SIZE.y - 16)
+			PANEL_SIZE.y - START_SIZE.y - 14)
 	_start_btn.draw.connect(_draw_start_button)
 	_start_btn.pressed.connect(_on_start_pressed)
 	var go_lb := _make_label("잠수 시작!", FONT_L, Color.WHITE, C_GREEN_EDGE, 5)
@@ -491,8 +743,34 @@ func _build_camp() -> void:
 func _draw_camp_panel() -> void:
 	_draw_wood_panel(_camp_panel, Rect2i(Vector2i.ZERO, Vector2i(PANEL_SIZE)))
 	# 제목 아래 가로 판자 이음새
-	_px(_camp_panel, 8, 40, int(PANEL_SIZE.x) - 16, 1, C_WOOD_GRAIN)
-	_px(_camp_panel, 8, 41, int(PANEL_SIZE.x) - 16, 1, C_WOOD_LIGHT)
+	_px(_camp_panel, 8, 42, int(PANEL_SIZE.x) - 16, 1, C_WOOD_GRAIN)
+	_px(_camp_panel, 8, 43, int(PANEL_SIZE.x) - 16, 1, C_WOOD_LIGHT)
+	_camp_panel.draw_texture(_pearl_tex, Vector2(PANEL_SIZE.x - 142, 14))
+
+
+func _refresh_pearl_label() -> void:
+	if _pearl_label:
+		_pearl_label.text = "보유 진주: %d개" % (_world.total_pearls if _world else 0)
+
+
+func _draw_tier_button(b: Button, t: int) -> void:
+	var selected := _tier == t
+	var w := int(TIER_SIZE.x)
+	var h := int(TIER_SIZE.y)
+	var dy := 1 if b.get_draw_mode() == BaseButton.DRAW_PRESSED else 0
+	if selected:
+		_px(b, -3, -3 + dy, w + 6, h + 6, C_GOLD)            # 밝은 금색 테두리
+	_px(b, 0, dy, w, h, C_WOOD_EDGE)
+	_px(b, 1, 1 + dy, w - 2, h - 2, C_CARD_ON if selected else C_CARD)
+	_px(b, 1, h - 3 + dy, w - 2, 2, C_CARD_SHADE)
+	if not selected:
+		_px(b, 1, 1 + dy, w - 2, h - 2, Color(0.2, 0.1, 0.0, 0.12))
+
+
+func _on_tier_pressed(t: int) -> void:
+	_tier = t
+	for b in _tier_btns:
+		b.queue_redraw()
 
 
 func _draw_card(card: Button, n: int) -> void:
@@ -516,7 +794,7 @@ func _draw_card(card: Button, n: int) -> void:
 	var total := n * tank_w + (n - 1) * gap
 	var x0 := (w - total) >> 1
 	for i in n:
-		_draw_tank_icon(card, Vector2i(x0 + i * (tank_w + gap), 22 + dy), sc)
+		_draw_tank_icon(card, Vector2i(x0 + i * (tank_w + gap), 20 + dy), sc)
 
 
 func _draw_start_button() -> void:
@@ -541,20 +819,28 @@ func _on_card_pressed(n: int) -> void:
 		card.queue_redraw()
 
 
+## 잠수 시작: 고른 단계(tier)와 탱크 수에 따른 목표 단어 수(싱글 1 / 더블 3)를 월드에 넘긴다.
 func _on_start_pressed() -> void:
 	if _diver == null:
 		return
+	if _world:
+		_world.configure_course(_tier, OceanWorld.goal_for_tanks(_diver.tank_count))
 	_set_diving_ui(true)
 	_diver.start_dive()
 
 
-## 수중 HUD(미니맵·화살표·복귀 버튼)와 캠프 오버레이를 서로 바꿔 보여 준다.
+## 수중 HUD(미니맵·화살표·복귀 버튼·단어 패널)와 캠프 오버레이를 서로 바꿔 보여 준다.
 func _set_diving_ui(on: bool) -> void:
 	_diving_ui = on
 	_minimap.visible = on
 	_return_btn.visible = on
 	_tool_badge.visible = on and _tool_kind != ""
 	_camp.visible = not on
+	if not on:
+		_word_panel.visible = false
+		_finish_btn.visible = false
+		_banner.visible = false
+		_refresh_pearl_label()
 	for btn in _arrows:
 		btn.modulate.a = 0.0     # 입수가 끝나 can_move() 가 참이 되면 서서히 나타난다
 		btn.visible = false

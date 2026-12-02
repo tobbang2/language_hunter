@@ -239,6 +239,46 @@ func create_net_texture() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
+# ───────────────────────── 보상 ─────────────────────────
+
+## 16x16 진주 — 흰 바탕에 분홍빛 그늘, 왼쪽 위 하이라이트, 은은한 분홍 반사.
+func create_pearl_texture() -> ImageTexture:
+	var img := _blank(16, 16)
+	_disc(img, 8, 8, 6, Color("fbeef3"))
+	for y in 16:                                         # 오른쪽 아래로 갈수록 분홍 그늘
+		for x in 16:
+			if img.get_pixel(x, y).a > 0.0 and x + y > 18:
+				img.set_pixel(x, y, Color("f2cddb") if x + y < 22 else Color("e3b0c6"))
+	_rect(img, 5, 4, 2, 2, Color.WHITE)                  # 하이라이트
+	_px(img, 4, 6, Color.WHITE)
+	_px(img, 10, 11, Color("ffd6e6"))                    # 분홍 반사
+	_outline(img, Color("8a5a72"))
+	return ImageTexture.create_from_image(img)
+
+
+## "띠리링~" — 단어 완성. 도·미·솔이 차례로 올라간 뒤 높은 도 3화음이 살짝 떨리며 울린다.
+func create_fanfare_sound() -> AudioStreamWAV:
+	# [시작(s), 주파수, 길이(s), 볼륨]
+	var notes := [
+		[0.00, 523.25, 0.16, 0.20], [0.09, 659.25, 0.16, 0.20], [0.18, 783.99, 0.18, 0.20],
+		[0.30, 1046.5, 0.75, 0.16], [0.30, 1318.5, 0.75, 0.13], [0.30, 1568.0, 0.75, 0.12],
+	]
+	var fan := func(t: float) -> float:
+		var s := 0.0
+		for n in notes:
+			var lt: float = t - float(n[0])
+			var dur: float = n[2]
+			if lt < 0.0 or lt > dur:
+				continue
+			var f: float = n[1] * (1.0 + 0.004 * sin(TAU * 6.0 * lt) * minf(1.0, lt * 4.0))
+			var env := minf(1.0, lt / 0.006) * (1.0 - lt / dur) * (1.0 - lt / dur)
+			# 사인 + 홀수 배음 → 밝은 금관 느낌
+			var w := sin(TAU * f * lt) + 0.35 * sin(TAU * f * 3.0 * lt) + 0.15 * sin(TAU * f * 5.0 * lt)
+			s += w * env * float(n[3])
+		return s
+	return _synth(1.1, fan)
+
+
 # ───────────────────────── 조명 텍스처 ─────────────────────────
 
 ## 심해 헬멧 라이트(PointLight2D)용 원형 그라데이션.

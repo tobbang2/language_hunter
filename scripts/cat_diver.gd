@@ -79,6 +79,8 @@ var _harpoon: Sprite2D
 var _net: Sprite2D
 var _capture_sfx: AudioStreamPlayer
 var _bounce_sfx: AudioStreamPlayer
+var _fanfare_sfx: AudioStreamPlayer
+var _celebrate_fx: CPUParticles2D
 var _ko_voice := ""            # 한국어 TTS 음성 ID ("" = 없음 → 효과음만)
 
 @onready var _light: PointLight2D = get_node_or_null(^"HelmetLight") as PointLight2D
@@ -100,6 +102,9 @@ func _ready() -> void:
 	add_child(_splash_sfx)
 	_capture_sfx = _make_player(_factory.create_capture_sound(), -3.0)
 	_bounce_sfx = _make_player(_factory.create_bounce_sound(), -2.0)
+	_fanfare_sfx = _make_player(_factory.create_fanfare_sound(), -2.0)
+	_celebrate_fx = _make_celebrate_particles()
+	add_child(_celebrate_fx)
 	# 도구 스프라이트: 월드 좌표로 직접 움직이도록 top_level
 	_harpoon = Sprite2D.new()
 	_harpoon.texture = _factory.create_harpoon_texture()
@@ -442,6 +447,40 @@ func speak_syllable(text: String) -> void:
 			return
 	DisplayServer.tts_stop()
 	DisplayServer.tts_speak(text, _ko_voice, 100, 1.05, 0.85)
+
+
+## 단어 완성 팡파르 "띠리링~"
+func play_fanfare() -> void:
+	_fanfare_sfx.play()
+
+
+## 고양이 주변에서 금색·흰색 반짝임이 duration 초 동안 피어오른다.
+func celebrate(duration: float = 1.5) -> void:
+	_celebrate_fx.restart()
+	_celebrate_fx.emitting = true
+	get_tree().create_timer(duration).timeout.connect(func() -> void: _celebrate_fx.emitting = false)
+
+
+func _make_celebrate_particles() -> CPUParticles2D:
+	var p := CPUParticles2D.new()
+	p.emitting = false
+	p.amount = 28
+	p.lifetime = 0.8
+	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 26.0
+	p.direction = Vector2.UP
+	p.spread = 70.0
+	p.gravity = Vector2(0, -20)
+	p.initial_velocity_min = 20.0
+	p.initial_velocity_max = 60.0
+	p.scale_amount_min = 2.0
+	p.scale_amount_max = 3.0
+	var g := Gradient.new()
+	g.set_color(0, Color("fff27a"))
+	g.set_color(1, Color(1, 1, 1, 0))
+	g.add_point(0.5, Color("ffd6ec"))
+	p.color_ramp = g
+	return p
 
 
 func _tts_available() -> bool:
