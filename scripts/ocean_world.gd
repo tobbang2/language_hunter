@@ -62,8 +62,6 @@ signal syllable_captured(word: String, index: int)
 signal word_completed(word: String, word_no: int, goal: int)
 ## 목표 단어를 모두 채움 — reward = 보트로 돌아가면 받을 진주
 signal course_completed(reward: int)
-## 누적 진주가 바뀜 (보트 복귀 정산)
-signal pearls_changed(total: int)
 
 @export var diver_path: NodePath = ^"../CatDiver"
 
@@ -75,13 +73,15 @@ var _water_tex: ImageTexture
 var _creature_layer: Node2D           # 글자 생물들의 부모 (월드 배경·오브젝트 위에 그려진다)
 var _spawn_rng := RandomNumberGenerator.new()
 var _diver: CatDiver
+## 저장 매니저 (Autoload "SaveManager"). 전역 이름 대신 노드로 찾아,
+## Autoload 가 없는 실행(-s 테스트 등)에서도 스크립트가 컴파일되게 한다. 없으면 null.
+var _save: Node
 ## 코스 설정·진행
 var course_tier := 2
 var course_goal := 1               # 목표 단어 수
 var words_done := 0                # 이번 탐험에서 완성한 단어 수
 var course_pearls := 0             # 이번 탐험에서 얻은 진주 (단어당 1, 완주 보너스 포함)
 var course_done := false
-var total_pearls := 0              # 누적 진주 (보트 복귀 때 정산)
 var _reward_pending := 0
 var _used_words: Array[String] = []
 ## 현재 판 데이터 (WordDatabase.make_round 결과) 와 다음에 맞혀야 할 음절 순서
@@ -95,6 +95,7 @@ func _ready() -> void:
 	_spawn_rng.randomize()
 	_build_water_texture()
 	_generate()
+	_save = get_node_or_null(^"/root/SaveManager")
 	_creature_layer = Node2D.new()
 	_creature_layer.name = "Creatures"
 	add_child(_creature_layer)
@@ -231,6 +232,8 @@ func _on_tool_hit(c: LetterCreature, _tool: String) -> void:
 ## 남은 단어가 있으면 다음 단어를 스폰하고, 목표를 채웠으면 완주(진주 정산 대기).
 func _on_word_completed() -> void:
 	var word: String = current_round.word
+	if _save:
+		_save.unlock_word(word)                     # 도감 등록 + 즉시 저장
 	words_done += 1
 	course_pearls += 1
 	for c in get_tree().get_nodes_in_group(LetterCreature.GROUP):
@@ -256,12 +259,12 @@ func _on_word_completed() -> void:
 		course_completed.emit(_reward_pending)
 
 
-## 보트 복귀: 완주했으면 진주를 누적하고, 바닷속 생물을 정리한다.
+## 보트 복귀: 완주했으면 진주를 누적(SaveManager)하고, 바닷속 생물을 정리한다.
 func _on_returned_to_boat() -> void:
 	if course_done and _reward_pending > 0:
-		total_pearls += _reward_pending
+		if _save:
+			_save.add_pearls(_reward_pending)       # 누적 진주 정산 + 즉시 저장
 		_reward_pending = 0
-		pearls_changed.emit(total_pearls)
 	course_done = false
 	clear_word_creatures()
 

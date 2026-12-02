@@ -33,6 +33,15 @@ const WORDS: Array[Dictionary] = [
 ]
 
 
+const TIER_NAMES := {1: "1단계 · 한 글자", 2: "2단계 · 두 글자", 3: "3단계 · 세 글자·받침"}
+## 도감 카드 아이콘: 그 단어를 나타내는 생물 도트가 있으면 그것, 없으면 바다 방울("bubble")
+const ICONS := {"해파리": "jelly", "조개": "clam", "바지락": "clam"}
+
+
+static func icon_for(word: String) -> String:
+	return ICONS.get(word, "bubble")
+
+
 ## 단어 문자열로 항목을 찾는다. 없으면 빈 Dictionary.
 static func get_word(word: String) -> Dictionary:
 	for w in WORDS:

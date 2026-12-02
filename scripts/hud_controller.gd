@@ -7,7 +7,9 @@ extends CanvasLayer
 ## - 우측 하단: 방금 쓴 자동 도구(버블 작살 / 무지개 뜰채) 뱃지
 ## - 상단 중앙: 단어 조립 패널 (진행도·이번 진주·음절 슬롯, 터치하면 찾을 음절 다시 듣기)
 ## - 단어 완성 배너, 완주 시 [탐험 완료! 보트로 돌아가기] 버튼
-## - 출항 전 해상 캠프 오버레이: 싱글/더블 탱크 카드 + [잠수 시작!] (시작 시·보트 복귀 시 표시)
+## - 보트 캠프 오버레이: [출항 준비] / [단어 도감] / [상점·친구] 탭 + 우측 상단 보유 진주
+## (출항 준비 = 학습 단계·탱크 선택·잠수 시작, 도감 = 20단어 카드 그리드, 터치 시 발음)
+## - (이전) 출항 전 해상 캠프 오버레이: 싱글/더블 탱크 카드 + [잠수 시작!] (시작 시·보트 복귀 시 표시)
 ## 빈 배경은 MOUSE_FILTER_IGNORE 라 바닷속 터치 이동을 막지 않고, 방향 버튼만 입력을 받는다.
 ## 바이옴 이름·미니맵 칸 색은 모두 OceanWorld.get_biome_at() 결과만 쓴다.
 
@@ -52,7 +54,11 @@ const FONT_L := 24
 const RETURN_SIZE := Vector2(90, 30)
 const TOOL_SIZE := Vector2(120, 32)
 const TOOL_NAMES := {"harpoon": "버블 작살", "net": "무지개 뜰채"}
-const PANEL_SIZE := Vector2(480, 340)
+const PANEL_SIZE := Vector2(560, 340)
+const TAB_SIZE := Vector2(132, 36)
+const TAB_NAMES := ["출항 준비", "단어 도감", "상점·친구"]
+const PAGE_Y := 54                         # 탭 아래 내용 영역 시작
+const DEX_CARD := Vector2(124, 78)
 const CARD_SIZE := Vector2(170, 140)
 const TIER_SIZE := Vector2(146, 34)
 const TIER_INFO := [[1, "1단계: 한 글자"], [2, "2단계: 두 글자"], [3, "3단계: 세 글자·받침"]]
@@ -82,6 +88,7 @@ const CARD_INFO := [
 
 var _diver: CatDiver
 var _world: OceanWorld
+var _save: Node                         # Autoload "SaveManager" (노드로 찾는다 — 없으면 null)
 var _biome := -1
 var _tanks := 0
 var _time := 0.0
@@ -107,6 +114,13 @@ var _tier := 2                          # 출항 때 고른 학습 단계 (기�
 var _tier_btns: Array[Button] = []
 var _pearl_tex: ImageTexture
 var _pearl_label: Label                 # 캠프 패널 "보유 진주: N개"
+var _tab_btns: Array[Button] = []
+var _pages: Array[Control] = []
+var _tab := 0
+var _dex_cards := {}                    # 단어 → Button
+var _dex_headers := {}                  # tier → Label
+var _dex_flash := {}                    # 단어 → 남은 반짝임 시간
+var _dex_icons := {}                    # "jelly"/"clam"/"bubble" → ImageTexture
 var _word_panel: Button                 # 상단 단어 조립 패널 (터치 → 힌트 다시 듣기)
 var _progress_label: Label
 var _slot_labels: Array[Label] = []
@@ -123,6 +137,7 @@ func _ready() -> void:
 	layer = 10
 	_diver = get_node_or_null(diver_path) as CatDiver
 	_world = get_node_or_null(world_path) as OceanWorld
+	_save = get_node_or_null(^"/root/SaveManager")
 	_pearl_tex = PixelArtFactory.new().create_pearl_texture()
 
 	# 화면 전체를 덮는 루트 — 입력은 통과시킨다
@@ -147,8 +162,11 @@ func _ready() -> void:
 		_world.syllable_captured.connect(func(_w: String, _i: int) -> void: _refresh_word_panel())
 		_world.word_completed.connect(_on_word_completed)
 		_world.course_completed.connect(_on_course_completed)
-		_world.pearls_changed.connect(func(_t: int) -> void: _refresh_pearl_label())
+	if _save:
+		_save.pearls_changed.connect(func(_t: int) -> void: _refresh_pearl_label())
+		_save.words_changed.connect(func(_w: Array[String]) -> void: _refresh_dex())
 	_refresh_pearl_label()
+	_refresh_dex()
 	_set_diving_ui(false)
 
 
@@ -171,6 +189,7 @@ func _process(delta: float) -> void:
 			card.queue_redraw()
 
 	if not _diving_ui:
+		_update_dex_flash(delta)
 		return
 	_hint_flash = maxf(0.0, _hint_flash - delta)
 	if _word_panel.visible:
@@ -680,41 +699,63 @@ func _build_camp() -> void:
 	_camp_panel.draw.connect(_draw_camp_panel)
 	_camp.add_child(_camp_panel)
 
-	var title := _make_label("어떤 탐험을 떠날까요?", FONT_L, Color("fff3d6"), C_WOOD_EDGE, 5)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	title.position = Vector2(16, 8)
-	title.size = Vector2(300, 30)
-	_camp_panel.add_child(title)
+	# 탭 버튼 3개
+	for i in TAB_NAMES.size():
+		var tb := _make_button(TAB_SIZE)
+		tb.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+		tb.position = Vector2(12 + i * (TAB_SIZE.x + 6), 8)
+		tb.draw.connect(_draw_tab.bind(tb, i))
+		tb.pressed.connect(_set_tab.bind(i))
+		var lb := _make_label(TAB_NAMES[i], FONT_L, Color("fff3d6"), C_WOOD_EDGE, 5)
+		lb.size = TAB_SIZE
+		tb.add_child(lb)
+		_camp_panel.add_child(tb)
+		_tab_btns.append(tb)
 
-	# 누적 진주 (우측 상단, 아이콘은 패널 draw 에서)
+	# 누적 진주 (우측 상단, 아이콘은 패널 draw 에서) — 어느 탭에서나 보인다
 	_pearl_label = _make_label("", FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
 	_pearl_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_pearl_label.position = Vector2(PANEL_SIZE.x - 122, 10)
-	_pearl_label.size = Vector2(110, 24)
+	_pearl_label.position = Vector2(PANEL_SIZE.x - 108, 14)
+	_pearl_label.size = Vector2(100, 24)
 	_camp_panel.add_child(_pearl_label)
 
-	# 학습 단계 버튼 3개
+	for i in TAB_NAMES.size():
+		var page := Control.new()
+		page.position = Vector2(0, PAGE_Y)
+		page.size = Vector2(PANEL_SIZE.x, PANEL_SIZE.y - PAGE_Y)
+		page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_camp_panel.add_child(page)
+		_pages.append(page)
+	_build_launch_page(_pages[0])
+	_build_dex_page(_pages[1])
+	_build_shop_page(_pages[2])
+	_set_tab(0)
+
+
+## [출항 준비]: 학습 단계 3버튼 + 탱크 카드 2장 + 잠수 시작
+func _build_launch_page(page: Control) -> void:
+	var tier_x0 := roundf((PANEL_SIZE.x - (TIER_SIZE.x * 3 + 12)) * 0.5)
 	for i in TIER_INFO.size():
 		var info: Array = TIER_INFO[i]
 		var t: int = info[0]
 		var b := _make_button(TIER_SIZE)
 		b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-		b.position = Vector2(15 + i * (TIER_SIZE.x + 6), 50)
+		b.position = Vector2(tier_x0 + i * (TIER_SIZE.x + 6), 2)
 		b.draw.connect(_draw_tier_button.bind(b, t))
 		b.pressed.connect(_on_tier_pressed.bind(t))
 		var lb := _make_label(info[1], FONT_S, C_TEXT_DARK, Color(1, 1, 1, 0), 0)
 		lb.size = TIER_SIZE
 		b.add_child(lb)
-		_camp_panel.add_child(b)
+		page.add_child(b)
 		_tier_btns.append(b)
 
-	# 탱크 선택 카드 2장
+	var card_x0 := roundf((PANEL_SIZE.x - (CARD_SIZE.x * 2 + 20)) * 0.5)
 	for i in CARD_INFO.size():
 		var info: Array = CARD_INFO[i]
 		var n: int = info[0]
 		var card := _make_button(CARD_SIZE)
 		card.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS   # 닿는 즉시 반응
-		card.position = Vector2(60 + i * (CARD_SIZE.x + 20), 94)
+		card.position = Vector2(card_x0 + i * (CARD_SIZE.x + 20), 46)
 		card.draw.connect(_draw_card.bind(card, n))
 		card.pressed.connect(_on_card_pressed.bind(n))
 		var name_lb := _make_label(info[1], FONT_L, C_TEXT_DARK, Color(1, 1, 1, 0.6), 3)
@@ -725,32 +766,181 @@ func _build_camp() -> void:
 		sub_lb.position = Vector2(0, 110)
 		sub_lb.size = Vector2(CARD_SIZE.x, 20)
 		card.add_child(sub_lb)
-		_camp_panel.add_child(card)
+		page.add_child(card)
 		_cards.append(card)
 
-	# 잠수 시작 버튼
 	_start_btn = _make_button(START_SIZE)
-	_start_btn.position = Vector2(roundf((PANEL_SIZE.x - START_SIZE.x) * 0.5),
-			PANEL_SIZE.y - START_SIZE.y - 14)
+	_start_btn.position = Vector2(roundf((PANEL_SIZE.x - START_SIZE.x) * 0.5), page.size.y - START_SIZE.y - 12)
 	_start_btn.draw.connect(_draw_start_button)
 	_start_btn.pressed.connect(_on_start_pressed)
 	var go_lb := _make_label("잠수 시작!", FONT_L, Color.WHITE, C_GREEN_EDGE, 5)
 	go_lb.size = START_SIZE
 	_start_btn.add_child(go_lb)
-	_camp_panel.add_child(_start_btn)
+	page.add_child(_start_btn)
+
+
+## [단어 도감]: 단계별 머리말 + 4열 카드 그리드 (세로 스크롤)
+func _build_dex_page(page: Control) -> void:
+	var f := PixelArtFactory.new()
+	_dex_icons = {"jelly": f.create_jellyfish_texture(), "clam": f.create_clam_texture(),
+		"bubble": f.create_letter_orb_texture()}
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(12, 0)
+	scroll.size = Vector2(PANEL_SIZE.x - 24, page.size.y - 10)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	page.add_child(scroll)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	scroll.add_child(box)
+	for tier in [1, 2, 3]:
+		var head := _make_label("", FONT_S, Color("fff27a"), C_WOOD_EDGE, 4)
+		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		head.custom_minimum_size = Vector2(0, 22)
+		box.add_child(head)
+		_dex_headers[tier] = head
+		var grid := GridContainer.new()
+		grid.columns = 4
+		grid.add_theme_constant_override("h_separation", 8)
+		grid.add_theme_constant_override("v_separation", 8)
+		box.add_child(grid)
+		for w in WordDatabase.get_words(tier):
+			var word: String = w.word
+			var card := _make_button(DEX_CARD)
+			card.custom_minimum_size = DEX_CARD
+			card.mouse_filter = Control.MOUSE_FILTER_PASS        # 카드 위에서 끌어도 스크롤되게
+			card.draw.connect(_draw_dex_card.bind(card, word))
+			card.pressed.connect(_on_dex_card_pressed.bind(card, word))
+			var lb := _make_label("", FONT_L, Color.WHITE, Color.BLACK, 0)
+			lb.size = DEX_CARD
+			card.add_child(lb)
+			grid.add_child(card)
+			_dex_cards[word] = card
+
+
+## [상점·친구]: Step 3-2 에서 채울 준비 화면
+func _build_shop_page(page: Control) -> void:
+	var lb := _make_label("진주로 장비와 친구들을 만나보세요!", FONT_L, Color("fff3d6"), C_WOOD_EDGE, 5)
+	lb.position = Vector2(0, 80)
+	lb.size = Vector2(PANEL_SIZE.x, 40)
+	page.add_child(lb)
+	var sub := _make_label("곧 문을 열어요", FONT_S, Color("ffe7b0"), C_WOOD_EDGE, 4)
+	sub.position = Vector2(0, 130)
+	sub.size = Vector2(PANEL_SIZE.x, 24)
+	page.add_child(sub)
+
+
+func _set_tab(i: int) -> void:
+	_tab = i
+	for k in _pages.size():
+		_pages[k].visible = k == i
+	for tb in _tab_btns:
+		tb.queue_redraw()
+
+
+func _draw_tab(tb: Button, i: int) -> void:
+	var on := _tab == i
+	var w := int(TAB_SIZE.x)
+	var h := int(TAB_SIZE.y)
+	if on:
+		_px(tb, -2, -2, w + 4, h + 4, C_GOLD)
+	_px(tb, 0, 0, w, h, C_WOOD_EDGE)
+	_px(tb, 1, 1, w - 2, h - 2, Color("c48a4e") if on else Color("6e4420"))
+	_px(tb, 1, 1, w - 2, 2, Color("e0b07a") if on else Color("8a5a30"))
 
 
 func _draw_camp_panel() -> void:
 	_draw_wood_panel(_camp_panel, Rect2i(Vector2i.ZERO, Vector2i(PANEL_SIZE)))
-	# 제목 아래 가로 판자 이음새
-	_px(_camp_panel, 8, 42, int(PANEL_SIZE.x) - 16, 1, C_WOOD_GRAIN)
-	_px(_camp_panel, 8, 43, int(PANEL_SIZE.x) - 16, 1, C_WOOD_LIGHT)
-	_camp_panel.draw_texture(_pearl_tex, Vector2(PANEL_SIZE.x - 142, 14))
+	# 탭 아래 가로 판자 이음새
+	_px(_camp_panel, 8, PAGE_Y - 4, int(PANEL_SIZE.x) - 16, 1, C_WOOD_GRAIN)
+	_px(_camp_panel, 8, PAGE_Y - 3, int(PANEL_SIZE.x) - 16, 1, C_WOOD_LIGHT)
+	_camp_panel.draw_texture(_pearl_tex, Vector2(PANEL_SIZE.x - 128, 18))
 
 
 func _refresh_pearl_label() -> void:
 	if _pearl_label:
-		_pearl_label.text = "보유 진주: %d개" % (_world.total_pearls if _world else 0)
+		_pearl_label.text = "보유 진주: %d개" % (int(_save.total_pearls) if _save else 0)
+
+
+# ───────────────────────── 단어 도감 ─────────────────────────
+
+func _is_unlocked(word: String) -> bool:
+	return _save != null and bool(_save.is_unlocked(word))
+
+
+func _refresh_dex() -> void:
+	for tier in _dex_headers:
+		var words := WordDatabase.get_words(tier)
+		var got := 0
+		for w in words:
+			if _is_unlocked(w.word):
+				got += 1
+		(_dex_headers[tier] as Label).text = "%s   (%d / %d)" % [WordDatabase.TIER_NAMES[tier], got, words.size()]
+	for word: String in _dex_cards:
+		var card: Button = _dex_cards[word]
+		var lb: Label = card.get_child(0)
+		if _is_unlocked(word):
+			lb.text = word
+			lb.position = Vector2(0, 38)
+			lb.size = Vector2(DEX_CARD.x, 36)
+			lb.add_theme_color_override("font_color", Color("0e3a4a"))
+		else:
+			lb.text = "?"
+			lb.position = Vector2.ZERO
+			lb.size = DEX_CARD
+			lb.add_theme_color_override("font_color", Color("5a6a80"))
+		card.queue_redraw()
+
+
+func _draw_dex_card(card: Button, word: String) -> void:
+	var w := int(DEX_CARD.x)
+	var h := int(DEX_CARD.y)
+	if _is_unlocked(word):
+		var tier: int = WordDatabase.get_word(word).tier
+		_px(card, 0, 0, w, h, Color("16424a"))
+		_px(card, 2, 2, w - 4, h - 4, C_SLOT_DONE if tier % 2 == 1 else Color("a8e6ff"))
+		_px(card, 2, 2, w - 4, 3, C_SLOT_DONE_HI)
+		var tex: Texture2D = _dex_icons.get(WordDatabase.icon_for(word))
+		if tex:
+			card.draw_texture(tex, Vector2(roundf((w - tex.get_width()) * 0.5), 4 + roundf((32 - tex.get_height()) * 0.5)))
+	else:
+		# 미해금: 어두운 실루엣 + 잔물결
+		_px(card, 0, 0, w, h, C_SLOT_EDGE)
+		_px(card, 2, 2, w - 4, h - 4, C_SLOT_LATER)
+		for i in 3:
+			_px(card, 12 + i * 36, h - 12, 16, 2, Color(1, 1, 1, 0.06))
+	var fl: float = _dex_flash.get(word, 0.0)
+	if fl > 0.0:
+		_px(card, 2, 2, w - 4, h - 4, Color(1, 1, 1, fl * 0.5))
+		for i in 4:                                        # 네 귀퉁이 별 반짝임
+			if fmod(_time * 8.0 + i, 2.0) < 1.2:
+				var c := Vector2i(10 if i % 2 == 0 else w - 10, 10 if i < 2 else h - 10)
+				_px(card, c.x - 1, c.y - 4, 2, 8, Color("fff27a"))
+				_px(card, c.x - 4, c.y - 1, 8, 2, Color("fff27a"))
+
+
+## 해금된 카드를 터치하면 반짝이며 통통 튀고, 그 단어를 크게 읽어 준다.
+func _on_dex_card_pressed(card: Button, word: String) -> void:
+	if not _is_unlocked(word):
+		return
+	if _diver:
+		_diver.speak_syllable(word)
+	_dex_flash[word] = 0.7
+	card.pivot_offset = card.size * 0.5
+	card.scale = Vector2(1.18, 1.18)
+	var tw := create_tween()
+	tw.tween_property(card, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+
+func _update_dex_flash(delta: float) -> void:
+	if _dex_flash.is_empty():
+		return
+	for word: String in _dex_flash.keys():
+		var left: float = _dex_flash[word] - delta
+		if left <= 0.0:
+			_dex_flash.erase(word)
+		else:
+			_dex_flash[word] = left
+		(_dex_cards[word] as Button).queue_redraw()
 
 
 func _draw_tier_button(b: Button, t: int) -> void:
