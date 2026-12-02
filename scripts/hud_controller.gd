@@ -86,7 +86,10 @@ const C_SLOT_DONE_HI := Color("c9fff0")
 const C_SLOT_NOW := Color("1d3550")
 const C_SLOT_LATER := Color("1a2232")
 const C_SLOT_EDGE := Color("0f1622")
-const FINISH_SIZE := Vector2(320, 64)
+const FINISH_SIZE := Vector2(320, 80)
+const SECRET_TAPS := 5          # 진주 아이콘 연속 터치 횟수 → 테스트용 진주
+const SECRET_GAP := 0.6         # 연속으로 보는 최대 간격(초)
+const SECRET_PEARLS := 10
 const START_SIZE := Vector2(220, 48)
 const CARD_INFO := [
 	# [탱크 수, 이름, 설명]
@@ -147,6 +150,9 @@ var _banner_label: Label
 var _banner_tw: Tween
 var _finish_btn: Button                 # [탐험 완료! 보트로 돌아가기]
 var _finish_sub: Label
+var _finish_bonus: Label
+var _secret_taps := 0
+var _secret_last := -10.0
 var _diving_ui := false                 # true = 수중 HUD(미니맵·화살표·복귀 버튼) 표시 중
 
 
@@ -675,11 +681,16 @@ func _build_finish_button() -> void:
 	_finish_sub.position = Vector2(0, 38)
 	_finish_sub.size = Vector2(FINISH_SIZE.x, 20)
 	_finish_btn.add_child(_finish_sub)
+	_finish_bonus = _make_label("", FONT_S, Color("b8140f"), Color(1, 1, 1, 0.7), 3)
+	_finish_bonus.position = Vector2(0, 56)
+	_finish_bonus.size = Vector2(FINISH_SIZE.x, 18)
+	_finish_btn.add_child(_finish_bonus)
 	_finish_btn.visible = false
 	_root.add_child(_finish_btn)
 
 
-func _on_course_completed(reward: int) -> void:
+func _on_course_completed(reward: int, bonus: int = 0) -> void:
+	_finish_bonus.text = "새 단어 발견 보너스 +%d개!" % bonus if bonus > 0 else ""
 	_word_panel.visible = false
 	_finish_sub.text = "보트로 돌아가기 (+진주 %d개)" % reward
 	_finish_btn.visible = _diving_ui
@@ -746,6 +757,12 @@ func _build_camp() -> void:
 	_pearl_label.position = Vector2(PANEL_SIZE.x - 108, 14)
 	_pearl_label.size = Vector2(100, 24)
 	_camp_panel.add_child(_pearl_label)
+	# 부모님 테스트용: 진주 아이콘을 빠르게 5번 → 진주 +10 (투명 버튼, 아이콘 둘레 넉넉히)
+	var secret := _make_button(Vector2(30, 30))
+	secret.position = Vector2(PANEL_SIZE.x - 135, 11)
+	secret.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	secret.pressed.connect(_on_secret_pearl_tap)
+	_camp_panel.add_child(secret)
 
 	for i in TAB_NAMES.size():
 		var page := Control.new()
@@ -1132,6 +1149,16 @@ func _draw_camp_panel() -> void:
 	_camp_panel.draw_texture(_pearl_tex, Vector2(PANEL_SIZE.x - 128, 18))
 
 
+func _on_secret_pearl_tap() -> void:
+	_secret_taps = _secret_taps + 1 if _time - _secret_last <= SECRET_GAP else 1
+	_secret_last = _time
+	if _secret_taps >= SECRET_TAPS and _save:
+		_secret_taps = 0
+		_save.add_pearls(SECRET_PEARLS)
+		_sfx_upgrade.play()
+		_pop(_pearl_label)
+
+
 func _refresh_pearl_label() -> void:
 	if _pearl_label:
 		_pearl_label.text = "보유 진주: %d개" % (int(_save.total_pearls) if _save else 0)
@@ -1292,6 +1319,7 @@ func _on_start_pressed() -> void:
 	if _world:
 		_world.configure_course(_tier, OceanWorld.goal_for_tanks(_diver.tank_count))
 	_set_diving_ui(true)
+	_diver.prime_tts()          # 사파리 음성 엔진은 이 터치 안에서 깨워 둔다
 	_diver.start_dive()
 
 

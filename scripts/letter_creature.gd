@@ -101,6 +101,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	# 튕김·밀려남·간격 조정 뒤에도 항상 수면 아래 바닷속 안전 경계 안에
+	position = OceanWorld.clamp_safe(position)
 	if creature_type == "bottom":
 		# 대부분 가만히 있다가 가끔 1~2px 들썩
 		var hop := pow(maxf(0.0, sin(_t * 2.4 + _phase)), 12.0)
@@ -122,6 +124,20 @@ func touch_distance(p: Vector2) -> float:
 	var base := global_position + _visual.position
 	return minf(p.distance_to(base + _orb_home) - ORB_TOUCH_R,
 			p.distance_to(base + _body_center) - BODY_TOUCH_R)
+
+
+## 간격 계산용 기준점 (방울과 몸 사이 가운데, 유영 오프셋 제외)
+func layout_point() -> Vector2:
+	return global_position + (_orb_home + _body_center) * 0.5
+
+
+## 간격 유지용 미세 이동. 조개는 바위에서 떨어지지 않게 옆으로만 움직인다.
+func nudge(v: Vector2) -> void:
+	if captured:
+		return
+	if creature_type == "bottom":
+		v.y = 0.0
+	position = OceanWorld.clamp_safe(position + v)
 
 
 ## 도구가 겨눌 지점 (몸 중심, 유영 오프셋 포함)
@@ -188,7 +204,7 @@ func push_away(from: Vector2) -> void:
 	if _push:
 		_push.kill()
 	_push = create_tween()
-	_push.tween_property(self, "position", (position + dir * dist).round(), 0.35) \
+	_push.tween_property(self, "position", OceanWorld.clamp_safe(position + dir * dist).round(), 0.35) \
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 

@@ -47,7 +47,20 @@ var jelly_palette: Array[Color] = [
 # 탐험 코스: 출항 때 고른 난이도(tier)에서 목표 단어 수(싱글 1 / 더블 3)만큼 단어를 차례로
 const CELEBRATE_TIME := 1.5     # 단어 완성 축하 연출 시간(초) — 그 뒤 다음 단어 또는 완주
 const SPEAK_WORD_DELAY := 0.7   # 팡파르가 어느 정도 울린 뒤 낱말을 읽는다
-const COMPLETE_BONUS := 1       # 3단어 이상 완주 보너스 진주
+const COURSE_REWARD := {1: 2, 3: 5}   # 완주 기본 진주 (싱글 1단어 2개 / 더블 3단어 5개)
+const NEW_WORD_BONUS := 1       # 이번 탐험에서 처음 완성한(도감에 없던) 단어마다 +1
+# 더블 코스 탐험 유도: n번째 단어는 이 깊이 쪽으로 스폰 방향을 기울인다 (여울·산호 → 다시마·난파선 → 해구)
+const GUIDE_DEPTHS := [420.0, 1400.0, 2200.0]
+const GUIDE_CONE := deg_to_rad(65.0)  # 유도 방향 ±각도 안에서만 스폰
+const GUIDE_R_MAX := 720.0      # 유도 스폰 최대 반경 (≈ 1~1.5 화면 — 길을 잃지 않게)
+# 생물 안전 경계·간격
+const SAFE_MIN := Vector2(70, 185)
+const SAFE_MAX := Vector2(3345, 2490)
+const CREATURE_GAP := 75.0      # 생물끼리 이보다 가까우면 부드럽게 밀어낸다
+const SEPARATE_SPEED := 60.0    # 밀어내는 속도 (px/s)
+# 길잡이 황금 기포
+const HINT_IDLE := 5.0          # 이만큼 가만히 있으면 힌트
+const HINT_REPEAT := 4.0
 const SPAWN_R_MIN := 220.0      # 다이버(입수 지점)로부터 거리
 const SPAWN_R_MAX := 650.0
 const SPAWN_MIN_Y := 230.0      # 수면(140) 아래 — 방울 꼭대기까지 물속에 들도록
@@ -60,8 +73,8 @@ signal round_started(round_data: Dictionary, word_no: int, goal: int)
 signal syllable_captured(word: String, index: int)
 ## 단어 하나 완성 (word_no = 완성한 단어 수)
 signal word_completed(word: String, word_no: int, goal: int)
-## 목표 단어를 모두 채움 — reward = 보트로 돌아가면 받을 진주
-signal course_completed(reward: int)
+## 목표 단어를 모두 채움 — reward = 보트로 돌아가면 받을 진주(보너스 포함), bonus = 그중 새 단어 보너스
+signal course_completed(reward: int, bonus: int)
 
 @export var diver_path: NodePath = ^"../CatDiver"
 
@@ -84,6 +97,8 @@ var course_pearls := 0             # 이번 탐험에서 얻은 진주 (단어�
 var course_done := false
 var _reward_pending := 0
 var _used_words: Array[String] = []
+var _new_words := 0                # 이번 탐험에서 새로 도감에 등록한 단어 수
+var _hint_cooldown := 0.0
 ## 현재 판 데이터 (WordDatabase.make_round 결과) 와 다음에 맞혀야 할 음절 순서
 var current_round := {}
 var next_index := 0
@@ -108,7 +123,55 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	_separate_creatures(delta)
+	_update_hint(delta)
 	queue_redraw()
+
+
+## 생물끼리 CREATURE_GAP 보다 가까우면 서로 반대쪽으로 부드럽게 밀어낸다 (조개는 바위에서 안 떨어지게 옆으로만).
+## 모든 생물은 수중 안전 경계 안에 고정된다.
+func _separate_creatures(delta: float) -> void:
+	var list := get_tree().get_nodes_in_group(LetterCreature.GROUP)
+	var n := list.size()
+	for i in n:
+		var a := list[i] as LetterCreature
+		for j in range(i + 1, n):
+			var b := list[j] as LetterCreature
+			var pa := a.layout_point()
+			var pb := b.layout_point()
+			var d := pa.distance_to(pb)
+			if d >= CREATURE_GAP:
+				continue
+			var dir := (pb - pa).normalized() if d > 0.01 else Vector2.RIGHT
+			var step := minf(SEPARATE_SPEED * delta, (CREATURE_GAP - d) * 0.5)
+			a.nudge(-dir * step)
+			b.nudge(dir * step)
+
+
+## 다이버가 HINT_IDLE 초 이상 가만히 있으면, 지금 찾을 음절 생물 쪽으로 황금 기포를 흘려 보낸다.
+func _update_hint(delta: float) -> void:
+	_hint_cooldown = maxf(0.0, _hint_cooldown - delta)
+	if _diver == null or not _diver.is_diving or current_round.is_empty() or _hint_cooldown > 0.0:
+		return
+	if _diver.idle_time < HINT_IDLE:
+		return
+	var goal := hint_target()
+	if goal == null:
+		return
+	_diver.show_hint_bubbles(goal.get_aim_point())
+	_hint_cooldown = HINT_REPEAT
+
+
+## 지금 찾아야 할 음절을 든 생물 중 다이버에게 가장 가까운 것 (없으면 null)
+func hint_target() -> LetterCreature:
+	var syl := expected_syllable()
+	var best: LetterCreature = null
+	for n in get_tree().get_nodes_in_group(LetterCreature.GROUP):
+		var c := n as LetterCreature
+		if c.syllable == syl and (best == null or
+				c.global_position.distance_to(_diver.global_position) < best.global_position.distance_to(_diver.global_position)):
+			best = c
+	return best
 
 
 # ───────────────────────── 바이옴 ─────────────────────────
@@ -183,6 +246,7 @@ func _on_dive_started() -> void:
 	course_pearls = 0
 	course_done = false
 	_reward_pending = 0
+	_new_words = 0
 	_used_words.clear()
 	_start_next_word(CatDiver.DIVE_SPOT)
 
@@ -197,8 +261,18 @@ func _start_next_word(center: Vector2) -> void:
 		pool = WordDatabase.get_words(course_tier)   # 다 썼으면 다시 처음부터
 	var entry: Dictionary = pool[_spawn_rng.randi() % pool.size()]
 	_used_words.append(entry.word)
-	spawn_word_creatures(WordDatabase.make_round(entry), center)
+	spawn_word_creatures(WordDatabase.make_round(entry), center, _guide_dir(words_done, center))
 	round_started.emit(current_round, words_done + 1, course_goal)
+
+
+## 더블(3단어) 코스: word_index 번째 단어를 GUIDE_DEPTHS 쪽(위/아래)으로 유도할 방향. 유도 없음 = ZERO.
+func _guide_dir(word_index: int, from: Vector2) -> Vector2:
+	if course_goal < 3 or word_index >= GUIDE_DEPTHS.size():
+		return Vector2.ZERO
+	var dy: float = GUIDE_DEPTHS[word_index] - from.y
+	if absf(dy) < 200.0:
+		return Vector2.ZERO                          # 이미 그 깊이 근처면 사방으로
+	return Vector2(0, signf(dy))
 
 
 ## 지금 찾아야 할 음절 ("" = 없음) — HUD 힌트 다시 듣기용
@@ -232,10 +306,10 @@ func _on_tool_hit(c: LetterCreature, _tool: String) -> void:
 ## 남은 단어가 있으면 다음 단어를 스폰하고, 목표를 채웠으면 완주(진주 정산 대기).
 func _on_word_completed() -> void:
 	var word: String = current_round.word
-	if _save:
-		_save.unlock_word(word)                     # 도감 등록 + 즉시 저장
+	if _save and _save.unlock_word(word):           # 도감 등록 + 즉시 저장 (새 단어면 true)
+		_new_words += 1
 	words_done += 1
-	course_pearls += 1
+	course_pearls += 1                              # 단어 패널의 진주 아이콘 (완성한 단어 수)
 	for c in get_tree().get_nodes_in_group(LetterCreature.GROUP):
 		(c as LetterCreature).fade_out()
 	_diver.play_fanfare()
@@ -252,11 +326,10 @@ func _on_word_completed() -> void:
 	if words_done < course_goal:
 		_start_next_word(_diver.global_position)
 	else:
-		if course_goal >= 3:
-			course_pearls += COMPLETE_BONUS
+		var bonus := _new_words * NEW_WORD_BONUS
 		course_done = true
-		_reward_pending = course_pearls
-		course_completed.emit(_reward_pending)
+		_reward_pending = int(COURSE_REWARD.get(course_goal, course_goal)) + bonus
+		course_completed.emit(_reward_pending, bonus)
 
 
 ## 보트 복귀: 완주했으면 진주를 누적(SaveManager)하고, 바닷속 생물을 정리한다.
@@ -272,7 +345,8 @@ func _on_returned_to_boat() -> void:
 ## 한 판 데이터(WordDatabase.pick_round/make_round 결과, 또는 단어 항목)를 받아
 ## center 주변 링(SPAWN_R_MIN~MAX)에 정답·방해 음절 생물을 겹치지 않게 놓는다.
 ## 부유형(해파리)과 바닥형(조개)을 번갈아 배정해 고르게 섞는다. 조개는 근처 바위 위에 붙인다.
-func spawn_word_creatures(word_data: Dictionary, center: Vector2 = CatDiver.DIVE_SPOT) -> Array[LetterCreature]:
+func spawn_word_creatures(word_data: Dictionary, center: Vector2 = CatDiver.DIVE_SPOT,
+		guide: Vector2 = Vector2.ZERO) -> Array[LetterCreature]:
 	clear_word_creatures()
 	var round_data := word_data if word_data.has("choices") else WordDatabase.make_round(word_data)
 	current_round = round_data
@@ -280,11 +354,11 @@ func spawn_word_creatures(word_data: Dictionary, center: Vector2 = CatDiver.DIVE
 	var choices: Array = round_data.get("choices", [])
 	var placed: Array[Vector2] = []
 	var out: Array[LetterCreature] = []
-	var rock_spots := _rock_tops_near(center)
+	var rock_spots := _rock_tops_near(center, guide)
 	for i in choices.size():
 		var ch: Dictionary = choices[i]
 		var bottom := i % 2 == 1
-		var pos := _find_spawn_spot(center, placed, rock_spots if bottom else [])
+		var pos := _find_spawn_spot(center, placed, rock_spots if bottom else [], guide)
 		placed.append(pos)
 		var c := LetterCreature.new()
 		c.creature_type = "bottom" if bottom else "floating"
@@ -312,7 +386,7 @@ func get_word_creatures() -> Array[Node]:
 
 
 ## center 링 안에 있는 바위 윗면(조개를 올려놓을 자리) 후보. 무작위 순서.
-func _rock_tops_near(center: Vector2) -> Array[Vector2]:
+func _rock_tops_near(center: Vector2, guide: Vector2 = Vector2.ZERO) -> Array[Vector2]:
 	var spots: Array[Vector2] = []
 	for o in objects:
 		if not CLAM_ROCKS.has(o.t):
@@ -323,15 +397,31 @@ func _rock_tops_near(center: Vector2) -> Array[Vector2]:
 		var x: float = o.x + _spawn_rng.randf_range(-half, half) * 0.6
 		var top: float = o.y - h * P
 		var p := Vector2(snappedf(x, P), top)
-		var d := p.distance_to(center)
-		if d >= SPAWN_R_MIN and d <= SPAWN_R_MAX and p.y >= SPAWN_MIN_Y:
+		if _in_spawn_zone(p, center, guide) and _is_safe(p):
 			spots.append(p)
 	spots.shuffle()
 	return spots
 
 
 ## 겹치지 않는 스폰 위치. rock_spots 가 있으면 그중 먼저 고르고, 없으면 링 안 무작위 물속.
-func _find_spawn_spot(center: Vector2, placed: Array[Vector2], rock_spots: Array) -> Vector2:
+## p 가 center 둘레 스폰 링 안이고, 유도 방향이 있으면 그 원뿔(±GUIDE_CONE) 안인지
+func _in_spawn_zone(p: Vector2, center: Vector2, guide: Vector2) -> bool:
+	var d := p.distance_to(center)
+	if guide == Vector2.ZERO:
+		return d >= SPAWN_R_MIN and d <= SPAWN_R_MAX and p.y >= SPAWN_MIN_Y
+	return d >= SPAWN_R_MIN and d <= GUIDE_R_MAX and absf(guide.angle_to(p - center)) <= GUIDE_CONE
+
+
+static func _is_safe(p: Vector2) -> bool:
+	return p.x >= SAFE_MIN.x and p.x <= SAFE_MAX.x and p.y >= SAFE_MIN.y and p.y <= SAFE_MAX.y
+
+
+static func clamp_safe(p: Vector2) -> Vector2:
+	return p.clamp(SAFE_MIN, SAFE_MAX)
+
+
+func _find_spawn_spot(center: Vector2, placed: Array[Vector2], rock_spots: Array,
+		guide: Vector2 = Vector2.ZERO) -> Vector2:
 	for s in rock_spots:
 		var sp: Vector2 = s
 		if _far_from_all(sp, placed, SPAWN_GAP):
@@ -342,13 +432,17 @@ func _find_spawn_spot(center: Vector2, placed: Array[Vector2], rock_spots: Array
 		if attempt == 400:
 			gap *= 0.7                               # 자리가 모자라면 간격을 조금 줄인다
 		var ang := _spawn_rng.randf() * TAU
-		var r := sqrt(_spawn_rng.randf_range(SPAWN_R_MIN * SPAWN_R_MIN, SPAWN_R_MAX * SPAWN_R_MAX))
-		var p := center + Vector2.from_angle(ang) * r
-		p = Vector2(clampf(p.x, 40.0, WORLD_W - 40.0), clampf(p.y, SPAWN_MIN_Y, WORLD_H - 30.0))
+		var r_max := SPAWN_R_MAX
+		if guide != Vector2.ZERO:
+			ang = guide.angle() + _spawn_rng.randf_range(-GUIDE_CONE, GUIDE_CONE)
+			r_max = GUIDE_R_MAX
+		var r := sqrt(_spawn_rng.randf_range(SPAWN_R_MIN * SPAWN_R_MIN, r_max * r_max))
+		var p := clamp_safe(center + Vector2.from_angle(ang) * r)
+		p.y = maxf(p.y, SPAWN_MIN_Y)
 		var d := p.distance_to(center)
-		if d >= SPAWN_R_MIN and d <= SPAWN_R_MAX and _far_from_all(p, placed, gap):
+		if d >= SPAWN_R_MIN and d <= r_max and _far_from_all(p, placed, gap):
 			return p.round()
-	return (center + Vector2(SPAWN_R_MIN, 0).rotated(placed.size())).round()
+	return clamp_safe(center + Vector2(SPAWN_R_MIN, 0).rotated(placed.size())).round()
 
 
 func _far_from_all(p: Vector2, placed: Array[Vector2], gap: float) -> bool:

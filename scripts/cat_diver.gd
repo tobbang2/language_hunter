@@ -35,6 +35,11 @@ const NET_RANGES := [65.0, 95.0, 125.0]         # 조개(bottom) 사거리
 const FIN_SPEED_MULTS := [1.0, 1.2, 1.4]        # 터보 오리발: 유영 속도 배율
 const HAND := Vector2(4, 9)    # 스프라이트 중심 기준 앞발 (오른쪽을 볼 때)
 const ROPE_COLOR := Color("f3e2bd")
+const SPEAK_LEAD := 0.06       # 발음 전 아주 짧은 쉼 (앞소리 잘림 방지)
+# 길잡이 황금 기포
+const HINT_COUNT := 4
+const HINT_TRAVEL := 1.6       # 한 기포가 흘러가는 시간(초)
+const HINT_DIST := 190.0
 
 # 심해 야광 해구(5번째 행) 조명 연출 — 바이옴 판정은 OceanWorld.get_biome_at()
 const DEEP_COLOR := Color("182442")
@@ -73,7 +78,12 @@ var _splash_sfx: AudioStreamPlayer
 
 ## 터치로 지정한 글자 생물 (null = 타겟 없음)
 var target_creature: LetterCreature
-var _busy := false             # 도구 사용 연출 중 (새 터치 무시)
+## 작살·뜰채가 날아가는 중 — 이 동안은 새 조준·중복 발사를 막는다
+var is_attacking := false
+## 입력 없이 가만히 있은 시간 (OceanWorld 가 5초 넘으면 길잡이 황금 기포를 띄운다)
+var idle_time := 0.0
+var _hints: Array[Dictionary] = []     # 길잡이 황금 기포 {pos, vel, t, delay}
+var _speak_token := 0                  # 연속 발음 요청 중 마지막 것만 말하기
 var _tool_tween: Tween
 var _tool_kind := ""
 var _tool_creature: LetterCreature
@@ -179,7 +189,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if touch and touch.pressed and is_diving:
 		var world_pos: Vector2 = get_canvas_transform().affine_inverse() * touch.position
 		get_viewport().set_input_as_handled()
-		if _busy:
+		idle_time = 0.0
+		if is_attacking:
 			return
 		var c := creature_at(world_pos)
 		if c:
@@ -205,6 +216,7 @@ func set_swim_direction(dir: Vector2) -> void:
 		return
 	var d := dir.normalized() if dir != Vector2.ZERO else Vector2.ZERO
 	if d != Vector2.ZERO:
+		idle_time = 0.0
 		clear_target()                        # 방향 버튼을 누르면 조준 취소
 	if d == _swim_dir:
 		return
@@ -282,6 +294,8 @@ func return_to_boat() -> void:
 	_sprite.position = Vector2.ZERO
 	_ripples.clear()
 	_bubbles.clear()
+	_hints.clear()
+	idle_time = 0.0
 	_cancel_tool()
 	clear_target()
 	reset_lighting()
@@ -334,6 +348,9 @@ func creature_at(p: Vector2) -> LetterCreature:
 func set_target_creature(c: LetterCreature) -> void:
 	if not is_diving or c == null or c.captured:
 		return
+	if is_attacking:
+		return                                # 도구가 날아가는 중엔 새 조준·중복 발사 금지
+	idle_time = 0.0
 	if is_instance_valid(target_creature) and target_creature != c:
 		target_creature.set_targeted(false)
 	target_creature = c
@@ -355,7 +372,7 @@ func tool_range_for(c: LetterCreature) -> float:
 
 ## 타겟이 있으면 사거리 안쪽 접근 지점으로 목표를 잡고, 사거리에 들면 도구를 쓴다.
 func _update_targeting() -> void:
-	if _busy:
+	if is_attacking:
 		return
 	if not is_instance_valid(target_creature) or target_creature.captured:
 		target_creature = null
@@ -372,7 +389,9 @@ func _update_targeting() -> void:
 
 
 func _fire_tool(c: LetterCreature) -> void:
-	_busy = true
+	if is_attacking:
+		return                                # 이미 발사 중 (중복 발사 잠금)
+	is_attacking = true
 	target = position
 	velocity *= 0.3
 	_tool_creature = c
@@ -439,7 +458,7 @@ func _tool_done() -> void:
 	_harpoon.visible = false
 	_net.visible = false
 	_tool_creature = null
-	_busy = false
+	is_attacking = false
 	_tool_tween = null
 	target = position
 	queue_redraw()
@@ -467,8 +486,24 @@ func speak_syllable(text: String) -> void:
 		_ko_voice = _find_korean_voice()      # 웹은 음성 목록이 늦게 채워질 수 있어 다시 찾는다
 		if _ko_voice == "":
 			return
+	# 앞소리 잘림 보정: 이전 발음을 끊고 아주 잠깐 쉰 뒤, 앞에 공백을 하나 붙여 읽는다.
+	# 빠르게 연달아 부르면 마지막 요청만 말한다.
 	DisplayServer.tts_stop()
-	DisplayServer.tts_speak(text, _ko_voice, 100, 1.05, 0.85)
+	_speak_token += 1
+	var token := _speak_token
+	await get_tree().create_timer(SPEAK_LEAD).timeout
+	if token != _speak_token:
+		return
+	DisplayServer.tts_speak(" " + text, _ko_voice, 100, 1.05, 0.85)
+
+
+## iPad 사파리는 사용자 터치 안에서 한 번 말해야 음성 엔진이 풀린다 — [잠수 시작!] 순간에 빈 문장으로 깨워 둔다.
+func prime_tts() -> void:
+	if not _tts_available():
+		return
+	if _ko_voice == "":
+		_ko_voice = _find_korean_voice()
+	DisplayServer.tts_speak("", _ko_voice, 0)
 
 
 ## 단어 완성 팡파르 "띠리링~"
@@ -553,8 +588,35 @@ func _make_player(stream: AudioStream, db: float) -> AudioStreamPlayer:
 	return pl
 
 
+## 목표 지점 쪽으로 작은 황금 기포 HINT_COUNT 개를 차례로 흘려 보낸다.
+func show_hint_bubbles(toward: Vector2) -> void:
+	var dir := (toward - global_position).normalized()
+	if dir == Vector2.ZERO:
+		return
+	var start := global_position + Vector2(HELMET_CENTER.x * facing, HELMET_CENTER.y)
+	var dist := minf(HINT_DIST, global_position.distance_to(toward) - 30.0)
+	for i in HINT_COUNT:
+		_hints.append({"pos": start, "vel": dir * dist / HINT_TRAVEL, "t": -i * 0.22, "phase": randf() * TAU})
+
+
+func _update_hints(delta: float) -> void:
+	for h in _hints:
+		h.t += delta
+		if h.t > 0.0:
+			var v: Vector2 = h.vel
+			h.pos += v * delta + v.orthogonal().normalized() * sin(h.t * 7.0 + float(h.phase)) * 0.6
+	_hints = _hints.filter(func(h: Dictionary) -> bool: return h.t < HINT_TRAVEL)
+
+
 func _process(delta: float) -> void:
 	_time += delta
+	# 가만히 있는 시간 (헤엄·조준·도구 사용 중이면 0)
+	if is_diving and not is_attacking and target_creature == null and _swim_dir == Vector2.ZERO \
+			and velocity.length() < 5.0:
+		idle_time += delta
+	else:
+		idle_time = 0.0
+	_update_hints(delta)
 	_costume.flip_h = _sprite.flip_h          # 코스튬도 본체와 같은 방향을 본다
 	if is_diving:
 		_update_swim(delta)
@@ -570,7 +632,7 @@ func _update_swim(delta: float) -> void:
 	# 방향 버튼 유영: 감속 반경보다 먼 곳을 계속 목표로 잡아 최고 속도를 유지
 	if _swim_dir != Vector2.ZERO:
 		target = _clamp_to_water(position + _swim_dir * (ARRIVE_RADIUS + 20.0))
-	if _busy:
+	if is_attacking:
 		target = position                     # 도구를 쓰는 동안은 제자리
 	var to_target := target - position
 	var dist := to_target.length()
@@ -669,6 +731,27 @@ func _clamp_to_water(p: Vector2) -> Vector2:
 # ───────────────────────── 이펙트 그리기 (월드 좌표 → 로컬) ─────────────────────────
 
 func _draw() -> void:
+	# 길잡이 황금 기포: 7x7 도트 방울 (진한 금색 테 + 밝은 노랑 속 + 흰 반짝임) — 밝은 물에서도 눈에 띄게
+	for h in _hints:
+		var t: float = h.t
+		if t <= 0.0:
+			continue
+		var a := minf(1.0, t / 0.2) * (1.0 - pow(t / HINT_TRAVEL, 3.0))
+		var hp: Vector2 = h.pos
+		var o := (hp - global_position).round() - Vector2(3, 3)
+		var rim := Color(0.72, 0.45, 0.05, a)
+		var fill := Color(1.0, 0.86, 0.2, a)
+		draw_rect(Rect2(o + Vector2(2, 0), Vector2(3, 1)), rim)
+		draw_rect(Rect2(o + Vector2(2, 6), Vector2(3, 1)), rim)
+		draw_rect(Rect2(o + Vector2(0, 2), Vector2(1, 3)), rim)
+		draw_rect(Rect2(o + Vector2(6, 2), Vector2(1, 3)), rim)
+		draw_rect(Rect2(o + Vector2(1, 1), Vector2(1, 1)), rim)
+		draw_rect(Rect2(o + Vector2(5, 1), Vector2(1, 1)), rim)
+		draw_rect(Rect2(o + Vector2(1, 5), Vector2(1, 1)), rim)
+		draw_rect(Rect2(o + Vector2(5, 5), Vector2(1, 1)), rim)
+		draw_rect(Rect2(o + Vector2(1, 2), Vector2(5, 3)), fill)
+		draw_rect(Rect2(o + Vector2(2, 1), Vector2(3, 5)), fill)
+		draw_rect(Rect2(o + Vector2(2, 2), Vector2(1, 1)), Color(1, 1, 1, a))
 	# 버블 작살 밧줄 (앞발 → 작살 꼬리)
 	if _harpoon and _harpoon.visible:
 		var a := to_local(_hand_global())
