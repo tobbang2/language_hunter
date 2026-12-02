@@ -383,6 +383,20 @@ func create_slot_costume_texture(slot: String, item_id: String) -> ImageTexture:
 				_rect(img, wx, wy + 2, 14 - i, 1, Color("d6e4f0"))
 			_rect(img, 20, 20, 8, 5, Color.WHITE)
 			_px(img, 24, 6, Color("fff8c0"))
+		["outfit", "hanbok_vest"]:           # 푸른 전통 쾌자: 몸을 덮는 소매 없는 긴 조끼 + 흰 동정 + 붉은 고름
+			var jade := Color("2a8fa0")
+			var jade_d := Color("1b5e6b")
+			_rect(img, 15, 25, 18, 21, jade)           # 몸판
+			for i in 6:                                # 뒤로 길게 늘어진 자락
+				_rect(img, 14 - i, 30 + i, 2, 16 - i * 2, jade)
+			_rect(img, 15, 25, 18, 1, jade_d)
+			_rect(img, 15, 44, 18, 2, jade_d)          # 단
+			_rect(img, 27, 25, 2, 20, jade_d)          # 앞섶 선
+			_rect(img, 28, 25, 4, 3, Color("f4f1ec"))  # 흰 동정(깃)
+			_rect(img, 25, 33, 3, 2, Color("d9342b"))  # 고름 매듭
+			_rect(img, 24, 35, 2, 6, Color("d9342b"))
+			_rect(img, 27, 35, 1, 5, Color("b8241c"))
+			_rect(img, 17, 27, 6, 1, Color("5fc0cf"))  # 윤기
 		_:
 			return ImageTexture.create_from_image(img)
 	if outline:

@@ -25,9 +25,18 @@ const COSTUMES := {
 	"scarf": {"slot": "outfit", "name": "히어로 머플러", "price": 3},
 	"turtle_shell": {"slot": "outfit", "name": "거북이 등껍질", "price": 5},
 	"angel_wings": {"slot": "outfit", "name": "천사 날개", "price": 6},
+	"hanbok_vest": {"slot": "outfit", "name": "전통 쾌자", "price": 5},
 }
 const COSTUME_ORDER := ["none", "crown", "explorer_hat", "gat", "goggles", "heart_glasses", "blush",
-	"scarf", "turtle_shell", "angel_wings"]
+	"scarf", "turtle_shell", "angel_wings", "hanbok_vest"]
+## 테마 세트: 구성품을 모두 모으면(구매) 1회 한정 보너스 진주
+const SET_BONUS := 3
+const THEME_SETS := {
+	"joseon_scholar": {"name": "조선 선비", "items": ["gat", "hanbok_vest"]},
+	"ocean_hero": {"name": "바다 히어로", "items": ["goggles", "scarf"]},
+	"royal_angel": {"name": "왕실 천사", "items": ["crown", "heart_glasses", "angel_wings"]},
+}
+const SET_ORDER := ["joseon_scholar", "ocean_hero", "royal_angel"]
 const CHARACTERS := ["cat", "rabbit", "otter", "koala", "bear"]
 const DEFAULT_EQUIPPED := {"hat": "none", "face": "none", "outfit": "none"}
 
@@ -36,6 +45,8 @@ signal words_changed(unlocked: Array[String])
 signal upgrades_changed(levels: Dictionary)
 signal costume_changed(equipped: Dictionary, unlocked: Array[String])
 signal character_changed(char_id: String)
+## 테마 세트가 새로 완성됨 (보너스 진주는 이미 지급된 뒤)
+signal sets_completed(set_ids: Array[String])
 
 var save_path := DEFAULT_PATH
 var total_pearls := 0
@@ -44,6 +55,7 @@ var equipped_costumes: Dictionary = DEFAULT_EQUIPPED.duplicate()   # 부위 → 
 var selected_character := "cat"               # CHARACTERS 중 하나
 var upgrade_levels: Dictionary = DEFAULT_UPGRADES.duplicate()
 var unlocked_costumes: Array[String] = ["none"]
+var completed_sets: Array[String] = []        # 보너스를 받은 테마 세트
 
 
 func _ready() -> void:
@@ -125,7 +137,36 @@ func unlock_costume(id: String) -> bool:
 	unlocked_costumes.append(id)
 	save_data()
 	costume_changed.emit(equipped_costumes, unlocked_costumes)
+	check_and_award_sets()
 	return true
+
+
+## 세트 구성품을 모두 가진 테마 세트를 1회만 완성 처리하고 세트당 진주 SET_BONUS 개를 준다.
+## 새로 완성된 세트 id 목록을 돌려준다 (없으면 빈 배열).
+func check_and_award_sets() -> Array[String]:
+	var done: Array[String] = []
+	for set_id: String in SET_ORDER:
+		if completed_sets.has(set_id):
+			continue
+		if set_progress(set_id) >= (THEME_SETS[set_id].items as Array).size():
+			completed_sets.append(set_id)
+			done.append(set_id)
+	if done.is_empty():
+		return done
+	total_pearls += SET_BONUS * done.size()
+	save_data()
+	pearls_changed.emit(total_pearls)
+	sets_completed.emit(done)
+	return done
+
+
+## 세트 구성품 중 가진 개수
+func set_progress(set_id: String) -> int:
+	var n := 0
+	for id: String in THEME_SETS[set_id].items:
+		if unlocked_costumes.has(id):
+			n += 1
+	return n
 
 
 static func slot_of(id: String) -> String:
@@ -200,6 +241,7 @@ func save_data() -> bool:
 		"selected_character": selected_character,
 		"upgrade_levels": upgrade_levels,
 		"unlocked_costumes": unlocked_costumes,
+		"completed_sets": completed_sets,
 	}
 	var tmp := save_path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
@@ -242,6 +284,13 @@ func load_data() -> void:
 		for c: Variant in costumes:
 			if c is String and COSTUMES.has(c) and not unlocked_costumes.has(c):
 				unlocked_costumes.append(c)
+	# 테마 세트: 구버전 세이브에는 없다 → []. 모르는 세트 id 는 버린다.
+	completed_sets.clear()
+	var sets: Variant = d.get("completed_sets", [])
+	if sets is Array:
+		for sid: Variant in sets:
+			if sid is String and THEME_SETS.has(sid) and not completed_sets.has(sid):
+				completed_sets.append(sid)
 	# 착용: 새 형식 equipped_costumes {부위: id}. 구버전의 단일 equipped_costume 은 그 부위로 옮긴다.
 	# 갖고 있지 않거나 부위가 맞지 않는 값은 버리고 "none".
 	equipped_costumes = DEFAULT_EQUIPPED.duplicate()

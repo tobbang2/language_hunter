@@ -60,8 +60,15 @@ const TAB_NAMES := ["출항 준비", "단어 도감", "상점·친구"]
 const PAGE_Y := 54                         # 탭 아래 내용 영역 시작
 const DEX_CARD := Vector2(124, 78)
 # 상점
-const EQUIP_CARD := Vector2(168, 112)
-const COSTUME_CARD := Vector2(124, 118)
+const EQUIP_CARD := Vector2(160, 112)
+const COSTUME_CARD := Vector2(104, 120)
+# 인형놀이 쇼케이스 옷장 (상점·친구 탭)
+const SHOP_LEFT_W := 196
+const MANNEQUIN := 128
+const SHOP_CATS := ["친구", "머리", "얼굴", "의상", "장비"]
+const SHOP_CAT_SLOTS := ["", "hat", "face", "outfit", ""]
+const CAT_TAB := Vector2(64, 30)
+const CHAR_NAMES := {"cat": "고양이", "rabbit": "토끼", "otter": "수달", "koala": "코알라", "bear": "곰"}
 const EQUIP_INFO := [
 	# [type, 이름]
 	["harpoon", "버블 작살"], ["net", "무지개 뜰채"], ["fins", "터보 오리발"],
@@ -141,6 +148,16 @@ var _shop_tex := {}                     # "cat" / costume id / "harpoon" / "net"
 var _sfx_upgrade: AudioStreamPlayer
 var _sfx_no: AudioStreamPlayer
 var _sfx_pop: AudioStreamPlayer
+var _sfx_happy: AudioStreamPlayer
+var _sfx_fanfare: AudioStreamPlayer
+var _shop_cat := 1                      # 옷장 카테고리 (기본 [머리])
+var _cat_tabs: Array[Button] = []
+var _cat_grids: Array[Control] = []
+var _shop_scroll: ScrollContainer
+var _mannequin: Button
+var _mq_flash := 0.0
+var _shop_chars := {}                   # char_id → {card, btn}
+var _set_badges := {}                   # set_id → {ctrl, label}
 var _word_panel: Button                 # 상단 단어 조립 패널 (터치 → 힌트 다시 듣기)
 var _progress_label: Label
 var _slot_labels: Array[Label] = []
@@ -191,12 +208,14 @@ func _ready() -> void:
 		_save.pearls_changed.connect(func(_t: int) -> void: _refresh_shop())
 		_save.upgrades_changed.connect(func(_l: Dictionary) -> void: _refresh_shop())
 		_save.costume_changed.connect(func(_e: Dictionary, _u: Array[String]) -> void: _refresh_shop())
-		_save.character_changed.connect(func(_c: String) -> void:
-			_shop_tex["body"] = PixelArtFactory.new().create_diver_texture(_c, 1)
-			_refresh_shop())
+		_save.character_changed.connect(func(_c: String) -> void: _refresh_shop())
+		_save.sets_completed.connect(_on_sets_completed)
 	_refresh_pearl_label()
 	_refresh_dex()
 	_refresh_shop()
+	_root.move_child(_banner, -1)             # 축하 배너는 캠프 패널보다 위에
+	if _save:
+		_save.check_and_award_sets.call_deferred()   # 예전 세이브로 이미 모은 세트가 있으면 지금 축하
 	_set_diving_ui(false)
 
 
@@ -220,6 +239,7 @@ func _process(delta: float) -> void:
 
 	if not _diving_ui:
 		_update_dex_flash(delta)
+		_update_shop_fx(delta)
 		return
 	_hint_flash = maxf(0.0, _hint_flash - delta)
 	if _word_panel.visible:
@@ -661,9 +681,15 @@ func _build_banner() -> void:
 
 func _on_word_completed(word: String, _word_no: int, _goal: int) -> void:
 	_refresh_word_panel()
-	_banner_label.text = "%s 완성!" % word
+	_show_banner("%s 완성!" % word, 48)
+
+
+## 화면 가운데 위쪽 목재 축하 배너 (뿅 커졌다가 1.2초 뒤 사라짐)
+func _show_banner(text: String, font_size: int) -> void:
+	_banner_label.text = text
+	_banner_label.add_theme_font_size_override("font_size", font_size)
 	var ls := _banner_label.get_minimum_size()
-	var sz := Vector2(ceilf(ls.x) + 48, 76)
+	var sz := Vector2(ceilf(ls.x) + 48, maxf(76.0, ceilf(ls.y) + 28.0))
 	_banner.size = sz
 	_banner.pivot_offset = sz * 0.5
 	_banner.position = ((_screen_size() - sz) * 0.5 + Vector2(0, -80)).round()   # 고양이·반짝임이 가려지지 않게 위로
@@ -878,12 +904,12 @@ func _build_dex_page(page: Control) -> void:
 			_dex_cards[word] = card
 
 
-## [상점·친구]: 위 [장비 강화] 3장 + 아래 [코스튬 옷장] 5장 (세로 스크롤)
+## [상점·친구] = 인형놀이 쇼케이스 옷장.
+## 왼쪽: 128x128 마네킹(친구+탱크+모자·얼굴·의상 3레이어) + [모두 벗기] + 테마 세트 뱃지 3개.
+## 오른쪽: [친구]/[머리]/[얼굴]/[의상]/[장비] 카테고리 탭 + 아이템 그리드(세로 스크롤).
+## 모든 변경은 SaveManager 를 거쳐 즉시 저장되고, 시그널로 마네킹·보트 위 다이버가 함께 바뀐다.
 func _build_shop_page(page: Control) -> void:
 	var f := PixelArtFactory.new()
-	# (임시 호환) 2차 옷장 개편 전까지: 지금 친구 + 각 부위 아이템을 64x64 그대로 겹친 미리보기
-	var who := str(_save.selected_character) if _save else "cat"
-	_shop_tex["body"] = f.create_diver_texture(who, 1)
 	_shop_tex["harpoon"] = f.create_harpoon_texture()
 	_shop_tex["net"] = f.create_net_texture()
 	for id: String in SAVE_SCRIPT.COSTUME_ORDER:
@@ -892,53 +918,243 @@ func _build_shop_page(page: Control) -> void:
 	_sfx_upgrade = _hud_player(f.create_upgrade_sound(), -3.0)
 	_sfx_no = _hud_player(f.create_bounce_sound(), -4.0)
 	_sfx_pop = _hud_player(f.create_bubble_sound(), -4.0)
+	_sfx_happy = _hud_player(f.create_capture_sound(), -4.0)
+	_sfx_fanfare = _hud_player(f.create_fanfare_sound(), -2.0)
 
-	var scroll := ScrollContainer.new()
-	scroll.position = Vector2(12, 0)
-	scroll.size = Vector2(PANEL_SIZE.x - 24, page.size.y - 10)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	page.add_child(scroll)
+	# ── 왼쪽: 마네킹 스테이지 ──
+	var stage := Control.new()
+	stage.position = Vector2(8, 0)
+	stage.size = Vector2(SHOP_LEFT_W, page.size.y - 8)
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.draw.connect(_draw_stage.bind(stage))
+	page.add_child(stage)
+	_mannequin = _make_button(Vector2(MANNEQUIN, MANNEQUIN))
+	_mannequin.position = Vector2(roundf((SHOP_LEFT_W - MANNEQUIN) * 0.5), 6)
+	_mannequin.pivot_offset = Vector2(MANNEQUIN, MANNEQUIN) * 0.5
+	_mannequin.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	_mannequin.draw.connect(_draw_mannequin)
+	_mannequin.pressed.connect(_on_mannequin_pressed)
+	stage.add_child(_mannequin)
+	var undress := _shop_button(Vector2(roundf((SHOP_LEFT_W - 120) * 0.5), 140), Vector2(120, 26))
+	undress.pressed.connect(_on_undress_pressed)
+	stage.add_child(undress)
+	_set_shop_button(undress, "모두 벗기", "blue", false)
+	for i in SAVE_SCRIPT.SET_ORDER.size():
+		var set_id: String = SAVE_SCRIPT.SET_ORDER[i]
+		var badge := Control.new()
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.position = Vector2(roundf((SHOP_LEFT_W - 180) * 0.5), 174 + i * 32)
+		badge.size = Vector2(180, 28)
+		badge.draw.connect(_draw_set_badge.bind(badge, set_id))
+		var lb := _shop_label("", FONT_S, C_TEXT_DARK, Vector2(26, 0), Vector2(150, 28), HORIZONTAL_ALIGNMENT_LEFT)
+		lb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		badge.add_child(lb)
+		stage.add_child(badge)
+		_set_badges[set_id] = {"ctrl": badge, "label": lb}
+
+	# ── 오른쪽: 카테고리 탭 + 아이템 그리드 ──
+	var rx := SHOP_LEFT_W + 14.0
+	var rw := PANEL_SIZE.x - rx - 12.0
+	for i in SHOP_CATS.size():
+		var tb := _make_button(CAT_TAB)
+		tb.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+		tb.position = Vector2(rx + i * (CAT_TAB.x + 4), 0)
+		tb.draw.connect(_draw_cat_tab.bind(tb, i))
+		tb.pressed.connect(_set_shop_category.bind(i))
+		var lb := _make_label(SHOP_CATS[i], FONT_L, Color("fff3d6"), C_WOOD_EDGE, 5)
+		lb.size = CAT_TAB
+		tb.add_child(lb)
+		page.add_child(tb)
+		_cat_tabs.append(tb)
+	_shop_scroll = ScrollContainer.new()
+	_shop_scroll.position = Vector2(rx, 36)
+	_shop_scroll.size = Vector2(rw, page.size.y - 44)
+	_shop_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	page.add_child(_shop_scroll)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
-	scroll.add_child(box)
-
-	box.add_child(_shop_header("장비 강화"))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	box.add_child(row)
+	_shop_scroll.add_child(box)
+	for i in SHOP_CATS.size():
+		var grid := GridContainer.new()
+		grid.columns = 2 if i == 4 else 3
+		grid.add_theme_constant_override("h_separation", 6)
+		grid.add_theme_constant_override("v_separation", 6)
+		box.add_child(grid)
+		_cat_grids.append(grid)
+	# [친구]
+	for ch: String in SAVE_SCRIPT.CHARACTERS:
+		var card := _shop_card(COSTUME_CARD)
+		card.draw.connect(_draw_char_card.bind(card, ch))
+		card.add_child(_shop_label(CHAR_NAMES.get(ch, ch), FONT_S, C_TEXT_DARK,
+				Vector2(0, 68), Vector2(COSTUME_CARD.x, 18), HORIZONTAL_ALIGNMENT_CENTER))
+		var btn := _shop_button(Vector2(8, 90), Vector2(88, 24))
+		btn.pressed.connect(_on_char_pressed.bind(ch))
+		card.add_child(btn)
+		_cat_grids[0].add_child(card)
+		_shop_chars[ch] = {"card": card, "btn": btn}
+	# [머리] [얼굴] [의상]
+	for id: String in SAVE_SCRIPT.COSTUME_ORDER:
+		var slot: String = SAVE_SCRIPT.slot_of(id)
+		var cat := SHOP_CAT_SLOTS.find(slot)
+		if id == "none" or cat < 0:
+			continue
+		var card := _shop_card(COSTUME_CARD)
+		card.draw.connect(_draw_costume_card.bind(card, id))
+		card.add_child(_shop_label(str(SAVE_SCRIPT.COSTUMES[id].name), FONT_S, C_TEXT_DARK,
+				Vector2(0, 68), Vector2(COSTUME_CARD.x, 18), HORIZONTAL_ALIGNMENT_CENTER))
+		var btn := _shop_button(Vector2(8, 90), Vector2(88, 24))
+		btn.pressed.connect(_on_costume_pressed.bind(id))
+		card.add_child(btn)
+		_cat_grids[cat].add_child(card)
+		_shop_costume[id] = {"card": card, "btn": btn, "btn_label": btn.get_child(0)}
+	# [장비]
 	for info in EQUIP_INFO:
 		var type: String = info[0]
 		var card := _shop_card(EQUIP_CARD)
 		card.draw.connect(_draw_equip_card.bind(card, type))
-		var name_lb := _shop_label(info[1], FONT_S, C_TEXT_DARK, Vector2(8, 40), Vector2(152, 16), HORIZONTAL_ALIGNMENT_LEFT)
-		card.add_child(name_lb)
-		var lv := _shop_label("", FONT_L, Color("4a2a12"), Vector2(86, 6), Vector2(76, 30), HORIZONTAL_ALIGNMENT_RIGHT)
+		card.add_child(_shop_label(info[1], FONT_S, C_TEXT_DARK, Vector2(8, 40), Vector2(144, 16), HORIZONTAL_ALIGNMENT_LEFT))
+		var lv := _shop_label("", FONT_L, Color("4a2a12"), Vector2(80, 6), Vector2(72, 30), HORIZONTAL_ALIGNMENT_RIGHT)
 		card.add_child(lv)
-		var desc := _shop_label("", FONT_S, Color("7a4a22"), Vector2(8, 57), Vector2(156, 16), HORIZONTAL_ALIGNMENT_LEFT)
+		var desc := _shop_label("", FONT_S, Color("7a4a22"), Vector2(8, 57), Vector2(148, 16), HORIZONTAL_ALIGNMENT_LEFT)
 		card.add_child(desc)
-		var btn := _shop_button(Vector2(8, 78), Vector2(152, 28))
+		var btn := _shop_button(Vector2(8, 78), Vector2(144, 28))
 		btn.pressed.connect(_on_upgrade_pressed.bind(type))
 		card.add_child(btn)
-		row.add_child(card)
+		_cat_grids[4].add_child(card)
 		_shop_equip[type] = {"card": card, "btn": btn, "btn_label": btn.get_child(0), "lv": lv, "desc": desc}
+	_set_shop_category(_shop_cat)
 
-	box.add_child(_shop_header("코스튬 옷장"))
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	box.add_child(grid)
-	for id: String in SAVE_SCRIPT.COSTUME_ORDER:
-		var card := _shop_card(COSTUME_CARD)
-		card.draw.connect(_draw_costume_card.bind(card, id))
-		var name_lb := _shop_label(str(SAVE_SCRIPT.COSTUMES[id].name), FONT_S, C_TEXT_DARK,
-				Vector2(0, 66), Vector2(COSTUME_CARD.x, 18), HORIZONTAL_ALIGNMENT_CENTER)
-		card.add_child(name_lb)
-		var btn := _shop_button(Vector2(8, 88), Vector2(108, 24))
-		btn.pressed.connect(_on_costume_pressed.bind(id))
-		card.add_child(btn)
-		grid.add_child(card)
-		_shop_costume[id] = {"card": card, "btn": btn, "btn_label": btn.get_child(0)}
+
+func _set_shop_category(i: int) -> void:
+	_shop_cat = i
+	for k in _cat_grids.size():
+		_cat_grids[k].visible = k == i
+	if _shop_scroll:
+		_shop_scroll.scroll_vertical = 0
+	for tb in _cat_tabs:
+		tb.queue_redraw()
+
+
+func _draw_cat_tab(tb: Button, i: int) -> void:
+	var on := _shop_cat == i
+	var w := int(CAT_TAB.x)
+	var h := int(CAT_TAB.y)
+	if on:
+		_px(tb, -2, -2, w + 4, h + 4, C_GOLD)
+	_px(tb, 0, 0, w, h, C_WOOD_EDGE)
+	_px(tb, 1, 1, w - 2, h - 2, Color("c48a4e") if on else Color("6e4420"))
+	_px(tb, 1, 1, w - 2, 2, Color("e0b07a") if on else Color("8a5a30"))
+
+
+func _current_char() -> String:
+	return str(_save.selected_character) if _save else "cat"
+
+
+## 친구·탱크별 64x64 다이버 텍스처 (캐시)
+func _body_tex(ch: String, tanks: int) -> Texture2D:
+	var key := "body/%s/%d" % [ch, tanks]
+	if not _shop_tex.has(key):
+		_shop_tex[key] = PixelArtFactory.new().create_diver_texture(ch, tanks)
+	return _shop_tex[key]
+
+
+## 마네킹 무대: 밝은 바다빛 무대 + 조명 원 + 작은 물방울
+func _draw_stage(stage: Control) -> void:
+	var w := int(stage.size.x)
+	var h := int(stage.size.y)
+	_px(stage, 0, 0, w, h, C_WOOD_EDGE)
+	_px(stage, 2, 2, w - 4, h - 4, Color("bfe9f7"))
+	_px(stage, 2, 2, w - 4, 3, Color("e6f8ff"))
+	var cx := w >> 1
+	for dy in range(-6, 7):                                # 마네킹 발밑 조명 원
+		var half := int(sqrt(maxf(0.0, 36.0 - dy * dy)) * 9.0)
+		_px(stage, cx - half, 118 + dy, half * 2, 1, Color(1, 1, 1, 0.35))
+	for p in [Vector2i(14, 20), Vector2i(176, 40), Vector2i(22, 96), Vector2i(170, 110)]:
+		_px(stage, p.x, p.y, 3, 3, Color(1, 1, 1, 0.6))
+
+
+## 128x128 마네킹: 친구 + 탱크 + outfit → face → hat 를 64x64 그대로 2배(Nearest) 겹친다.
+func _draw_mannequin() -> void:
+	var r := Rect2(Vector2.ZERO, Vector2(MANNEQUIN, MANNEQUIN))
+	var tanks := _diver.tank_count if _diver else 1
+	_mannequin.draw_texture_rect(_body_tex(_current_char(), tanks), r, false)
+	if _save:
+		for slot: String in ["outfit", "face", "hat"]:
+			var id := str(_save.equipped_in(slot))
+			if id != "none" and _shop_tex.has(id):
+				_mannequin.draw_texture_rect(_shop_tex[id], r, false)
+	if _mq_flash > 0.0:                                    # 기쁨의 반짝임
+		for i in 6:
+			if fmod(_time * 10.0 + i, 2.0) < 1.2:
+				var ang := TAU * i / 6.0 + _time
+				var p := (Vector2(64, 60) + Vector2.from_angle(ang) * 58.0).round()
+				_px(_mannequin, int(p.x) - 1, int(p.y) - 4, 2, 9, Color("fff27a"))
+				_px(_mannequin, int(p.x) - 4, int(p.y) - 1, 9, 2, Color("fff27a"))
+
+
+func _on_mannequin_pressed() -> void:
+	_mq_flash = 0.7
+	_sfx_happy.play()
+	_mannequin.scale = Vector2.ONE
+	var tw := create_tween()
+	tw.tween_property(_mannequin, "scale", Vector2(1.15, 0.86), 0.08)
+	tw.tween_property(_mannequin, "scale", Vector2(0.9, 1.12), 0.1)
+	tw.tween_property(_mannequin, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+
+func _on_undress_pressed() -> void:
+	if _save:
+		_save.unequip_all()
+		_sfx_pop.play()
+
+
+func _update_shop_fx(delta: float) -> void:
+	if _mannequin == null or not _camp.visible or _tab != 2:
+		return
+	_mq_flash = maxf(0.0, _mq_flash - delta)
+	_mannequin.queue_redraw()                              # 탱크 수·반짝임 반영
+
+
+## 테마 세트 뱃지: 완성 = 금색 + 별, 미완성 = 모은 개수
+func _draw_set_badge(badge: Control, set_id: String) -> void:
+	var done := _save != null and (_save.completed_sets as Array).has(set_id)
+	var w := int(badge.size.x)
+	var h := int(badge.size.y)
+	_px(badge, 0, 0, w, h, C_WOOD_EDGE)
+	_px(badge, 1, 1, w - 2, h - 2, C_GOLD if done else C_CARD)
+	var star := Color("fff27a") if done else Color(0.4, 0.3, 0.2, 0.35)
+	_px(badge, 11, 6, 2, 16, star)
+	_px(badge, 4, 13, 16, 2, star)
+	_px(badge, 8, 10, 8, 8, star)
+
+
+func _draw_char_card(card: Control, ch: String) -> void:
+	var w := int(COSTUME_CARD.x)
+	var h := int(COSTUME_CARD.y)
+	var on := _current_char() == ch
+	if on:
+		_px(card, -3, -3, w + 6, h + 6, C_GOLD)
+	_px(card, 0, 0, w, h, C_WOOD_EDGE)
+	_px(card, 1, 1, w - 2, h - 2, Color("d6f2ff") if on else C_CARD)
+	_px(card, 1, h - 4, w - 2, 3, C_CARD_SHADE)
+	card.draw_texture(_body_tex(ch, 1), Vector2(roundf((w - 64) * 0.5), 2))
+
+
+func _on_char_pressed(ch: String) -> void:
+	if _save == null or _current_char() == ch:
+		return
+	_save.select_character(ch)                              # 보트 위 다이버도 바로 바뀐다
+	_sfx_pop.play()
+	_pop(_shop_chars[ch].card)
+
+
+## 테마 세트 완성: 팡파르 + 축하 배너 (보너스 진주는 SaveManager 가 이미 지급)
+func _on_sets_completed(set_ids: Array[String]) -> void:
+	var names: Array[String] = []
+	for sid in set_ids:
+		names.append(str(SAVE_SCRIPT.THEME_SETS[sid].name))
+	_sfx_fanfare.play()
+	_show_banner("테마 세트 완성! (%s)\n보너스 진주 +%d개!" % [", ".join(names), SAVE_SCRIPT.SET_BONUS * set_ids.size()], FONT_L)
+	_refresh_shop()
 
 
 func _shop_header(text: String) -> Label:
@@ -1033,7 +1249,7 @@ func _draw_costume_card(card: Control, id: String) -> void:
 	_px(card, 1, h - 4, w - 2, 3, C_CARD_SHADE)
 	# 친구 + 이 아이템 미리보기 (64x64 그대로 겹쳐 입힌다)
 	var at := Vector2(roundf((w - 64) * 0.5), 2)
-	card.draw_texture(_shop_tex["body"], at)
+	card.draw_texture(_body_tex(_current_char(), 1), at)
 	if _shop_tex.has(id):
 		card.draw_texture(_shop_tex[id], at)
 
@@ -1067,6 +1283,19 @@ func _refresh_shop() -> void:
 			var price := int(SAVE_SCRIPT.COSTUMES[id].price)
 			_set_shop_button(btn, "진주 %d개" % price, "green" if pearls >= price else "gray", true)
 		(c.card as Control).queue_redraw()
+	for ch: String in _shop_chars:
+		var on := _current_char() == ch
+		_set_shop_button(_shop_chars[ch].btn, "함께하는 중" if on else "함께하기", "gold" if on else "blue", false)
+		(_shop_chars[ch].card as Control).queue_redraw()
+	for set_id: String in _set_badges:
+		var items: Array = SAVE_SCRIPT.THEME_SETS[set_id].items
+		var done := (_save.completed_sets as Array).has(set_id)
+		var lb: Label = _set_badges[set_id].label
+		lb.text = "%s  %s" % [SAVE_SCRIPT.THEME_SETS[set_id].name,
+				"완성!" if done else "%d/%d" % [int(_save.set_progress(set_id)), items.size()]]
+		(_set_badges[set_id].ctrl as Control).queue_redraw()
+	if _mannequin:
+		_mannequin.queue_redraw()
 	_refresh_tool_label()
 
 
