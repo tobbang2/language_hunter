@@ -44,6 +44,8 @@ Godot 실행 파일은 PATH에 없다: `~/Downloads/Godot.app/Contents/MacOS/God
 ~/Downloads/Godot.app/Contents/MacOS/Godot --headless --path . --quit-after 120
 ```
 
+`*.import`는 커밋하지 않으므로, 새로 클론한 직후 첫 `--import`에서는 `Error loading custom project font` / `No loader found … Galmuri11.ttf` 두 줄이 나온다(폰트가 아직 임포트 전). 두 번째 실행부터 사라지면 정상이다.
+
 새 `class_name`을 추가하면 먼저 전역 클래스 캐시를 갱신해야 다른 스크립트에서 그 이름을 쓸 수 있다:
 
 ```bash
@@ -58,6 +60,7 @@ Godot 실행 파일은 PATH에 없다: `~/Downloads/Godot.app/Contents/MacOS/God
 
 ## 아키텍처
 
+- **폰트**: `fonts/Galmuri11.ttf`(갈무리 도트 한글 폰트, SIL OFL — `fonts/OFL.txt`를 함께 유지)를 `project.godot`의 `gui/theme/custom_font`로 전역 적용한다. Web 빌드에는 시스템 폰트가 없으므로 한글 표시는 이 폰트에 의존한다. 12px 격자 폰트라 글자 크기는 **12 또는 24px**만 쓴다(`hud_controller.gd`의 `FONT_S`/`FONT_L`). 같은 폰트의 `.woff2`는 이 Godot 빌드에서 FreeType 로드에 실패하므로 쓰지 않는다.
 - **월드 좌표계**: 월드는 3415×2560 (화면 5×5 그리드, 1칸 683×512). Y=0~140 하늘, Y=140 수면. 바이옴은 그리드 기준: 0~1행 왼쪽(x 0~2) 햇살 얕은 여울 / 오른쪽(x 3~4) 무지개 산호 정원, 2~3행 왼쪽 거대 다시마 숲 / 오른쪽 고대 난파선 동굴, 4행 전체 심해 야광 해구. **바이옴 판정은 반드시 `OceanWorld.get_biome_at(pos)`(static, `{id, name, color, grid}` 반환) 하나만 쓴다** — 배경 수색, 오브젝트 배치, HUD 뱃지·미니맵, 다이버 심해 조명이 모두 이 함수를 참조한다.
 - **`scripts/ocean_world.gd`** (`class_name OceanWorld`): 텍스처 에셋 없이 모든 배경·오브젝트를 `_draw()`의 `draw_rect` 도트(1칸 = `P` = 4px)로 그린다.
   - `_ready()`에서 고정 시드 RNG로 `objects: Array[Dictionary]`를 생성한다. 각 항목은 `t`(종류), 4px 스냅된 `x`/`y`(대개 바닥 중앙 기준), 변형용 랜덤 `v`, 컬링용 월드 `rect`, 종류별 추가 필드를 가진다. 새 오브젝트 종류는 `_generate()`에서 `_place(type, biome, rel, …)`(영역 네 귀퉁이가 모두 그 바이옴일 때만 놓음; 하늘 구름만 `_add()` 직접)로 등록하고 `_draw_object()`의 `match`에 그리기 함수를 추가한다. 애니메이션(흔들림·출렁임)이 `rect` 밖으로 나가지 않게 여유를 둘 것.

@@ -43,6 +43,9 @@ const MAP_SIZE := 90
 const MAP_BORDER := 5
 const MAP_CELL := 16                     # (90 - 5*2) / 5
 const ARROW_SIZE := 40
+# Galmuri11 도트 폰트는 12px 격자라 12·24px 에서만 또렷하다
+const FONT_S := 12
+const FONT_L := 24
 const RETURN_SIZE := Vector2(90, 30)
 const PANEL_SIZE := Vector2(440, 300)
 const CARD_SIZE := Vector2(170, 150)
@@ -141,7 +144,7 @@ func _build_badge() -> void:
 
 	_badge_label = Label.new()
 	_badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_badge_label.add_theme_font_size_override("font_size", 15)
+	_badge_label.add_theme_font_size_override("font_size", FONT_S)
 	_badge_label.add_theme_color_override("font_color", Color("fff3d6"))
 	_badge_label.add_theme_color_override("font_outline_color", C_WOOD_EDGE)
 	_badge_label.add_theme_constant_override("outline_size", 4)
@@ -356,7 +359,7 @@ func _build_return_button() -> void:
 	_return_btn.position = Vector2(_screen_size().x - MARGIN - MAP_SIZE, MARGIN + MAP_SIZE + 6)
 	_return_btn.draw.connect(_draw_return_button)
 	_return_btn.pressed.connect(_on_return_pressed)
-	var lb := _make_label("보트 복귀", 14, Color("fff3d6"), C_WOOD_EDGE, 4)
+	var lb := _make_label("보트 복귀", FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
 	lb.size = RETURN_SIZE
 	_return_btn.add_child(lb)
 	_root.add_child(_return_btn)
@@ -394,7 +397,7 @@ func _build_camp() -> void:
 	_camp_panel.draw.connect(_draw_camp_panel)
 	_camp.add_child(_camp_panel)
 
-	var title := _make_label("어떤 탐험을 떠날까요?", 18, Color("fff3d6"), C_WOOD_EDGE, 5)
+	var title := _make_label("어떤 탐험을 떠날까요?", FONT_L, Color("fff3d6"), C_WOOD_EDGE, 5)
 	title.position = Vector2(0, 10)
 	title.size = Vector2(PANEL_SIZE.x, 30)
 	_camp_panel.add_child(title)
@@ -408,12 +411,12 @@ func _build_camp() -> void:
 		card.position = Vector2(40 + i * (CARD_SIZE.x + 20), 46)
 		card.draw.connect(_draw_card.bind(card, n))
 		card.pressed.connect(_on_card_pressed.bind(n))
-		var name_lb := _make_label(info[1], 17, C_TEXT_DARK, Color(1, 1, 1, 0.6), 3)
-		name_lb.position = Vector2(0, 84)
-		name_lb.size = Vector2(CARD_SIZE.x, 24)
+		var name_lb := _make_label(info[1], FONT_L, C_TEXT_DARK, Color(1, 1, 1, 0.6), 3)
+		name_lb.position = Vector2(0, 78)
+		name_lb.size = Vector2(CARD_SIZE.x, 30)
 		card.add_child(name_lb)
-		var sub_lb := _make_label(info[2], 13, Color("7a4a22"), Color(1, 1, 1, 0), 0)
-		sub_lb.position = Vector2(0, 110)
+		var sub_lb := _make_label(info[2], FONT_S, Color("7a4a22"), Color(1, 1, 1, 0), 0)
+		sub_lb.position = Vector2(0, 114)
 		sub_lb.size = Vector2(CARD_SIZE.x, 20)
 		card.add_child(sub_lb)
 		_camp_panel.add_child(card)
@@ -425,7 +428,7 @@ func _build_camp() -> void:
 			PANEL_SIZE.y - START_SIZE.y - 16)
 	_start_btn.draw.connect(_draw_start_button)
 	_start_btn.pressed.connect(_on_start_pressed)
-	var go_lb := _make_label("잠수 시작!", 21, Color.WHITE, C_GREEN_EDGE, 5)
+	var go_lb := _make_label("잠수 시작!", FONT_L, Color.WHITE, C_GREEN_EDGE, 5)
 	go_lb.size = START_SIZE
 	_start_btn.add_child(go_lb)
 	_camp_panel.add_child(_start_btn)

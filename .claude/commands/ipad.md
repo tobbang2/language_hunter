@@ -71,7 +71,7 @@ $G --headless --path . --export-release "Web" build/web/index.html
 ls build/web/index.html build/web/index.wasm build/web/index.pck
 ```
 
-헤드리스 검사에서 엔진 배너 외 오류가 나오거나 내보내기가 실패하면 멈추고 원인을 설명한다 (CLAUDE.md의 "같은 에러 3회" 규칙 적용).
+새로 클론한 직후 첫 `--import`의 폰트 오류 두 줄(`Error loading custom project font`, `No loader found … Galmuri11.ttf`)은 정상이다. 헤드리스 검사에서 엔진 배너 외 오류가 나오거나 내보내기가 실패하면 멈추고 원인을 설명한다 (CLAUDE.md의 "같은 에러 3회" 규칙 적용).
 
 ## 4. 로컬 IP와 인증서
 
