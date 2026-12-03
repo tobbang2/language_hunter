@@ -115,13 +115,16 @@ rm -rf build/ca_public && mkdir -p build/ca_public && cp build/certs/ca.pem buil
 
 ## 5. HTTPS 서버 실행
 
-`build/serve_https.py`가 없으면 아래 내용으로 만든다:
+`build/serve_https.py`가 없거나 아래와 다르면 이 내용으로 만든다 (접속 시도·TLS 실패를 로그로 남긴다):
 
 ```python
 # 〈바닷속 한글 탐험〉 Web 빌드용 HTTPS 정적 서버 (python3 serve_https.py <웹폴더> <포트> <cert> <key>)
+# 접속 시도와 인증서(TLS) 핸드셰이크 실패를 모두 로그로 남겨, 아이패드 접속 문제를 진단할 수 있게 한다.
 import http.server, ssl, sys, functools
 
 root, port, cert, key = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
+ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+ctx.load_cert_chain(cert, key)
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
@@ -135,10 +138,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
-httpd = http.server.ThreadingHTTPServer(("0.0.0.0", port), functools.partial(Handler, directory=root))
-ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-ctx.load_cert_chain(cert, key)
-httpd.socket = ctx.wrap_socket(httpd.socket, server_side=True)
+class Server(http.server.ThreadingHTTPServer):
+    def get_request(self):
+        sock, addr = self.socket.accept()
+        print(f"[연결 시도] {addr[0]}", flush=True)
+        try:
+            return ctx.wrap_socket(sock, server_side=True), addr
+        except (ssl.SSLError, OSError) as e:
+            # 아이패드가 인증서를 믿지 않으면 여기로 온다 (CA 신뢰 등록 확인)
+            print(f"[TLS 실패] {addr[0]}: {getattr(e, 'reason', e)}", flush=True)
+            sock.close()
+            raise
+
+httpd = Server(("0.0.0.0", port), functools.partial(Handler, directory=root))
 print(f"serving {root} on https://0.0.0.0:{port}", flush=True)
 httpd.serve_forever()
 ```
