@@ -2,7 +2,6 @@ extends CanvasLayer
 ## 탐험 HUD
 ## - 좌측 상단: 현재 바이옴 이름 목재 뱃지 + 장착 탱크 개수 아이콘
 ## - 우측 상단: 90x90 5x5 목재 미니맵 (깜빡이는 빨간 점 = 다이버 위치)
-## - 화면 4면 가장자리: 반투명 물방울 방향 버튼 (누르고 있는 동안 연속 유영)
 ## - 미니맵 아래: [보트 복귀] 버튼
 ## - 우측 하단: 방금 쓴 자동 도구(버블 작살 / 무지개 뜰채) 뱃지
 ## - 상단 중앙: 단어 조립 패널 (진행도·이번 진주·음절 슬롯, 터치하면 찾을 음절 다시 듣기)
@@ -10,7 +9,7 @@ extends CanvasLayer
 ## - 보트 캠프 오버레이: [출항 준비] / [단어 도감] / [상점·친구] 탭 + 우측 상단 보유 진주
 ## (출항 준비 = 학습 단계·탱크 선택·잠수 시작, 도감 = 20단어 카드 그리드, 터치 시 발음)
 ## - (이전) 출항 전 해상 캠프 오버레이: 싱글/더블 탱크 카드 + [잠수 시작!] (시작 시·보트 복귀 시 표시)
-## 빈 배경은 MOUSE_FILTER_IGNORE 라 바닷속 터치 이동을 막지 않고, 방향 버튼만 입력을 받는다.
+## 빈 배경은 MOUSE_FILTER_IGNORE 라 바닷속 터치·홀드 유영을 막지 않고, 버튼만 입력을 받는다.
 ## 바이옴 이름·미니맵 칸 색은 모두 OceanWorld.get_biome_at() 결과만 쓴다.
 
 const WORLD_SIZE := Vector2(OceanWorld.WORLD_W, OceanWorld.WORLD_H)
@@ -47,7 +46,6 @@ const BADGE_H := 30
 const MAP_SIZE := 90
 const MAP_BORDER := 5
 const MAP_CELL := 16                     # (90 - 5*2) / 5
-const ARROW_SIZE := 40
 # Galmuri11 도트 폰트는 12px 격자라 12·24px 에서만 또렷하다
 const FONT_S := 12
 const FONT_L := 24
@@ -118,8 +116,6 @@ var _root: Control
 var _badge: Control
 var _badge_label: Label
 var _minimap: Control
-var _arrows: Array[TextureButton] = []
-var _arrow_dirs: Array[Vector2] = []
 var _map_colors: Array[Color] = []      # 5x5 미니맵 칸 색 (get_biome_at 으로 채움)
 var _return_btn: Button
 var _camp: Control                      # 해상 캠프 오버레이 (패널 + 카드 + 시작 버튼)
@@ -188,7 +184,6 @@ func _ready() -> void:
 
 	_build_badge()
 	_build_minimap()
-	_build_arrows()
 	_build_return_button()
 	_build_tool_badge()
 	_build_word_panel()
@@ -248,19 +243,6 @@ func _process(delta: float) -> void:
 		var k := 1.0 + 0.04 * sin(_time * 5.0)
 		_finish_btn.scale = Vector2(k, k)
 		_finish_btn.queue_redraw()
-
-	# 방향 버튼: 경계 방향은 비활성화 + 서서히 숨김, 눌린 버튼 방향을 합쳐 유영
-	var dir := Vector2.ZERO
-	for i in _arrows.size():
-		var btn := _arrows[i]
-		var d := _arrow_dirs[i]
-		var ok := _diver.can_move(d)
-		btn.disabled = not ok
-		btn.modulate.a = move_toward(btn.modulate.a, 1.0 if ok else 0.0, delta * 6.0)
-		btn.visible = btn.modulate.a > 0.01
-		if ok and btn.is_pressed():
-			dir += d
-	_diver.set_swim_direction(dir)
 
 	_minimap.queue_redraw()
 
@@ -415,86 +397,6 @@ func _draw_minimap() -> void:
 		var my := inner + int(clampf(pos.y / bounds.size.y, 0.0, 1.0) * (area - 1))
 		_px(_minimap, mx - 2, my - 2, 4, 4, Color("3a0a0a"))
 		_px(_minimap, mx - 1, my - 1, 2, 2, Color("ff2e2e"))
-
-
-# ───────────────────────── 방향 버튼 ─────────────────────────
-
-func _build_arrows() -> void:
-	var s := _screen_size()
-	var half := ARROW_SIZE * 0.5
-	var specs := [
-		[Vector2.UP, Vector2(roundf(s.x * 0.5 - half), WORD_PANEL_Y + WORD_PANEL_H + 4)],   # 단어 패널 아래
-		[Vector2.DOWN, Vector2(roundf(s.x * 0.5 - half), s.y - 6 - ARROW_SIZE)],
-		[Vector2.LEFT, Vector2(6, roundf(s.y * 0.5 - half))],
-		[Vector2.RIGHT, Vector2(s.x - 6 - ARROW_SIZE, roundf(s.y * 0.5 - half))],
-	]
-	for spec in specs:
-		var d: Vector2 = spec[0]
-		var btn := TextureButton.new()
-		btn.texture_normal = _make_bubble_texture(d, false)
-		btn.texture_pressed = _make_bubble_texture(d, true)
-		btn.position = spec[1]
-		btn.size = Vector2(ARROW_SIZE, ARROW_SIZE)
-		btn.mouse_filter = Control.MOUSE_FILTER_STOP
-		btn.focus_mode = Control.FOCUS_NONE
-		_root.add_child(btn)
-		_arrows.append(btn)
-		_arrow_dirs.append(d)
-
-
-## 반투명 물방울 원 + 방향 화살표 텍스처
-func _make_bubble_texture(dir: Vector2, pressed: bool) -> ImageTexture:
-	var n := ARROW_SIZE
-	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	var c := (n - 1) * 0.5
-	var r := n * 0.5 - 1.0
-	var fill := Color(0.72, 0.92, 1.0, 0.55 if pressed else 0.30)
-	var rim := Color(0.92, 0.99, 1.0, 0.9)
-	for y in n:
-		for x in n:
-			var d := Vector2(x - c, y - c).length()
-			if d <= r - 1.5:
-				img.set_pixel(x, y, fill)
-			elif d <= r + 0.2:
-				img.set_pixel(x, y, rim)
-	# 왼쪽 위 반사광 호
-	for deg in range(200, 256, 7):
-		var p := Vector2(c, c) + Vector2.from_angle(deg_to_rad(deg)) * (r - 5.0)
-		img.set_pixel(int(p.x), int(p.y), Color(1, 1, 1, 0.9))
-
-	# 위쪽 화살표를 그린 뒤 방향에 맞게 돌린다
-	var arrow := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	arrow.fill(Color(0, 0, 0, 0))
-	var col := C_TANK if pressed else Color.WHITE
-	for i in 12:
-		var hw := int(i * 0.7)
-		var cx := n >> 1
-		arrow.fill_rect(Rect2i(cx - hw - 1, 13 + i, hw * 2 + 2, 1), col)
-	_outline(arrow, Color(0.06, 0.2, 0.36, 0.9))
-	if dir == Vector2.RIGHT:
-		arrow.rotate_90(CLOCKWISE)
-	elif dir == Vector2.LEFT:
-		arrow.rotate_90(COUNTERCLOCKWISE)
-	elif dir == Vector2.DOWN:
-		arrow.rotate_180()
-	img.blend_rect(arrow, Rect2i(0, 0, n, n), Vector2i.ZERO)
-	return ImageTexture.create_from_image(img)
-
-
-func _outline(img: Image, c: Color) -> void:
-	var src := img.duplicate() as Image
-	for y in img.get_height():
-		for x in img.get_width():
-			if src.get_pixel(x, y).a > 0.05:
-				continue
-			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-				var nx: int = x + d.x
-				var ny: int = y + d.y
-				if nx >= 0 and ny >= 0 and nx < img.get_width() and ny < img.get_height() \
-						and src.get_pixel(nx, ny).a > 0.05:
-					img.set_pixel(x, y, c)
-					break
 
 
 # ───────────────────────── 보트 복귀 버튼 ─────────────────────────
@@ -1604,11 +1506,8 @@ func _set_diving_ui(on: bool) -> void:
 		_finish_btn.visible = false
 		_banner.visible = false
 		_refresh_pearl_label()
-	for btn in _arrows:
-		btn.modulate.a = 0.0     # 입수가 끝나 can_move() 가 참이 되면 서서히 나타난다
-		btn.visible = false
 	if _diver and not on:
-		_diver.set_swim_direction(Vector2.ZERO)
+		_diver.release_touch()   # 캠프로 돌아가면 손가락 유영 상태도 끝낸다
 	for card in _cards:
 		card.queue_redraw()
 

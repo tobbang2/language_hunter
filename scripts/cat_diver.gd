@@ -3,7 +3,7 @@ extends Node2D
 ## 고양이 다이버 — 원터치 수중 이동, 방향 버튼 연속 유영, 물결 링·기포 이펙트,
 ## 싱글/더블 탱크 외형 교체, 심해 야광 해구 헬멧 라이트 연출,
 ## 보트 대기(is_diving == false) ↔ 입수(start_dive) ↔ 복귀(return_to_boat) 순환,
-## 글자 생물 원터치 타겟팅 → 사거리까지 자동 접근 → 자동 도구(해파리=버블 작살, 조개=무지개 뜰채),
+## 손가락 터치·홀드(드래그) 자유 유영, 글자 생물 원터치 타겟팅 → 사거리까지 자동 접근 → 자동 도구(해파리=버블 작살, 조개=무지개 뜰채),
 ## 음절 발음(TTS)·포획/튕김 효과음.
 
 const SURFACE_Y := 140.0
@@ -23,7 +23,7 @@ const BUBBLE_INTERVAL := 0.22
 # 64x64 스프라이트 중심(32,32) 기준 (오른쪽을 볼 때) — PixelArtFactory.HELMET_C (45,30), 반지름 14
 const HELMET_TOP := Vector2(13, -16)  # 헬멧 꼭대기
 const HELMET_CENTER := Vector2(13, -2) # 헬멧 유리 중심
-const EDGE_EPS := 0.5          # 경계에 이만큼 붙으면 그 방향으로 더 못 간다고 본다
+const DEADZONE := 20.0         # 목표 반경 이 안이면 방향·기울기를 그대로 두고 제자리 호버링 (손가락 밑 떨림 방지)
 
 # 보트 대기·입수 위치 (보트는 OceanWorld.BOAT_POS 340,135 에서 sin(t*1.6)*1.5 로 출렁인다)
 const BOAT_SPOT := Vector2(340, 122)
@@ -71,7 +71,12 @@ var _ripples: Array[Dictionary] = []   # {pos: Vector2, t: float}
 var _bubbles: Array[Dictionary] = []   # {pos: Vector2, speed: float, phase: float, size: float}
 var _bubble_timer := 0.0
 var _time := 0.0
-var _swim_dir := Vector2.ZERO  # 방향 버튼으로 연속 유영 중인 방향 (정규화, 없으면 ZERO)
+## 손가락 홀드 유영: 빈 바다를 누르고 있는 동안 true. 누른 화면 좌표(held_screen_pos)를
+## 매 물리 프레임 월드 좌표로 바꿔 목표로 삼으므로, 카메라가 따라 움직여도 그 방향으로 계속 헤엄친다.
+var is_touch_held := false
+var held_screen_pos := Vector2.ZERO
+var _held_index := -1           # 홀드를 시작한 손가락 번호 (다른 손가락은 무시)
+var _held_world := Vector2.ZERO # 지금 손가락이 가리키는 월드 위치 (유도 링 그리기용)
 
 ## true = 수중 조작 가능, false = 보트 위 대기 (터치 이동·방향 버튼 무시)
 var is_diving := false
@@ -195,20 +200,34 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif key_event.keycode == KEY_2 or key_event.keycode == KEY_KP_2:
 				set_tank_count(2)
 		return
-	# 터치 (마우스 좌클릭은 project.godot 의 터치 에뮬레이션으로 함께 들어온다)
+	# 터치·드래그 (마우스는 project.godot 의 터치 에뮬레이션으로 ScreenTouch/ScreenDrag 가 되어 들어오므로
+	# 마우스 이벤트는 따로 받지 않는다 — 받으면 이중 처리). HUD 버튼 위 터치는 GUI 가 먼저 가져간다.
 	var touch := event as InputEventScreenTouch
-	if touch and touch.pressed and is_diving:
-		var world_pos: Vector2 = get_canvas_transform().affine_inverse() * touch.position
+	if touch and is_diving:
+		if not touch.pressed:
+			if touch.index == _held_index:
+				release_touch()               # 손을 떼면 마지막 목표까지 헤엄쳐 가서 멈춘다
+			return
 		get_viewport().set_input_as_handled()
 		idle_time = 0.0
-		if is_attacking:
+		if is_attacking or is_touch_held:
 			return
+		var world_pos: Vector2 = get_canvas_transform().affine_inverse() * touch.position
 		var c := creature_at(world_pos)
 		if c:
-			set_target_creature(c)            # 생물 터치 → 조준하고 자동 접근
+			set_target_creature(c)            # 처음 닿은 곳에 생물 → 조준·자동 포획 (홀드 유영은 켜지 않음)
 		else:
-			clear_target()                    # 빈 바다 터치 → 조준 취소하고 그곳으로
+			clear_target()                    # 빈 바닷물 → 조준 취소하고 홀드 유영 시작
+			is_touch_held = true
+			_held_index = touch.index
+			held_screen_pos = touch.position
+			_held_world = world_pos
 			move_to(world_pos)
+		return
+	var drag := event as InputEventScreenDrag
+	if drag and is_touch_held and drag.index == _held_index:
+		held_screen_pos = drag.position
+		get_viewport().set_input_as_handled()
 
 
 ## 월드 좌표를 목표 지점으로 정하고 물결 링·물방울 소리를 낸다.
@@ -220,40 +239,25 @@ func move_to(world_pos: Vector2) -> void:
 	_sfx.play()
 
 
-## HUD 방향 버튼용: 누르고 있는 동안 dir 방향으로 계속 헤엄친다. ZERO 를 주면 멈춘다.
-func set_swim_direction(dir: Vector2) -> void:
-	if not is_diving:
-		_swim_dir = Vector2.ZERO
-		return
-	var d := dir.normalized() if dir != Vector2.ZERO else Vector2.ZERO
-	if d != Vector2.ZERO:
-		idle_time = 0.0
-		clear_target()                        # 방향 버튼을 누르면 조준 취소
-	if d == _swim_dir:
-		return
-	var was_swimming := _swim_dir != Vector2.ZERO
-	_swim_dir = d
-	if d == Vector2.ZERO:
-		# 손을 떼면 관성으로 조금만 미끄러지다 멈춘다
-		target = _clamp_to_water(position + velocity * 0.3)
-	elif not was_swimming:
-		_sfx.play()
+## 손가락 홀드 유영을 끝낸다 (목표는 마지막으로 가리킨 곳에 그대로 둔다).
+func release_touch() -> void:
+	is_touch_held = false
+	_held_index = -1
+	queue_redraw()
 
 
-## 현재 위치에서 dir 방향(상하좌우 단위 벡터)으로 더 이동할 수 있는지 (수면·월드 경계 검사)
-func can_move(dir: Vector2) -> bool:
+## 홀드 중이면 매 물리 프레임, 지금 손가락이 있는 화면 좌표를 월드 좌표로 바꿔 목표를 갱신한다.
+## (카메라가 다이버를 따라 움직이므로, 화면 가장자리를 누르고 있으면 계속 그쪽으로 나아간다)
+func _physics_process(_delta: float) -> void:
+	if not is_touch_held:
+		return
 	if not is_diving:
-		return false
-	if dir.x < 0.0 and position.x <= BODY_MARGIN + EDGE_EPS:
-		return false
-	var hi := _water_max()
-	if dir.x > 0.0 and position.x >= hi.x - EDGE_EPS:
-		return false
-	if dir.y < 0.0 and position.y <= MIN_Y + EDGE_EPS:
-		return false
-	if dir.y > 0.0 and position.y >= hi.y - EDGE_EPS:
-		return false
-	return true
+		release_touch()
+		return
+	var world_target := get_viewport().get_canvas_transform().affine_inverse() * held_screen_pos
+	_held_world = world_target
+	if not is_attacking:
+		target = _clamp_to_water(world_target)    # 활성 해저 영역(수면 Y 175 아래 ~ 바닥) 안으로
 
 
 ## 보트에서 폴짝 뛰어 "풍덩" 입수한 뒤 수중(DIVE_SPOT)까지 내려가고, 도착하면 조작을 켠다.
@@ -262,7 +266,7 @@ func start_dive() -> void:
 		return
 	_entering = true
 	dive_started.emit()
-	_swim_dir = Vector2.ZERO
+	release_touch()
 	velocity = Vector2.ZERO
 	facing = 1.0
 	_sprite.flip_h = false
@@ -296,7 +300,7 @@ func return_to_boat() -> void:
 		_dive_tween = null
 	_entering = false
 	is_diving = false
-	_swim_dir = Vector2.ZERO
+	release_touch()
 	velocity = Vector2.ZERO
 	position = BOAT_SPOT
 	target = position
@@ -367,7 +371,7 @@ func set_target_creature(c: LetterCreature) -> void:
 		target_creature.set_targeted(false)
 	target_creature = c
 	c.set_targeted(true)
-	_swim_dir = Vector2.ZERO
+	release_touch()
 	_ripples.append({"pos": c.get_aim_point().round(), "t": 0.0})
 	_sfx.play()
 
@@ -658,7 +662,7 @@ func _update_hints(delta: float) -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	# 가만히 있는 시간 (헤엄·조준·도구 사용 중이면 0)
-	if is_diving and not is_attacking and target_creature == null and _swim_dir == Vector2.ZERO \
+	if is_diving and not is_attacking and target_creature == null and not is_touch_held \
 			and velocity.length() < 5.0:
 		idle_time += delta
 	else:
@@ -676,32 +680,35 @@ func _process(delta: float) -> void:
 
 func _update_swim(delta: float) -> void:
 	_update_targeting()
-	# 방향 버튼 유영: 감속 반경보다 먼 곳을 계속 목표로 잡아 최고 속도를 유지
-	if _swim_dir != Vector2.ZERO:
-		target = _clamp_to_water(position + _swim_dir * (ARRIVE_RADIUS + 20.0))
 	if is_attacking:
 		target = position                     # 도구를 쓰는 동안은 제자리
 	var to_target := target - position
 	var dist := to_target.length()
 	# 도착 반경 안에서는 거리에 비례해 원하는 속도를 줄여 부드럽게 감속
+	# 데드존: 목표 반경 20px 안이면 더 쫓지 않고 서서히 멈춰 호버링 (손가락 밑 좌우 떨림 방지).
+	# 단, 글자 생물에 접근 중일 때는 끝까지 다가가야 사거리에 드므로 데드존을 쓰지 않는다.
+	var hovering := dist <= DEADZONE and target_creature == null
 	var desired := Vector2.ZERO
-	if dist > 1.5:
+	if not hovering and dist > 1.5:             # dist 가 0 이면 나눗셈이 깨지므로 아주 가까우면 쫓지 않는다
 		desired = to_target / dist * MAX_SPEED * speed_mult * minf(1.0, dist / ARRIVE_RADIUS)
 	velocity = velocity.move_toward(desired, ACCEL * speed_mult * delta)
 	position = _clamp_to_water(position + velocity * delta)
 	if position.y <= MIN_Y and velocity.y < 0.0:
 		velocity.y = 0.0
 
-	# 좌우 반전 (작은 흔들림에는 반응하지 않게 여유를 둔다)
-	if velocity.x > 8.0:
-		facing = 1.0
-	elif velocity.x < -8.0:
-		facing = -1.0
-	_sprite.flip_h = facing < 0.0
-
-	# 몸체 기울기: 아래로 갈 때 머리를 숙이고 위로 갈 때 든다 (최대 ±15도)
-	var tilt := clampf(velocity.y / (MAX_SPEED * speed_mult), -1.0, 1.0) * MAX_TILT * facing
-	_sprite.rotation = lerp_angle(_sprite.rotation, tilt, minf(1.0, 8.0 * delta))
+	if hovering:
+		# 방향은 그대로 두고, 몸은 천천히 수평으로 돌아와 둥실거린다
+		_sprite.rotation = lerp_angle(_sprite.rotation, 0.0, minf(1.0, 3.0 * delta))
+	else:
+		# 좌우 반전 (작은 흔들림에는 반응하지 않게 여유를 둔다)
+		if velocity.x > 8.0:
+			facing = 1.0
+		elif velocity.x < -8.0:
+			facing = -1.0
+		_sprite.flip_h = facing < 0.0
+		# 몸체 기울기: 아래로 갈 때 머리를 숙이고 위로 갈 때 든다 (최대 ±15도)
+		var tilt := clampf(velocity.y / (MAX_SPEED * speed_mult), -1.0, 1.0) * MAX_TILT * facing
+		_sprite.rotation = lerp_angle(_sprite.rotation, tilt, minf(1.0, 8.0 * delta))
 	# 헤엄치지 않을 때는 살짝 둥실거린다
 	var idle := 1.0 - clampf(velocity.length() / 40.0, 0.0, 1.0)
 	_sprite.position.y = roundf(sin(_time * 2.2) * 1.5 * idle)
@@ -783,6 +790,28 @@ func _water_max() -> Vector2:
 # ───────────────────────── 이펙트 그리기 (월드 좌표 → 로컬) ─────────────────────────
 
 func _draw() -> void:
+	# 손가락 유도: 손가락 위치에 맥동하는 픽셀 링(파란 그림자 + 흰 점) + 다이버~손가락 사이 작은 물방울 3개
+	if is_touch_held:
+		var finger := _clamp_to_water(_held_world)
+		var pulse := 0.5 + 0.5 * sin(_time * 6.0)
+		var ring_r := 11.0 + pulse * 4.0
+		var fl := finger - global_position
+		for i in 16:
+			var q := (fl + Vector2.from_angle(TAU * i / 16.0) * ring_r).round()
+			draw_rect(Rect2(q - Vector2(1, 0), Vector2(3, 3)), Color(0.1, 0.35, 0.6, 0.35))
+			draw_rect(Rect2(q - Vector2(1, 1), Vector2(3, 3)), Color(1.0, 1.0, 1.0, 0.6 + 0.3 * pulse))
+		draw_rect(Rect2(fl.round() - Vector2(1, 1), Vector2(3, 3)), Color(1, 1, 1, 0.5))
+		var helmet := Vector2(HELMET_CENTER.x * facing, HELMET_CENTER.y)
+		if fl.distance_to(helmet) > 50.0:
+			for k in 3:
+				var t := (k + 1) / 4.0 + fmod(_time * 0.25, 0.25)
+				var q := helmet.lerp(fl, t).round() - Vector2(2, 2)
+				var bc := Color(0.92, 0.99, 1.0, 0.8)
+				draw_rect(Rect2(q + Vector2(1, 0), Vector2(3, 1)), bc)      # 속이 빈 5x5 물방울
+				draw_rect(Rect2(q + Vector2(1, 4), Vector2(3, 1)), bc)
+				draw_rect(Rect2(q + Vector2(0, 1), Vector2(1, 3)), bc)
+				draw_rect(Rect2(q + Vector2(4, 1), Vector2(1, 3)), bc)
+				draw_rect(Rect2(q + Vector2(1, 1), Vector2(1, 1)), Color(1, 1, 1, 0.9))
 	# 길잡이 황금 기포: 7x7 도트 방울 (진한 금색 테 + 밝은 노랑 속 + 흰 반짝임) — 밝은 물에서도 눈에 띄게
 	for h in _hints:
 		var t: float = h.t
