@@ -464,6 +464,131 @@ func create_fanfare_sound() -> AudioStreamWAV:
 	return _synth(1.1, fan)
 
 
+# ───────────────────────── 장식 바다생물 · 보물상자 ─────────────────────────
+
+## 중층 장식 생물 (오른쪽을 본다). kind: "fish"(variant 0~2 색), "turtle", "seahorse",
+## "ray"(variant 0/1 = 날개 펄럭임 프레임), "clownfish". 글자 방울이 없는 작은 순수 장식이다.
+func create_sea_life_texture(kind: String, variant: int = 0) -> ImageTexture:
+	var img: Image
+	match kind:
+		"turtle":                            # 20x14 아기 바다거북
+			img = _blank(20, 14)
+			_disc(img, 9, 7, 5, Color("7cc95a"))
+			_rect(img, 5, 5, 9, 1, Color("4f8f3a"))
+			_rect(img, 8, 3, 1, 8, Color("4f8f3a"))
+			_rect(img, 15, 5, 4, 4, Color("b8e09a"))         # 머리
+			_px(img, 17, 6, C_EYE)
+			_rect(img, 4, 11, 4, 2, Color("b8e09a"))         # 지느러미발
+			_rect(img, 11, 11, 4, 2, Color("b8e09a"))
+			_rect(img, 1, 6, 3, 2, Color("b8e09a"))
+		"seahorse":                          # 12x18 작은 해마
+			img = _blank(12, 18)
+			var orange := Color("ff9f6b")
+			_rect(img, 4, 1, 5, 4, orange)                   # 머리
+			_rect(img, 9, 3, 3, 2, orange)                   # 주둥이
+			_px(img, 6, 2, C_EYE)
+			_rect(img, 3, 5, 5, 6, orange)                   # 몸
+			_rect(img, 4, 6, 2, 4, Color("ffc2d4"))          # 배 (분홍빛)
+			_rect(img, 4, 11, 3, 3, orange)
+			_rect(img, 5, 14, 2, 2, orange)                  # 말린 꼬리
+			_rect(img, 3, 15, 2, 2, orange)
+			_px(img, 2, 7, Color("ffd0b0"))                  # 등지느러미
+		"ray":                               # 24x12 얼룩 가오리 (2프레임)
+			img = _blank(24, 12)
+			var blue := Color("4a7fc0")
+			var up := variant == 0
+			for i in 9:
+				var half := 9 - i
+				var yy := 6 - (1 if up and i < 5 else 0) + (1 if not up and i < 5 else 0)
+				_rect(img, 3 + i, yy - int(half / 2.0), 1, half + 1, blue)
+				_rect(img, 20 - i, yy - int(half / 2.0), 1, half + 1, blue)
+			_rect(img, 11, 3, 3, 6, blue)
+			_rect(img, 0, 6, 4, 1, Color("2f5f99"))          # 꼬리
+			for p in [Vector2i(8, 5), Vector2i(15, 6), Vector2i(11, 7), Vector2i(17, 4)]:
+				_px(img, p.x, p.y, Color("bfe9ff"))          # 하늘색 물방울 무늬
+			_px(img, 14, 4, C_EYE)
+		"clownfish":                         # 14x9 흰동가리
+			img = _blank(14, 9)
+			_disc(img, 7, 4, 4, Color("ff7a1a"))
+			_rect(img, 3, 2, 8, 5, Color("ff7a1a"))
+			_rect(img, 0, 2, 3, 5, Color("ff7a1a"))          # 꼬리
+			for sx in [4, 8]:
+				_rect(img, sx, 1, 1, 7, Color.WHITE)         # 하얀 세로 줄무늬
+			_px(img, 11, 3, C_EYE)
+		_:                                   # 12x8 열대어 (노랑·산호색·하늘색)
+			img = _blank(12, 8)
+			var col: Color = [Color("ffd23f"), Color("ff8a7a"), Color("7fd8ff")][clampi(variant, 0, 2)]
+			_disc(img, 6, 4, 3, col)
+			_rect(img, 3, 2, 6, 4, col)
+			_rect(img, 0, 2, 3, 4, col.darkened(0.15))       # 꼬리
+			_rect(img, 5, 1, 2, 1, col.lightened(0.3))
+			_px(img, 9, 3, C_EYE)
+	_outline(img, Color(0.06, 0.13, 0.25, 0.85))
+	return ImageTexture.create_from_image(img)
+
+
+## 28x22 보물상자. opened=true 면 뚜껑이 열리고 금화가 보인다.
+func create_chest_texture(opened: bool) -> ImageTexture:
+	var img := _blank(28, 22)
+	var wood := Color("8a5426")
+	var gold := Color("ffd23f")
+	_rect(img, 2, 10, 24, 11, wood)                      # 몸통
+	_rect(img, 2, 10, 24, 2, gold)
+	_rect(img, 2, 19, 24, 2, Color("5a3a22"))
+	_rect(img, 12, 12, 4, 5, gold)                       # 자물쇠
+	if opened:
+		_rect(img, 4, 7, 20, 4, Color("ffe066"))         # 금화 더미
+		for x in [6, 11, 16, 21]:
+			_px(img, x, 7, Color("fff3a8"))
+		_rect(img, 3, 0, 22, 5, wood)                    # 뒤로 젖힌 뚜껑
+		_rect(img, 3, 4, 22, 1, gold)
+	else:
+		_rect(img, 2, 3, 24, 8, wood)                    # 둥근 뚜껑
+		_rect(img, 4, 1, 20, 2, wood)
+		_rect(img, 2, 8, 24, 2, gold)
+		_rect(img, 13, 3, 2, 6, gold)
+		_rect(img, 5, 3, 4, 1, Color("b07040"))
+	_outline(img, C_OUTLINE)
+	return ImageTexture.create_from_image(img)
+
+
+## 잔잔한 8초 수중 BGM 루프: 오르골·마림바 느낌 펜타토닉 멜로디 + 부드러운 낮은 음. LOOP_FORWARD.
+## 각 음을 자기 구간에만 더해(빠름) 8초를 넘친 꼬리는 처음으로 감아 이음새 없이 반복된다.
+func create_underwater_bgm() -> AudioStreamWAV:
+	var rate := 22050
+	var total := rate * 8
+	var buf := PackedFloat32Array()
+	buf.resize(total)
+	# C 장조 펜타토닉 (C5 D5 E5 G5 A5 C6), 0.5초 간격 16음
+	var scale := [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5]
+	var melody := [0, 2, 4, 2, 3, 1, 2, -1, 0, 2, 4, 5, 4, 2, 3, -1]
+	var notes: Array = []                                # [시작초, Hz, 길이, 볼륨]
+	for i in melody.size():
+		if melody[i] >= 0:
+			notes.append([i * 0.5, scale[melody[i]], 1.4, 0.16])
+	for b in [[0.0, 130.81], [2.0, 110.0], [4.0, 130.81], [6.0, 98.0]]:   # 낮은 음 C3 A2 C3 G2
+		notes.append([b[0], b[1], 2.4, 0.09])
+	for n in notes:
+		var start := int(float(n[0]) * rate)
+		var length := int(float(n[2]) * rate)
+		var f: float = n[1]
+		var vol: float = n[3]
+		for k in length:
+			var t := float(k) / rate
+			var env := minf(1.0, t / 0.01) * exp(-t * (4.0 if f > 400.0 else 1.6))
+			var s := (sin(TAU * f * t) + 0.25 * sin(TAU * f * 4.0 * t) * exp(-t * 8.0)) * env * vol
+			buf[(start + k) % total] += s                # 넘친 꼬리는 처음으로 (끊김 없는 루프)
+	var data := PackedByteArray()
+	data.resize(total * 2)
+	for i in total:
+		data.encode_s16(i * 2, int(clampf(buf[i], -1.0, 1.0) * 32767.0))
+	var wav := _make_wav(data, rate)
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = total
+	return wav
+
+
 # ───────────────────────── 조명 텍스처 ─────────────────────────
 
 ## 심해 헬멧 라이트(PointLight2D)용 원형 그라데이션.

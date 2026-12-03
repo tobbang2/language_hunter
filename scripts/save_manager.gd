@@ -56,6 +56,7 @@ var selected_character := "cat"               # CHARACTERS 중 하나
 var upgrade_levels: Dictionary = DEFAULT_UPGRADES.duplicate()
 var unlocked_costumes: Array[String] = ["none"]
 var completed_sets: Array[String] = []        # 보너스를 받은 테마 세트
+var is_muted := false                         # 전체 소리 끔 (Master 버스)
 
 
 func _ready() -> void:
@@ -221,6 +222,11 @@ func equip_costume(id: String) -> bool:
 	return equip_slot_item(slot_of(id), id)
 
 
+func set_muted(m: bool) -> void:
+	is_muted = m
+	save_data()
+
+
 func select_character(char_id: String) -> bool:
 	if not CHARACTERS.has(char_id):
 		return false
@@ -242,6 +248,7 @@ func save_data() -> bool:
 		"upgrade_levels": upgrade_levels,
 		"unlocked_costumes": unlocked_costumes,
 		"completed_sets": completed_sets,
+		"is_muted": is_muted,
 	}
 	var tmp := save_path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
@@ -285,6 +292,7 @@ func load_data() -> void:
 			if c is String and COSTUMES.has(c) and not unlocked_costumes.has(c):
 				unlocked_costumes.append(c)
 	# 테마 세트: 구버전 세이브에는 없다 → []. 모르는 세트 id 는 버린다.
+	is_muted = bool(d.get("is_muted", false))
 	completed_sets.clear()
 	var sets: Variant = d.get("completed_sets", [])
 	if sets is Array:

@@ -55,6 +55,11 @@ signal returned_to_boat
 signal tool_used(tool: String)
 ## 도구가 생물에 닿았을 때 — OceanWorld 가 정답/오답을 판정한다
 signal tool_hit(creature: LetterCreature, tool: String)
+## 보물상자 75px 안에 들어옴 — OceanWorld 가 상자를 연다
+signal chest_reached(chest: Node2D)
+const CHEST_RANGE := 75.0
+const CHEST_GROUP := "treasure_chest"
+var _chest_target: Node2D
 
 @export var tank_count := 1
 @export var canvas_modulate_path: NodePath = ^"../CanvasModulate"
@@ -214,8 +219,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		var world_pos: Vector2 = get_canvas_transform().affine_inverse() * touch.position
 		var c := creature_at(world_pos)
+		var chest := _chest_at(world_pos)
 		if c:
 			set_target_creature(c)            # 처음 닿은 곳에 생물 → 조준·자동 포획 (홀드 유영은 켜지 않음)
+		elif chest:
+			clear_target()                    # 보물상자 → 다가가서 열기
+			_chest_target = chest
+			_ripples.append({"pos": chest.global_position.round(), "t": 0.0})
+			_sfx.play()
 		else:
 			clear_target()                    # 빈 바닷물 → 조준 취소하고 홀드 유영 시작
 			is_touch_held = true
@@ -376,7 +387,17 @@ func set_target_creature(c: LetterCreature) -> void:
 	_sfx.play()
 
 
+## 월드 좌표 p 근처(34px)의 아직 안 열린 보물상자 (없으면 null)
+func _chest_at(p: Vector2) -> Node2D:
+	for n in get_tree().get_nodes_in_group(CHEST_GROUP):
+		var ch := n as Node2D
+		if ch and not ch.get_meta("opened", false) and ch.global_position.distance_to(p) <= 34.0:
+			return ch
+	return null
+
+
 func clear_target() -> void:
+	_chest_target = null
 	if is_instance_valid(target_creature):
 		target_creature.set_targeted(false)
 	target_creature = null
@@ -388,6 +409,20 @@ func tool_range_for(c: LetterCreature) -> float:
 
 ## 타겟이 있으면 사거리 안쪽 접근 지점으로 목표를 잡고, 사거리에 들면 도구를 쓴다.
 func _update_targeting() -> void:
+	if _chest_target and not is_attacking:
+		if not is_instance_valid(_chest_target) or _chest_target.get_meta("opened", false):
+			_chest_target = null
+		else:
+			var cp := _chest_target.global_position
+			if position.distance_to(cp) <= CHEST_RANGE:
+				var ch := _chest_target
+				_chest_target = null
+				target = position
+				chest_reached.emit(ch)
+			else:
+				var off := (position - cp).normalized()
+				target = _clamp_to_water(cp + (off if off != Vector2.ZERO else Vector2.UP) * CHEST_RANGE * 0.6)
+			return
 	if is_attacking:
 		return
 	if not is_instance_valid(target_creature) or target_creature.captured:
@@ -687,7 +722,7 @@ func _update_swim(delta: float) -> void:
 	# 도착 반경 안에서는 거리에 비례해 원하는 속도를 줄여 부드럽게 감속
 	# 데드존: 목표 반경 20px 안이면 더 쫓지 않고 서서히 멈춰 호버링 (손가락 밑 좌우 떨림 방지).
 	# 단, 글자 생물에 접근 중일 때는 끝까지 다가가야 사거리에 드므로 데드존을 쓰지 않는다.
-	var hovering := dist <= DEADZONE and target_creature == null
+	var hovering := dist <= DEADZONE and target_creature == null and _chest_target == null
 	var desired := Vector2.ZERO
 	if not hovering and dist > 1.5:             # dist 가 0 이면 나눗셈이 깨지므로 아주 가까우면 쫓지 않는다
 		desired = to_target / dist * MAX_SPEED * speed_mult * minf(1.0, dist / ARRIVE_RADIUS)

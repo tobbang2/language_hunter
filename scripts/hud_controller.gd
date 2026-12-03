@@ -144,6 +144,8 @@ var _shop_tex := {}                     # "cat" / costume id / "harpoon" / "net"
 var _sfx_upgrade: AudioStreamPlayer
 var _sfx_no: AudioStreamPlayer
 var _sfx_pop: AudioStreamPlayer
+var _bgm: AudioStreamPlayer             # 잔잔한 수중 BGM 루프 (-14dB)
+var _mute_btn: Button                   # 미니맵 옆 소리 켜기/끄기
 var _sfx_happy: AudioStreamPlayer
 var _sfx_fanfare: AudioStreamPlayer
 var _shop_cat := 1                      # 옷장 카테고리 (기본 [머리])
@@ -186,6 +188,7 @@ func _ready() -> void:
 	_build_minimap()
 	_build_return_button()
 	_build_tool_badge()
+	_build_sound()
 	_build_word_panel()
 	_build_banner()
 	_build_finish_button()
@@ -197,6 +200,9 @@ func _ready() -> void:
 		_world.syllable_captured.connect(func(_w: String, _i: int) -> void: _refresh_word_panel())
 		_world.word_completed.connect(_on_word_completed)
 		_world.course_completed.connect(_on_course_completed)
+		_world.treasure_found.connect(func(n: int) -> void:
+			_show_banner("보물 발견! 진주 +%d" % n, FONT_L)
+			_refresh_word_panel())
 	if _save:
 		_save.pearls_changed.connect(func(_t: int) -> void: _refresh_pearl_label())
 		_save.words_changed.connect(func(_w: Array[String]) -> void: _refresh_dex())
@@ -397,6 +403,58 @@ func _draw_minimap() -> void:
 		var my := inner + int(clampf(pos.y / bounds.size.y, 0.0, 1.0) * (area - 1))
 		_px(_minimap, mx - 2, my - 2, 4, 4, Color("3a0a0a"))
 		_px(_minimap, mx - 1, my - 1, 2, 2, Color("ff2e2e"))
+
+
+# ───────────────────────── 소리: BGM · 음소거 ─────────────────────────
+
+func _build_sound() -> void:
+	_bgm = AudioStreamPlayer.new()
+	_bgm.stream = PixelArtFactory.new().create_underwater_bgm()
+	_bgm.volume_db = -14.0                     # 발음·효과음이 묻히지 않게 은은하게
+	add_child(_bgm)
+	if DisplayServer.get_name() != "headless":   # 헤드리스(소리 장치 없음)에선 틀지 않는다
+		_bgm.play()
+	_mute_btn = _make_button(Vector2(34, 34))
+	_mute_btn.position = Vector2(_screen_size().x - MARGIN - MAP_SIZE - 40, MARGIN)
+	_mute_btn.draw.connect(_draw_mute_button)
+	_mute_btn.pressed.connect(func() -> void: _set_muted(not _is_muted()))
+	_root.add_child(_mute_btn)
+	_set_muted(_is_muted())
+
+
+## 종료할 때 반복 재생 중인 BGM 을 멈춰 오디오 서버가 붙잡고 있지 않게 한다 (종료 시 누수 경고 방지)
+func _exit_tree() -> void:
+	if _bgm:
+		_bgm.stop()
+		_bgm.stream = null
+
+
+func _is_muted() -> bool:
+	return _save != null and bool(_save.is_muted)
+
+
+## 전체 오디오 버스(Master)를 즉시 끄고 켠다 (설정은 저장)
+func _set_muted(m: bool) -> void:
+	AudioServer.set_bus_mute(AudioServer.get_bus_index("Master"), m)
+	if _save and bool(_save.is_muted) != m:
+		_save.set_muted(m)
+	_mute_btn.queue_redraw()
+
+
+## 목재 버튼 위 도트 스피커 + 소리 물결(켜짐) / 빨간 X(꺼짐)
+func _draw_mute_button() -> void:
+	_draw_wood_panel(_mute_btn, Rect2i(0, 0, 34, 34))
+	var c := Color("fff3d6")
+	_px(_mute_btn, 7, 13, 5, 8, c)                 # 스피커 몸통
+	for i in 5:
+		_px(_mute_btn, 12 + i, 11 - i, 1, 12 + i * 2, c)
+	if _is_muted():
+		for i in 7:
+			_px(_mute_btn, 20 + i, 13 + i, 2, 2, Color("ff4d4d"))
+			_px(_mute_btn, 26 - i, 13 + i, 2, 2, Color("ff4d4d"))
+	else:
+		_px(_mute_btn, 20, 14, 2, 6, c)
+		_px(_mute_btn, 24, 11, 2, 12, c)
 
 
 # ───────────────────────── 보트 복귀 버튼 ─────────────────────────

@@ -83,6 +83,8 @@ signal syllable_captured(word: String, index: int)
 signal word_completed(word: String, word_no: int, goal: int)
 ## 목표 단어를 모두 채움 — reward = 보트로 돌아가면 받을 진주(보너스 포함), bonus = 그중 새 단어 보너스
 signal course_completed(reward: int, bonus: int)
+## 보물상자를 열었다 (pearls = 이번 탐험에 더해진 진주)
+signal treasure_found(pearls: int)
 
 @export var diver_path: NodePath = ^"../CatDiver"
 
@@ -114,6 +116,15 @@ var course_done := false
 var _reward_pending := 0
 var _used_words: Array[String] = []
 var _new_words := 0                # 이번 탐험에서 새로 도감에 등록한 단어 수
+# 장식 중층 생물 (터치 판정 없음 — _draw 로만 그린다) {kind, tex, pos, base_y, dir, speed, phase}
+const DECOR_KINDS := ["fish", "turtle", "seahorse", "ray", "clownfish", "fish"]
+const DECOR_SPEED := {"fish": 40.0, "turtle": 16.0, "seahorse": 6.0, "ray": 24.0, "clownfish": 46.0}
+const CHEST_GROUP := "treasure_chest"
+var _decor: Array[Dictionary] = []
+var _decor_tex := {}               # "kind/variant/flip" → ImageTexture
+var _chest: Sprite2D               # 이번 판 보물상자 (meta "opened")
+var _chest_tex := {}
+var _chest_pearls := 0             # 이번 탐험에서 보물상자로 얻은 진주 (보트 복귀 때 정산)
 var _hint_cooldown := 0.0
 ## 현재 판 데이터 (WordDatabase.make_round 결과) 와 다음에 맞혀야 할 음절 순서
 var current_round := {}
@@ -136,10 +147,12 @@ func _ready() -> void:
 		_diver.dive_started.connect(_on_dive_started)
 		_diver.returned_to_boat.connect(_on_returned_to_boat)
 		_diver.tool_hit.connect(_on_tool_hit)
+		_diver.chest_reached.connect(open_chest)
 
 
 func _process(delta: float) -> void:
 	_time += delta
+	_update_decor(delta)
 	_separate_creatures(delta)
 	_update_hint(delta)
 	queue_redraw()
@@ -276,7 +289,10 @@ func _on_dive_started() -> void:
 	course_done = false
 	_reward_pending = 0
 	_new_words = 0
+	_chest_pearls = 0
 	_used_words.clear()
+	_spawn_decor()
+	_spawn_chest()
 	_start_next_word(CatDiver.DIVE_SPOT)
 
 
@@ -358,17 +374,135 @@ func _on_word_completed() -> void:
 		var bonus := _new_words * NEW_WORD_BONUS
 		course_done = true
 		_reward_pending = int(COURSE_REWARD.get(course_goal, course_goal)) + bonus
-		course_completed.emit(_reward_pending, bonus)
+		course_completed.emit(_reward_pending + _chest_pearls, bonus)
 
 
 ## 보트 복귀: 완주했으면 진주를 누적(SaveManager)하고, 바닷속 생물을 정리한다.
 func _on_returned_to_boat() -> void:
-	if course_done and _reward_pending > 0:
-		if _save:
-			_save.add_pearls(_reward_pending)       # 누적 진주 정산 + 즉시 저장
-		_reward_pending = 0
+	var earned := _chest_pearls
+	if course_done:
+		earned += _reward_pending
+	if earned > 0 and _save:
+		_save.add_pearls(earned)                    # 완주 보상 + 보물상자 진주 정산 + 즉시 저장
+	_reward_pending = 0
+	_chest_pearls = 0
 	course_done = false
 	clear_word_creatures()
+	_decor.clear()
+	if is_instance_valid(_chest):
+		_chest.queue_free()
+	_chest = null
+
+
+# ───────────────────────── 장식 생물 · 보물상자 ─────────────────────────
+
+## 활성 맵 크기에 비례해 8~14마리를 중층(수면 아래 ~ 바닥 위)에 고르게 흩뿌린다.
+func _spawn_decor() -> void:
+	_decor.clear()
+	var f := PixelArtFactory.new()
+	var n := clampi(6 + int(active_cols * active_rows / 2.0), 8, 14)
+	var top := maxf(active_bounds.position.y + 45.0, SURFACE_Y + 45.0)    # 수면 아래로
+	var bottom := active_bounds.end.y - 45.0
+	for i in n:
+		var kind: String = DECOR_KINDS[i % DECOR_KINDS.size()]
+		var variant := _spawn_rng.randi() % 3 if kind == "fish" else 0
+		var dir := 1.0 if _spawn_rng.randf() < 0.5 else -1.0
+		# 세로는 칸을 나눠 고르게, 가로는 무작위
+		var y := lerpf(top, bottom, (i + _spawn_rng.randf()) / n)
+		_decor.append({"kind": kind, "variant": variant, "dir": dir,
+			"pos": Vector2(_spawn_rng.randf_range(60.0, active_bounds.end.x - 60.0), y), "base_y": y,
+			"speed": float(DECOR_SPEED[kind]) * _spawn_rng.randf_range(0.8, 1.2), "phase": _spawn_rng.randf() * TAU})
+		for v in ([0, 1] if kind == "ray" else [variant]):
+			for flip in [false, true]:
+				var key := "%s/%d/%s" % [kind, v, flip]
+				if not _decor_tex.has(key):
+					var img := f.create_sea_life_texture(kind, v).get_image()
+					if flip:
+						img.flip_x()
+					_decor_tex[key] = ImageTexture.create_from_image(img)
+
+
+func _update_decor(delta: float) -> void:
+	var lo := 40.0
+	var hi := active_bounds.end.x - 40.0
+	for d in _decor:
+		var p: Vector2 = d.pos
+		var sp: float = d.speed
+		var dir: float = d.dir
+		var ph: float = d.phase
+		p.x += dir * sp * delta
+		if p.x < lo or p.x > hi:
+			d.dir = -dir
+			p.x = clampf(p.x, lo, hi)
+		var by: float = d.base_y
+		match str(d.kind):
+			"turtle": p.y = by + sin(_time * 0.8 + ph) * 4.0          # 완만한 파동 활공
+			"seahorse": p.y = by + sin(_time * 1.5 + ph) * 9.0        # 둥실둥실
+			"ray": p.y = by + sin(_time * 1.0 + ph) * 3.0
+			"clownfish": p.y = by - absf(sin(_time * 4.0 + ph)) * 5.0 # 통통 튀는 리듬
+			_: p.y = by + sin(_time * 2.0 + ph) * 2.0
+		d.pos = p
+
+
+func _draw_decor(view: Rect2) -> void:
+	for d in _decor:
+		var p: Vector2 = d.pos
+		if not view.grow(30.0).has_point(p):
+			continue
+		var v: int = d.variant
+		if str(d.kind) == "ray":
+			v = 0 if fmod(_time * 3.0 + float(d.phase), 2.0) < 1.0 else 1   # 날개 펄럭임
+		var tex: Texture2D = _decor_tex.get("%s/%d/%s" % [d.kind, v, float(d.dir) < 0.0])
+		if tex:
+			draw_texture(tex, (p - tex.get_size() * 0.5).round())
+
+
+## 활성 맵 바닥 근처 무작위 위치에 닫힌 보물상자 1개 (판당 1개)
+func _spawn_chest() -> void:
+	if is_instance_valid(_chest):
+		_chest.queue_free()
+	if _chest_tex.is_empty():
+		var f := PixelArtFactory.new()
+		_chest_tex = {"closed": f.create_chest_texture(false), "open": f.create_chest_texture(true)}
+	_chest = Sprite2D.new()
+	_chest.name = "TreasureChest"
+	_chest.texture = _chest_tex["closed"]
+	_chest.position = Vector2(roundf(_spawn_rng.randf_range(120.0, active_bounds.end.x - 120.0)),
+			active_bounds.end.y - 32.0)
+	_chest.set_meta("opened", false)
+	_chest.add_to_group(CHEST_GROUP)
+	add_child(_chest)
+	move_child(_chest, 0)                            # 글자 생물보다 아래에 그려지게
+
+
+## 다이버가 상자에 닿았을 때: 뚜껑 열림 + 반짝임 + 차임 + 이번 탐험 진주 +1
+func open_chest(chest: Node2D) -> void:
+	if not is_instance_valid(chest) or chest.get_meta("opened", false):
+		return
+	chest.set_meta("opened", true)
+	chest.remove_from_group(CHEST_GROUP)
+	(chest as Sprite2D).texture = _chest_tex["open"]
+	var p := CPUParticles2D.new()
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.amount = 20
+	p.lifetime = 0.9
+	p.direction = Vector2.UP
+	p.spread = 60.0
+	p.gravity = Vector2(0, 40)
+	p.initial_velocity_min = 50.0
+	p.initial_velocity_max = 110.0
+	p.scale_amount_min = 2.0
+	p.scale_amount_max = 3.0
+	p.color = Color("ffe066")
+	chest.add_child(p)
+	p.position = Vector2(0, -6)
+	p.emitting = true
+	if _diver:
+		_diver.play_feedback(true, "")              # "띠링" (발음 없음)
+	_chest_pearls += 1
+	course_pearls += 1
+	treasure_found.emit(1)
 
 
 ## 한 판 데이터(WordDatabase.pick_round/make_round 결과, 또는 단어 항목)를 받아
@@ -584,6 +718,7 @@ func _draw() -> void:
 		if view.intersects(o.rect):
 			_draw_object(o)
 	_draw_trench_floor(view)
+	_draw_decor(view)
 	_draw_sand_floor(view)
 	_draw_surface(view)
 	_draw_boat(view)
