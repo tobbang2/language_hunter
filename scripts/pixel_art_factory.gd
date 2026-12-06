@@ -46,6 +46,8 @@ const C_GLINT := Color(1.0, 1.0, 1.0, 0.85)
 func create_diver_texture(char_id: String, tank_count: int, gear: bool = true) -> ImageTexture:
 	var pal: Array = CHAR_PAL.get(char_id, CHAR_PAL["cat"])
 	var img := _blank(SPRITE_SIZE, SPRITE_SIZE)
+	if not gear:
+		return _create_upright_explorer(img, char_id, pal)
 	if gear:
 		_draw_tanks(img, clampi(tank_count, 1, 2))
 	# 오리발(숲: 장화) · 다리 · 몸통 (파란 잠수복)
@@ -83,6 +85,37 @@ func create_diver_texture(char_id: String, tank_count: int, gear: bool = true) -
 	_rect(img, 24, 46, 12, 1, C_SUIT_DARK)
 	_rect(img, 36, 43, 4, 4, pal[0])
 	_px(img, 38, 45, pal[2])
+	_outline(img, C_OUTLINE)
+	return ImageTexture.create_from_image(img)
+
+
+## 숲 탐험가: 똑바로 선 직립 자세 (머리는 HELMET_C 그대로 → 모자·얼굴 코스튬이 같은 자리에 맞는다)
+## 꼬리(뒤) → 장화·다리 → 파란 탐험복 몸통 → 머리 → 앞으로 내민 팔
+func _create_upright_explorer(img: Image, char_id: String, pal: Array) -> ImageTexture:
+	var fur: Color = pal[0]
+	var dark: Color = pal[1]
+	if char_id == "cat":                                 # 살랑 올라간 꼬리
+		for i in 9:
+			_rect(img, 33 - int(i * 0.5), 50 - i, 2, 2, fur)
+		_rect(img, 28, 40, 3, 2, dark)
+	elif char_id == "rabbit" or char_id == "bear" or char_id == "koala":
+		_disc(img, 36, 50, 2, pal[2])                    # 동그란 꼬리
+	elif char_id == "otter":
+		_rect(img, 31, 52, 6, 3, dark)
+	for lx in [39, 47]:                                  # 다리 + 장화
+		_rect(img, lx, 52, 5, 6, C_SUIT_DARK)
+		_rect(img, lx - 1, 58, 7, 5, C_BOOT)
+		_rect(img, lx - 1, 58, 1, 5, C_BOOT_DARK)
+		_rect(img, lx + 3, 61, 3, 2, C_BOOT_DARK)
+	_rect(img, 37, 40, 16, 13, C_SUIT)                   # 몸통
+	_rect(img, 37, 50, 16, 2, C_SUIT_DARK)
+	_rect(img, 39, 42, 3, 6, C_SUIT_LIGHT)
+	_rect(img, 41, 46, 8, 1, Color("ffd23f"))            # 노란 허리띠
+	_rect(img, 43, 39, 5, 3, fur)                        # 목
+	_draw_face(img, char_id, pal)
+	_rect(img, 50, 42, 4, 7, C_SUIT)                     # 앞으로 내민 팔 + 털 앞발
+	_rect(img, 53, 44, 4, 4, fur)
+	_px(img, 55, 46, pal[2])
 	_outline(img, C_OUTLINE)
 	return ImageTexture.create_from_image(img)
 
@@ -725,6 +758,139 @@ func create_chest_texture(opened: bool) -> ImageTexture:
 		_rect(img, 13, 3, 2, 6, gold)
 		_rect(img, 5, 3, 4, 1, Color("b07040"))
 	_outline(img, C_OUTLINE)
+	return ImageTexture.create_from_image(img)
+
+
+## 28x22 리본 달린 숲속 피크닉 보물 바구니 (opened = 뚜껑 젖혀지고 진주·과일이 보인다)
+func create_basket_texture(opened: bool) -> ImageTexture:
+	var img := _blank(28, 22)
+	var straw := Color("d9a35a")
+	var straw_d := Color("a8722f")
+	var check := Color("ff6b6b")
+	_rect(img, 3, 11, 22, 10, straw)                     # 몸통 (짚 엮음)
+	for y in range(12, 21, 2):
+		for x in range(3 + (y >> 1) % 2, 25, 2):
+			_px(img, x, y, straw_d)
+	_rect(img, 2, 10, 24, 2, straw_d)                    # 테두리
+	if opened:
+		_rect(img, 5, 7, 18, 3, Color("fff6d8"))         # 진주 + 빨간 사과
+		_disc(img, 10, 8, 2, Color("ffffff"))
+		_disc(img, 17, 8, 2, Color("e53935"))
+		_px(img, 17, 5, Color("2f8a38"))
+		_rect(img, 3, 1, 22, 3, check)                   # 뒤로 젖힌 체크무늬 뚜껑
+		for x in range(3, 25, 3):
+			_rect(img, x, 1, 1, 3, Color.WHITE)
+	else:
+		_rect(img, 3, 6, 22, 4, check)                   # 체크무늬 천 뚜껑
+		for x in range(3, 25, 3):
+			_rect(img, x, 6, 1, 4, Color.WHITE)
+		for x in range(8, 21):                           # 손잡이 고리
+			var y := 5 - int(sqrt(maxf(0.0, 36.0 - pow(x - 14.0, 2.0))) * 0.7)
+			_px(img, x, y, straw_d)
+	# 분홍 리본
+	_rect(img, 12, 12, 4, 3, Color("ff8fc8"))
+	_rect(img, 9, 11, 3, 2, Color("ff8fc8"))
+	_rect(img, 16, 11, 3, 2, Color("ff8fc8"))
+	_rect(img, 12, 15, 1, 3, Color("ff5fa8"))
+	_rect(img, 15, 15, 1, 3, Color("ff5fa8"))
+	_outline(img, Color("4a2c12"))
+	return ImageTexture.create_from_image(img)
+
+
+## 20x16 글자 나비 — color: 0 노랑 / 1 분홍 / 2 하늘, up: 날개를 위로 편 프레임
+func create_butterfly_texture(color: int, up: bool) -> ImageTexture:
+	var img := _blank(20, 16)
+	var pal: Array = [[Color("ffd93b"), Color("ff9f1a")], [Color("ff8fc8"), Color("e0559a")],
+			[Color("8fdcff"), Color("3f8fe0")]][clampi(color, 0, 2)]
+	var wing: Color = pal[0]
+	var edge: Color = pal[1]
+	if up:
+		_disc(img, 5, 5, 4, wing)                         # 위 날개 (크게 펼침)
+		_disc(img, 14, 5, 4, wing)
+		_disc(img, 6, 11, 3, wing)                        # 아래 날개
+		_disc(img, 13, 11, 3, wing)
+		_px(img, 4, 4, Color.WHITE)
+		_px(img, 15, 4, Color.WHITE)
+		_disc(img, 5, 6, 1, edge)
+		_disc(img, 14, 6, 1, edge)
+	else:
+		_rect(img, 3, 6, 5, 3, wing)                      # 접힌 날개 (납작)
+		_rect(img, 12, 6, 5, 3, wing)
+		_rect(img, 5, 9, 3, 3, wing)
+		_rect(img, 12, 9, 3, 3, wing)
+		_px(img, 4, 7, edge)
+		_px(img, 15, 7, edge)
+	_rect(img, 9, 4, 2, 9, Color("3a2a1a"))               # 몸통
+	_px(img, 9, 3, Color("3a2a1a"))
+	_px(img, 8, 1, Color("3a2a1a"))                       # 더듬이
+	_px(img, 11, 1, Color("3a2a1a"))
+	_px(img, 8, 2, Color("3a2a1a"))
+	_px(img, 11, 2, Color("3a2a1a"))
+	_outline(img, Color("3a2a1a"))
+	return ImageTexture.create_from_image(img)
+
+
+## 20x18 글자 다람쥐 (오른쪽을 본다) — frame 0 = 서서 도토리 들기 / 1 = 통통 뛰기(꼬리 높이)
+func create_squirrel_texture(frame: int) -> ImageTexture:
+	var img := _blank(20, 18)
+	var fur := Color("c8742f")
+	var fur_d := Color("8a4a1c")
+	var belly := Color("f6dcb0")
+	var ty := 0 if frame == 0 else -1
+	# 큰 꼬리 (뒤쪽 S자)
+	_disc(img, 4, 7 + ty, 4, fur_d)
+	_disc(img, 4, 6 + ty, 3, fur)
+	_rect(img, 2, 11 + ty, 4, 4, fur_d)
+	_px(img, 3, 4 + ty, Color("e8a060"))
+	# 몸통
+	_disc(img, 11, 12, 4, fur)
+	_rect(img, 11, 10, 3, 5, belly)
+	# 머리
+	_disc(img, 14, 6, 3, fur)
+	_rect(img, 13, 2, 2, 2, fur_d)                         # 귀
+	_px(img, 15, 5, C_EYE)
+	_px(img, 17, 7, Color("3a1f10"))                       # 코
+	_px(img, 15, 7, Color("ff9fb0"))                       # 볼
+	# 앞발 (서 있을 땐 위로 들어 도토리를 받친다)
+	if frame == 0:
+		_rect(img, 15, 9, 2, 2, fur_d)
+	else:
+		_rect(img, 14, 13, 2, 2, fur_d)
+	# 뒷발
+	_rect(img, 8, 16, 3, 2, fur_d)
+	_rect(img, 12, 16, 3, 2, fur_d)
+	_outline(img, Color("3a1f10"))
+	return ImageTexture.create_from_image(img)
+
+
+## 26x26 반짝이는 이슬방울 글자 방울 (나비 아래에 매달린다)
+func create_dewdrop_orb_texture() -> ImageTexture:
+	var img := _blank(26, 26)
+	_disc(img, 13, 14, 11, Color(0.75, 0.95, 1.0, 0.55))
+	for y in range(1, 5):                                  # 위쪽 뾰족한 물방울 꼭지
+		_rect(img, 13 - ((y - 1) >> 1), y, 1 + ((y - 1) >> 1) * 2, 1, Color(0.75, 0.95, 1.0, 0.55))
+	_disc(img, 15, 17, 7, Color(0.6, 1.0, 0.85, 0.25))
+	_ring(img, 13, 14, 11, Color(1, 1, 1, 0.95))
+	for p in [Vector2i(7, 9), Vector2i(8, 8), Vector2i(7, 11), Vector2i(13, 1)]:
+		_px(img, p.x, p.y, Color.WHITE)
+	_px(img, 19, 20, Color(0.9, 1.0, 0.8, 0.9))
+	return ImageTexture.create_from_image(img)
+
+
+## 26x26 황금빛 도토리 글자 방울 (다람쥐가 든다) — 위 7줄 깍정이, 아래 알맹이에 글자
+func create_acorn_orb_texture() -> ImageTexture:
+	var img := _blank(26, 26)
+	_disc(img, 13, 15, 10, Color("ffd23f"))                # 알맹이
+	_disc(img, 15, 17, 6, Color("ffe680"))
+	_rect(img, 13, 24, 1, 2, Color("c9961a"))              # 끝 꼭지
+	_rect(img, 2, 4, 22, 5, Color("8a5426"))               # 깍정이
+	for x in range(3, 23, 2):
+		_px(img, x, 5, Color("b07040"))
+		_px(img, x + 1, 7, Color("5a3a22"))
+	_rect(img, 12, 1, 2, 3, Color("5a3a22"))               # 꼭지
+	for p in [Vector2i(6, 12), Vector2i(7, 11), Vector2i(6, 14)]:
+		_px(img, p.x, p.y, Color.WHITE)
+	_outline(img, Color("5a3a22"))
 	return ImageTexture.create_from_image(img)
 
 

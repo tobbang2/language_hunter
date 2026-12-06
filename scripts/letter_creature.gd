@@ -3,6 +3,9 @@ extends Area2D
 ## 음절 글자 방울을 든 바다 생물 (방법 B: 글자와 생물을 분리해 두었다가 조립).
 ## - "floating": 해파리 — 물속에서 사인파로 부드럽게 오르내린다. 노드 위치 = 몸 중심. 도구: 버블 작살.
 ## - "bottom": 조개 — 바위 위에 붙어 가끔 살짝 들썩인다. 노드 위치 = 몸 바닥 중앙. 도구: 무지개 뜰채.
+## 숲 테마(forest = true)에서는 같은 두 타입이 숲 생물로 바뀐다 (판정·도구 흐름은 공통):
+## - "floating": 글자 나비 — 날개를 팔랑이며 사인파로 날고, 아래에 이슬방울 글자를 매단다. 노드 위치 = 몸 중심.
+## - "bottom": 글자 다람쥐 — 꼬리를 흔들며 통통 뛰다 멈춰 서서 황금 도토리 글자를 든다. 노드 위치 = 발 중앙.
 ## 자식 노드는 모두 _ready() 에서 코드로 만든다. 텍스처는 종류별로 한 번만 만들어 공유한다.
 ## 터치 판정은 CatDiver 가 GROUP 의 생물들에 touch_distance() 로 직접 묻는다.
 
@@ -17,6 +20,12 @@ const BODY_TOUCH_R := 28.0
 ## 오답 방울이 다이버 머리 위에 머무는 시간 (이때 "퐁" 터진다) 과 머리 위 위치
 const WRONG_HOLD_TIME := 1.2
 const WRONG_LIFT := Vector2(0, -64)
+## 숲 정답 포획: 잡은 글자를 머리 위로 들어 올려 보여 주는 시간 → 그 뒤 상단 단어판 쪽으로 날아간다
+const CAPTURE_LIFT_TIME := 0.45
+const FOREST_SCALE := 1.5      # 20px 대 숲 생물을 해파리·조개 크기로
+const BUTTERFLY_SPEED := 26.0
+const SQUIRREL_SPEED := 70.0
+const SQUIRREL_CYCLE := 2.2    # 0.5초 통통 뛰기 + 나머지 멈춰 서서 도토리 들기
 
 @export_enum("floating", "bottom") var creature_type := "floating"
 @export var syllable := "가":
@@ -26,6 +35,8 @@ const WRONG_LIFT := Vector2(0, -64)
 			_label.text = v
 ## 정답 음절인지 (스폰할 때 정해진다)
 var is_correct := false
+## 숲 생물(나비·다람쥐)로 그릴지 — 스폰할 때 OceanWorld 가 정한다
+var forest := false
 ## 포획되어 사라지는 중이면 true (더 이상 터치·명중 대상이 아니다)
 var captured := false
 
@@ -42,6 +53,8 @@ var _push: Tween
 var _targeted := false
 var _t := 0.0
 var _phase := 0.0
+var _dir := 1.0                # 숲 생물 이동 방향
+var _wing := 0                 # 나비 날개 색 (0 노랑 / 1 분홍 / 2 하늘)
 
 
 func _ready() -> void:
@@ -53,12 +66,30 @@ func _ready() -> void:
 		_tex["jelly"] = factory.create_jellyfish_texture()
 		_tex["clam"] = factory.create_clam_texture()
 		_tex["orb"] = factory.create_letter_orb_texture()
+		for c in 3:
+			for up in [true, false]:
+				_tex["fly%d%s" % [c, up]] = factory.create_butterfly_texture(c, up)
+		_tex["squirrel0"] = factory.create_squirrel_texture(0)
+		_tex["squirrel1"] = factory.create_squirrel_texture(1)
+		_tex["dew"] = factory.create_dewdrop_orb_texture()
+		_tex["acorn"] = factory.create_acorn_orb_texture()
+	_dir = 1.0 if randf() < 0.5 else -1.0
+	_wing = randi() % 3
 
 	_visual = Node2D.new()
 	add_child(_visual)
 
 	_body = Sprite2D.new()
-	if creature_type == "bottom":
+	if forest:
+		_body.scale = Vector2.ONE * FOREST_SCALE
+		if creature_type == "bottom":
+			_body.texture = _tex["squirrel0"]
+			_body_center = Vector2(0, -14)       # 20x18 x1.5, 발이 노드 위치
+			_orb_home = Vector2(0, -54)          # 머리 위로 든 도토리
+		else:
+			_body.texture = _tex["fly%d%s" % [_wing, true]]
+			_orb_home = Vector2(0, 42)           # 실에 매달린 이슬방울
+	elif creature_type == "bottom":
 		_body.texture = _tex["clam"]
 		_body_center = Vector2(0, -12)           # 32x24, 바닥이 노드 위치
 		_orb_home = Vector2(0, -52)
@@ -72,7 +103,7 @@ func _ready() -> void:
 	_orb_group.position = _orb_home
 	_visual.add_child(_orb_group)
 	var orb := Sprite2D.new()
-	orb.texture = _tex["orb"]
+	orb.texture = _tex["orb"] if not forest else _tex["acorn" if creature_type == "bottom" else "dew"]
 	orb.scale = Vector2(ORB_SCALE, ORB_SCALE)
 	_orb_group.add_child(orb)
 
@@ -82,7 +113,7 @@ func _ready() -> void:
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_label.size = Vector2(48, 40)
-	_label.position = -_label.size * 0.5
+	_label.position = -_label.size * 0.5 + (Vector2(0, 5) if forest and creature_type == "bottom" else Vector2.ZERO)
 	_label.pivot_offset = _label.size * 0.5
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_label.add_theme_font_size_override("font_size", FONT_SIZE)
@@ -106,7 +137,9 @@ func _process(delta: float) -> void:
 	_t += delta
 	# 튕김·밀려남·간격 조정 뒤에도 항상 수면 아래 바닷속 안전 경계 안에
 	position = OceanWorld.clamp_safe(position)
-	if creature_type == "bottom":
+	if forest:
+		_update_forest_motion(delta)
+	elif creature_type == "bottom":
 		# 대부분 가만히 있다가 가끔 1~2px 들썩
 		var hop := pow(maxf(0.0, sin(_t * 2.4 + _phase)), 12.0)
 		_visual.position = Vector2(0, -roundf(hop * 2.0))
@@ -114,8 +147,36 @@ func _process(delta: float) -> void:
 		_visual.position = Vector2(
 			roundf(sin(_t * 0.7 + _phase) * 3.0),
 			roundf(sin(_t * FLOAT_SPEED + _phase) * FLOAT_AMP))
-	if _targeted:
+	if _targeted or forest:
 		queue_redraw()
+
+
+## 나비: 가로로 천천히 날며 사인파로 오르내리고 날개를 팔랑인다.
+## 다람쥐: 0.5초 통통 뛰어 옮겨 간 뒤 멈춰 서서 도토리를 들고 꼬리를 흔든다.
+func _update_forest_motion(delta: float) -> void:
+	if captured:
+		return
+	var r := OceanWorld.safe_rect()
+	if creature_type == "bottom":
+		var cyc := fmod(_t + _phase, SQUIRREL_CYCLE)
+		if cyc < 0.5:
+			position.x += _dir * SQUIRREL_SPEED * delta
+			_visual.position = Vector2(0, -roundf(sin(cyc / 0.5 * PI) * 9.0))
+			_body.texture = _tex["squirrel1"]
+		else:
+			_visual.position = Vector2.ZERO
+			_body.texture = _tex["squirrel0"]
+			_body.rotation = sin(_t * 9.0) * 0.04            # 꼬리 살랑 (몸 전체 미세 흔들림)
+			if cyc + delta >= SQUIRREL_CYCLE and randf() < 0.35:
+				_dir = -_dir                                  # 가끔 방향을 바꾼다
+		_body.flip_h = _dir < 0.0
+	else:
+		position.x += _dir * BUTTERFLY_SPEED * delta
+		_visual.position = Vector2(roundf(sin(_t * 0.9 + _phase) * 4.0),
+				roundf(sin(_t * 1.8 + _phase) * 12.0))
+		_body.texture = _tex["fly%d%s" % [_wing, fmod(_t * 7.0 + _phase, 2.0) < 1.0]]
+	if (position.x <= r.position.x + 2.0 and _dir < 0.0) or (position.x >= r.end.x - 2.0 and _dir > 0.0):
+		_dir = -_dir
 
 
 # ───────────────────────── 판정 ─────────────────────────
@@ -155,6 +216,11 @@ func set_targeted(on: bool) -> void:
 
 ## 조준 링: 생물 전체를 감싸는 은은한 점선 원이 천천히 돌며 깜빡인다.
 func _draw() -> void:
+	if forest and creature_type == "floating" and not captured:
+		# 나비 몸 → 이슬방울을 잇는 반짝이는 거미줄 실
+		var ta := _visual.position + Vector2(0, 8)
+		var tb := _visual.position + _orb_home + Vector2(0, -24)
+		draw_line(ta.round(), tb.round(), Color(1, 1, 1, 0.7), 1.0)
 	if not _targeted:
 		return
 	var center := _visual.position + (_orb_home + _body_center) * 0.5
@@ -238,9 +304,35 @@ func play_capture(to: Node2D) -> void:
 			_sparkle(to.global_position + Vector2(0, -4))
 		queue_free()
 	var tw := create_tween()
+	if forest:
+		_play_lift_to_board(tw, start, to)
+		return
 	tw.tween_method(suck, 0.0, 1.0, 0.4)
 	tw.parallel().tween_property(_body, "modulate:a", 0.0, 0.3)
 	tw.tween_callback(finish)
+
+
+## 숲 정답 포획: 잠자리채로 떠낸 글자 방울을 머리 위로 0.45초 들어 올렸다가 화면 상단 단어판 쪽으로 쏙 날려 보낸다.
+func _play_lift_to_board(tw: Tween, start: Vector2, to: Node2D) -> void:
+	var head := func() -> Vector2:
+		return to.global_position + WRONG_LIFT if is_instance_valid(to) else start
+	var lift := func(k: float) -> void:
+		var e := minf(1.0, k / 0.45)                  # 앞부분에 쑥 올라가고 나머지는 둥실
+		_orb_group.global_position = (start.lerp(head.call(), 1.0 - pow(1.0 - e, 3.0))
+				+ Vector2(0, -sin(k * PI) * 3.0)).round()
+	var board_from := [Vector2.ZERO]
+	var fly := func(k: float) -> void:
+		var vp := get_viewport()
+		var board: Vector2 = vp.get_canvas_transform().affine_inverse() * Vector2(vp.get_visible_rect().size.x * 0.5, 24.0)
+		_orb_group.global_position = (board_from[0] as Vector2).lerp(board, k * k).round()
+		_orb_group.scale = Vector2.ONE * (1.0 - 0.6 * k)
+	tw.tween_method(lift, 0.0, 1.0, CAPTURE_LIFT_TIME)
+	tw.parallel().tween_property(_body, "modulate:a", 0.0, 0.3)
+	tw.tween_callback(func() -> void:
+		board_from[0] = _orb_group.global_position
+		_sparkle(_orb_group.global_position))
+	tw.tween_method(fly, 0.0, 1.0, 0.35)
+	tw.tween_callback(queue_free)
 
 
 ## 오답 포획: 글자 방울이 다이버 머리 위로 떠올라 잠깐 머문 뒤(발음 비교) 퐁 터지며 사라진다.

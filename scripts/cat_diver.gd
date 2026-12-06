@@ -55,8 +55,12 @@ const HOP_FREQ := 11.0         # 총총 걸음 바운스 속도
 const HOP_HEIGHT := 3.0        # 바운스 높이(px)
 const DUST_INTERVAL := 0.12
 const DUST_LIFE := 0.6
-const FOOT := Vector2(-12, 18) # 스프라이트 중심 기준 뒷발 (오른쪽을 볼 때)
+const FOOT := Vector2(10, 31)  # 스프라이트 중심 기준 발밑 (숲 직립 자세, 오른쪽을 볼 때)
+const FOREST_HAND := Vector2(23, 14)   # 숲 직립 자세의 앞발
 const DUST_COLORS: Array[Color] = [Color("7bd67a"), Color("4caf50"), Color("c9a86a"), Color("fff27a")]
+const FOREST_RANGE := 95.0     # 숲: 잠자리채 포획·보물 바구니 열기 사거리
+const TRAIL_START := Vector2(96, 240)   # 숲길 입구 (OceanWorld 가 입구 아치를 그린다)
+const TRAIL_WALK_TIME := 1.1
 
 ## 입수를 시작할 때 / 보트로 돌아왔을 때 (OceanWorld 가 글자 생물 스폰·정리에 쓴다)
 signal dive_started
@@ -99,6 +103,7 @@ var is_diving := false
 var _entering := false         # 입수 연출(트윈) 진행 중
 var _dive_tween: Tween
 var _splash_sfx: AudioStreamPlayer
+var _chime_sfx: AudioStreamPlayer
 
 ## 터치로 지정한 글자 생물 (null = 타겟 없음)
 var target_creature: LetterCreature
@@ -162,6 +167,7 @@ func _ready() -> void:
 	_sfx.stream = _audio.create_bubble_sound()
 	_sfx.volume_db = -4.0
 	add_child(_sfx)
+	_chime_sfx = _make_player(_audio.create_forest_chime_sound(), -4.0)
 	_splash_sfx = AudioStreamPlayer.new()
 	_splash_sfx.stream = _audio.create_splash_sound()
 	_splash_sfx.volume_db = -2.0
@@ -220,6 +226,8 @@ func set_environment_mode(mode: String) -> void:
 	if _sprite:
 		_sprite.rotation = 0.0
 	set_tank_count(tank_count)               # 헬멧·산소통 유무가 다른 텍스처로 교체
+	if _sprite:
+		apply_upgrades_and_costume()         # 숲 직립 자세에선 수영복 옷 레이어 숨김
 	_apply_depth_light()
 
 
@@ -324,9 +332,13 @@ func start_dive() -> void:
 	facing = 1.0
 	_sprite.flip_h = false
 	_sprite.position = Vector2.ZERO
-	position = BOAT_SPOT
+	_sprite.rotation = 0.0
 	if _dive_tween:
 		_dive_tween.kill()
+	if is_forest():
+		_start_trail_walk()
+		return
+	position = BOAT_SPOT
 	var tw := create_tween()
 	_dive_tween = tw
 	# 1) 살짝 뛰어오르며 고개를 든다
@@ -344,6 +356,50 @@ func start_dive() -> void:
 			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(_sprite, "rotation", 0.0, 0.55)
 	tw.tween_callback(_finish_dive)
+
+
+## 숲: 보트·풍덩 없이 오솔길 입구에서 나뭇잎이 흩날리고 산들바람 차임과 함께 숲길로 총총 걸어 들어간다.
+func _start_trail_walk() -> void:
+	position = TRAIL_START
+	_chime_sfx.play()
+	burst_leaves(TRAIL_START + Vector2(0, -10), get_parent())
+	var tw := create_tween()
+	_dive_tween = tw
+	tw.tween_property(self, "position", DIVE_SPOT, TRAIL_WALK_TIME) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(_finish_dive)
+
+
+## 연두·노랑 나뭇잎 조각이 한꺼번에 흩날린다 (숲 출발·보물 바구니)
+static func burst_leaves(at: Vector2, host: Node) -> void:
+	if host == null:
+		return
+	var p := CPUParticles2D.new()
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.amount = 22
+	p.lifetime = 1.2
+	p.direction = Vector2.UP
+	p.spread = 80.0
+	p.gravity = Vector2(18, 55)
+	p.initial_velocity_min = 40.0
+	p.initial_velocity_max = 100.0
+	p.scale_amount_min = 2.0
+	p.scale_amount_max = 4.0
+	var g := Gradient.new()
+	g.set_color(0, Color("7bd67a"))
+	g.set_color(1, Color(1.0, 0.95, 0.4, 0.0))
+	g.add_point(0.5, Color("c9e85a"))
+	p.color_ramp = g
+	host.add_child(p)
+	p.global_position = at
+	p.emitting = true
+	host.get_tree().create_timer(1.6).timeout.connect(p.queue_free)
+
+
+## 숲 산들바람 차임
+func play_chime() -> void:
+	_chime_sfx.play()
 
 
 ## 보트 위로 즉시 돌아와 대기 상태가 된다 (심해 조명도 낮 밝기로 초기화).
@@ -446,6 +502,8 @@ func clear_target() -> void:
 
 
 func tool_range_for(c: LetterCreature) -> float:
+	if is_forest():
+		return FOREST_RANGE                   # 잠자리채: 나비·다람쥐 공통 95px
 	return harpoon_range if c.creature_type == "floating" else net_range
 
 
@@ -456,14 +514,15 @@ func _update_targeting() -> void:
 			_chest_target = null
 		else:
 			var cp := _chest_target.global_position
-			if position.distance_to(cp) <= CHEST_RANGE:
+			var chest_reach := FOREST_RANGE if is_forest() else CHEST_RANGE
+			if position.distance_to(cp) <= chest_reach:
 				var ch := _chest_target
 				_chest_target = null
 				target = position
 				chest_reached.emit(ch)
 			else:
 				var off := (position - cp).normalized()
-				target = _clamp_to_water(cp + (off if off != Vector2.ZERO else Vector2.UP) * CHEST_RANGE * 0.6)
+				target = _clamp_to_water(cp + (off if off != Vector2.ZERO else Vector2.UP) * chest_reach * 0.6)
 			return
 	if is_attacking:
 		return
@@ -489,7 +548,7 @@ func _fire_tool(c: LetterCreature) -> void:
 	velocity *= 0.3
 	_tool_creature = c
 	_tool_aim = c.get_aim_point()
-	_tool_kind = "harpoon" if c.creature_type == "floating" else "net"
+	_tool_kind = "bugnet" if is_forest() else ("harpoon" if c.creature_type == "floating" else "net")
 	facing = 1.0 if _tool_aim.x >= position.x else -1.0
 	_sprite.flip_h = facing < 0.0
 	tool_used.emit(_tool_kind)
@@ -498,7 +557,7 @@ func _fire_tool(c: LetterCreature) -> void:
 	var tw := create_tween()
 	_tool_tween = tw
 	if is_forest():
-		# 숲 나비채: 크게 원호를 그리며 휘둘러 떠낸다 (사거리는 생물 종류별 그대로)
+		# 숲 잠자리채: 나무 손잡이 채를 크게 원호로 휘둘러 떠낸다
 		_net.texture = _bug_net_tex
 		_net.visible = true
 		_sweep.clear()
@@ -523,7 +582,8 @@ func _fire_tool(c: LetterCreature) -> void:
 
 
 func _hand_global() -> Vector2:
-	return global_position + Vector2(HAND.x * facing, HAND.y + _sprite.position.y)
+	var h := FOREST_HAND if is_forest() else HAND
+	return global_position + Vector2(h.x * facing, h.y + _sprite.position.y)
 
 
 func _follow_tool_aim() -> void:
@@ -682,7 +742,7 @@ func apply_upgrades_and_costume() -> void:
 		if not _slot_tex.has(key):
 			_slot_tex[key] = _factory.create_slot_costume_texture(slot, id)
 		layer.texture = _slot_tex[key]
-		layer.visible = true
+		layer.visible = not (slot == "outfit" and is_forest())   # 옷 레이어는 수영 자세용 → 숲 직립 자세에선 숨김
 	_sync_layers()
 	if changed and _applied_once:
 		play_dressup_reaction()
@@ -711,6 +771,8 @@ func _sync_layers() -> void:
 
 ## 도구의 현재 강화 레벨 ("harpoon" / "net")
 func tool_level(kind: String) -> int:
+	if kind == "bugnet":
+		kind = "net"
 	return clampi(int(_save.get_level(kind)), 1, 3) if _save else 1
 
 
@@ -805,6 +867,8 @@ func _process(delta: float) -> void:
 		_update_swim(delta)
 		if is_forest():
 			_apply_walk_motion(delta)
+	elif _entering and is_forest():
+		_apply_walk_motion(delta, 1.0)            # 숲길 입장: 총총 걸어 들어간다
 	elif not _entering:
 		_rest_on_boat(delta)
 	_update_effects(delta)
@@ -831,7 +895,9 @@ func _update_swim(delta: float) -> void:
 	if position.y <= top_y and velocity.y < 0.0:
 		velocity.y = 0.0
 
-	if hovering:
+	if hovering and is_forest():
+		pass                                      # 숲: 자세는 _apply_walk_motion 이 똑바로 고정
+	elif hovering:
 		# 방향은 그대로 두고, 몸은 천천히 수평으로 돌아와 둥실거린다
 		_sprite.rotation = lerp_angle(_sprite.rotation, 0.0, minf(1.0, 3.0 * delta))
 	else:
@@ -841,8 +907,8 @@ func _update_swim(delta: float) -> void:
 		elif velocity.x < -8.0:
 			facing = -1.0
 		_sprite.flip_h = facing < 0.0
-		# 몸체 기울기: 아래로 갈 때 머리를 숙이고 위로 갈 때 든다 (최대 ±15도)
-		var tilt := clampf(velocity.y / (MAX_SPEED * speed_mult), -1.0, 1.0) * MAX_TILT * facing
+		# 몸체 기울기: 아래로 갈 때 머리를 숙이고 위로 갈 때 든다 (최대 ±15도) — 숲은 기울지 않는다
+		var tilt := 0.0 if is_forest() else clampf(velocity.y / (MAX_SPEED * speed_mult), -1.0, 1.0) * MAX_TILT * facing
 		_sprite.rotation = lerp_angle(_sprite.rotation, tilt, minf(1.0, 8.0 * delta))
 	# 헤엄치지 않을 때는 살짝 둥실거린다
 	var idle := 1.0 - clampf(velocity.length() / 40.0, 0.0, 1.0)
@@ -851,9 +917,10 @@ func _update_swim(delta: float) -> void:
 
 ## 숲 모드: 기울기 대신 걷는 속도에 맞춰 총총 위아래로 튀고, 쉴 땐 살짝 숨 쉬듯 들썩인다.
 ## (_update_swim 이 정한 좌우 방향·위치·데드존은 그대로 쓰고 몸 자세만 덮어쓴다)
-func _apply_walk_motion(delta: float) -> void:
-	_sprite.rotation = lerp_angle(_sprite.rotation, 0.0, minf(1.0, 12.0 * delta))
-	var move := clampf(velocity.length() / 60.0, 0.0, 1.0)
+func _apply_walk_motion(_delta: float, move_override: float = -1.0) -> void:
+	_sprite.rotation = 0.0                        # 수영 기울기 없이 항상 똑바로 선 자세
+	_sprite.flip_h = facing < 0.0
+	var move := move_override if move_override >= 0.0 else clampf(velocity.length() / 60.0, 0.0, 1.0)
 	var hop := -absf(sin(_time * HOP_FREQ)) * HOP_HEIGHT * move
 	var breathe := sin(_time * 2.2) * 1.0 * (1.0 - move)
 	_sprite.position.y = roundf(hop + breathe)
@@ -900,7 +967,7 @@ func _update_effects(delta: float) -> void:
 
 ## 숲 모드: 걷는 동안 뒷발 쪽에서 풀잎·흙먼지·반짝이가 톡톡 튀어 오르다 떨어진다.
 func _update_dust(delta: float) -> void:
-	if is_forest() and is_diving and velocity.length() > 25.0:
+	if is_forest() and ((is_diving and velocity.length() > 25.0) or _entering):
 		_dust_timer -= delta
 		if _dust_timer <= 0.0:
 			_dust_timer = DUST_INTERVAL * randf_range(0.7, 1.3)

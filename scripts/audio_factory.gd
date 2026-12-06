@@ -234,6 +234,25 @@ func create_capture_sound() -> AudioStreamWAV:
 	return _synth(0.75, chime)
 
 
+## 숲 출발·보물 바구니: 살랑이는 산들바람(부드러운 노이즈) 위로 맑은 윈드차임이 또르르.
+func create_forest_chime_sound() -> AudioStreamWAV:
+	var notes := [[0.05, 1318.5], [0.16, 1760.0], [0.27, 1568.0], [0.38, 2093.0], [0.5, 2637.0]]
+	var lp := [0.0]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var breeze := func(t: float) -> float:
+		lp[0] = lerpf(lp[0], rng.randf_range(-1.0, 1.0), 0.04)          # 저역 통과 → 바람 소리
+		var s: float = lp[0] * 0.5 * sin(PI * clampf(t / 1.1, 0.0, 1.0))
+		for n in notes:
+			var lt: float = t - float(n[0])
+			if lt < 0.0:
+				continue
+			var f: float = n[1]
+			s += (sin(TAU * f * lt) + 0.25 * sin(TAU * f * 2.76 * lt)) * minf(1.0, lt / 0.003) * exp(-lt * 4.5) * 0.17
+		return s
+	return _synth(1.1, breeze)
+
+
 ## "통~" — 오답 튕김. 낮은 음이 고무공처럼 살짝 올라가며 떨리다(비브라토) 잦아든다.
 func create_bounce_sound() -> AudioStreamWAV:
 	var phase := [0.0]

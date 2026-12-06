@@ -526,10 +526,12 @@ func _spawn_chest() -> void:
 		_chest.queue_free()
 	if _chest_tex.is_empty():
 		var f := PixelArtFactory.new()
-		_chest_tex = {"closed": f.create_chest_texture(false), "open": f.create_chest_texture(true)}
+		_chest_tex = {"closed": f.create_chest_texture(false), "open": f.create_chest_texture(true),
+			"forest_closed": f.create_basket_texture(false), "forest_open": f.create_basket_texture(true)}
+	var pre := "forest_" if is_forest() else ""        # 숲: 리본 달린 피크닉 보물 바구니
 	_chest = Sprite2D.new()
-	_chest.name = "TreasureChest"
-	_chest.texture = _chest_tex["closed"]
+	_chest.name = "TreasureBasket" if is_forest() else "TreasureChest"
+	_chest.texture = _chest_tex[pre + "closed"]
 	_chest.position = Vector2(roundf(_spawn_rng.randf_range(120.0, active_bounds.end.x - 120.0)),
 			active_bounds.end.y - 32.0)
 	_chest.set_meta("opened", false)
@@ -544,7 +546,12 @@ func open_chest(chest: Node2D) -> void:
 		return
 	chest.set_meta("opened", true)
 	chest.remove_from_group(CHEST_GROUP)
-	(chest as Sprite2D).texture = _chest_tex["open"]
+	var forest := is_forest()
+	(chest as Sprite2D).texture = _chest_tex["forest_open" if forest else "open"]
+	if forest:
+		CatDiver.burst_leaves(chest.global_position + Vector2(0, -8), self)
+		if _diver:
+			_diver.play_chime()                       # 산들바람 차임
 	var p := CPUParticles2D.new()
 	p.one_shot = true
 	p.explosiveness = 1.0
@@ -561,7 +568,7 @@ func open_chest(chest: Node2D) -> void:
 	chest.add_child(p)
 	p.position = Vector2(0, -6)
 	p.emitting = true
-	if _diver:
+	if _diver and not forest:
 		_diver.play_feedback(true, "")              # "띠링" (발음 없음)
 	_chest_pearls += 1
 	course_pearls += 1
@@ -583,20 +590,38 @@ func spawn_word_creatures(word_data: Dictionary, center: Vector2 = CatDiver.DIVE
 	var choices: Array = round_data.get("choices", [])
 	var placed: Array[Vector2] = []
 	var out: Array[LetterCreature] = []
-	var rock_spots := _rock_tops_near(center, guide)
+	var forest := is_forest()
+	var rock_spots: Array[Vector2] = []
+	if not forest:
+		rock_spots = _rock_tops_near(center, guide)
 	for i in choices.size():
 		var ch: Dictionary = choices[i]
 		var bottom := i % 2 == 1
 		var pos := _find_spawn_spot(center, placed, rock_spots if bottom else [], guide)
+		if forest:
+			pos = _forest_layer_spot(pos, center, bottom)
 		placed.append(pos)
 		var c := LetterCreature.new()
 		c.creature_type = "bottom" if bottom else "floating"
 		c.syllable = ch.syllable
 		c.is_correct = ch.correct
+		c.forest = forest
 		c.position = pos
 		_creature_layer.add_child(c)
 		out.append(c)
 	return out
+
+
+## 숲: 나비는 중·상층(공중), 다람쥐는 중·하단으로 — center 기준 위아래로 뒤집어 거리는 유지한다.
+func _forest_layer_spot(p: Vector2, center: Vector2, bottom: bool) -> Vector2:
+	var low := p.y > center.y
+	if low != bottom and absf(p.y - center.y) > 1.0:
+		var flipped := Vector2(p.x, 2.0 * center.y - p.y)
+		if _is_safe(flipped):
+			return flipped.round()
+	if bottom:
+		p.y = maxf(p.y, lerpf(safe_rect().position.y, safe_rect().end.y, 0.4))
+	return clamp_safe(p).round()
 
 
 func clear_word_creatures() -> void:
@@ -802,7 +827,34 @@ func _draw_forest(view: Rect2) -> void:
 	_draw_forest_rays(view)
 	_draw_forest_life(view)
 	_draw_forest_floor(view)
-	_draw_boat(view)
+	_draw_trail_entrance(view)                  # 숲에는 보트 대신 오솔길 입구 아치
+
+
+## 숲길 입구: 넝쿨 감긴 나무 아치 + 표지판 (다이버가 여기서 숲으로 걸어 들어간다)
+func _draw_trail_entrance(view: Rect2) -> void:
+	var base := Vector2(CatDiver.TRAIL_START.x, CatDiver.TRAIL_START.y + 28.0)   # 발밑
+	if not view.intersects(Rect2(base.x - 60.0, base.y - 110.0, 140.0, 120.0)):
+		return
+	var wood := Color("7a4a22")
+	var wood_l := Color("a0652f")
+	var vine := Color("3f8a45")
+	_bc(base, -9, -22, 2, 22, wood)                  # 왼쪽·오른쪽 기둥
+	_bc(base, -9, -22, 1, 22, wood_l)
+	_bc(base, 7, -22, 2, 22, wood)
+	_bc(base, 7, -22, 1, 22, wood_l)
+	_bc(base, -10, -24, 20, 2, wood)                 # 가로 들보
+	_bc(base, -8, -26, 16, 2, wood_l)
+	for k in range(-9, 10, 3):                       # 넝쿨·꽃
+		_bc(base, k, -23 + absi(k) % 2, 1, 2, vine)
+		if k % 2 == 0:
+			_bc(base, k, -21, 1, 1, Color("ff8fc8"))
+	for y in range(-20, 0, 4):
+		_bc(base, -8 + (absi(y) >> 2) % 2, y, 1, 2, vine)
+		_bc(base, 8 - (absi(y) >> 2) % 2, y, 1, 2, vine)
+	_bc(base, 11, -10, 1, 10, wood)                  # 표지판
+	_bc(base, 10, -14, 8, 4, wood_l)
+	_bc(base, 11, -13, 6, 1, Color("f2e6c9"))
+	_bc(base, 11, -11, 4, 1, Color("f2e6c9"))
 
 
 func _draw_forest_backdrop(view: Rect2) -> void:

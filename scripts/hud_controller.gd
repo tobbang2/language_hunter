@@ -51,7 +51,7 @@ const FONT_S := 12
 const FONT_L := 24
 const RETURN_SIZE := Vector2(90, 30)
 const TOOL_SIZE := Vector2(160, 32)
-const TOOL_NAMES := {"harpoon": "버블 작살", "net": "무지개 뜰채"}
+const TOOL_NAMES := {"harpoon": "버블 작살", "net": "무지개 뜰채", "bugnet": "잠자리채"}
 const PANEL_SIZE := Vector2(560, 340)
 const TAB_SIZE := Vector2(132, 36)
 const TAB_NAMES := ["출항 준비", "단어 도감", "상점·친구"]
@@ -218,7 +218,7 @@ func _ready() -> void:
 		_world.word_completed.connect(_on_word_completed)
 		_world.course_completed.connect(_on_course_completed)
 		_world.treasure_found.connect(func(n: int) -> void:
-			_show_banner("보물 발견! 진주 +%d" % n, FONT_L)
+			_show_banner(("숲속 보물 발견! 진주 +%d" if OceanWorld.current_theme.theme_id == "forest" else "보물 발견! 진주 +%d") % n, FONT_L)
 			_refresh_word_panel())
 	if _save:
 		_save.pearls_changed.connect(func(_t: int) -> void: _refresh_pearl_label())
@@ -516,7 +516,8 @@ func _on_return_pressed() -> void:
 
 func _build_tool_badge() -> void:
 	var f := PixelArtFactory.new()
-	_tool_icons = {"harpoon": f.create_harpoon_texture(), "net": f.create_net_texture()}
+	_tool_icons = {"harpoon": f.create_harpoon_texture(), "net": f.create_net_texture(),
+		"bugnet": f.create_butterfly_net_texture()}
 	var s := _screen_size()
 	_tool_badge = Control.new()
 	_tool_badge.size = TOOL_SIZE
