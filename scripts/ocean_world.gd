@@ -115,6 +115,7 @@ var course_pearls := 0             # 이번 탐험에서 얻은 진주 (단어�
 var course_done := false
 var _reward_pending := 0
 var _used_words: Array[String] = []
+var last_word_was_new := false     # 방금 완성한 단어가 처음 얻은 단어인지 (HUD 안내용)
 var _new_words := 0                # 이번 탐험에서 새로 도감에 등록한 단어 수
 # 장식 중층 생물 (터치 판정 없음 — _draw 로만 그린다) {kind, tex, pos, base_y, dir, speed, phase}
 const DECOR_KINDS := ["fish", "turtle", "seahorse", "ray", "clownfish", "fish"]
@@ -351,8 +352,10 @@ func _on_tool_hit(c: LetterCreature, _tool: String) -> void:
 ## 남은 단어가 있으면 다음 단어를 스폰하고, 목표를 채웠으면 완주(진주 정산 대기).
 func _on_word_completed() -> void:
 	var word: String = current_round.word
+	last_word_was_new = false
 	if _save and _save.unlock_word(word):           # 도감 등록 + 즉시 저장 (새 단어면 true)
 		_new_words += 1
+		last_word_was_new = true
 	words_done += 1
 	course_pearls += 1                              # 단어 패널의 진주 아이콘 (완성한 단어 수)
 	for c in get_tree().get_nodes_in_group(LetterCreature.GROUP):

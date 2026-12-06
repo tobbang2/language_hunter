@@ -96,6 +96,8 @@ var is_attacking := false
 ## 입력 없이 가만히 있은 시간 (OceanWorld 가 5초 넘으면 길잡이 황금 기포를 띄운다)
 var idle_time := 0.0
 var _hints: Array[Dictionary] = []     # 길잡이 황금 기포 {pos, vel, t, delay}
+var _en_voice := ""
+var _voice_player: AudioStreamPlayer
 var _speak_token := 0                  # 연속 발음 요청 중 마지막 것만 말하기
 var _tool_tween: Tween
 var _tool_kind := ""
@@ -529,14 +531,25 @@ func play_feedback(correct: bool, syllable: String) -> void:
 	speak_syllable(syllable)
 
 
-## 음절(또는 짧은 낱말)만 한국어 TTS 로 또렷하게 읽는다. 음성 엔진이 없으면 조용히 넘어간다.
-func speak_syllable(text: String) -> void:
-	if text.is_empty() or not _tts_available():
+## 음절(또는 낱말)을 읽는다. lang: "ko" / "en".
+## 1) res://audio/<lang>/<text>.ogg|.mp3 가 있으면 그 음성 파일을 재생하고, 2) 없으면 TTS 로 읽는다.
+## 음성 엔진이 없으면 조용히 넘어간다.
+func speak_syllable(text: String, lang: String = "ko") -> void:
+	if text.is_empty():
 		return
-	if _ko_voice == "":
-		_ko_voice = _find_korean_voice()      # 웹은 음성 목록이 늦게 채워질 수 있어 다시 찾는다
-		if _ko_voice == "":
+	if _play_voice_file(text, lang):
+		return
+	if not _tts_available():
+		return
+	var voice := _ko_voice if lang == "ko" else _en_voice
+	if voice == "":
+		voice = _find_voice(lang)             # 웹은 음성 목록이 늦게 채워질 수 있어 다시 찾는다
+		if voice == "":
 			return
+		if lang == "ko":
+			_ko_voice = voice
+		else:
+			_en_voice = voice
 	# 앞소리 잘림 보정: 이전 발음을 끊고 아주 잠깐 쉰 뒤, 앞에 공백을 하나 붙여 읽는다.
 	# 빠르게 연달아 부르면 마지막 요청만 말한다.
 	DisplayServer.tts_stop()
@@ -545,7 +558,25 @@ func speak_syllable(text: String) -> void:
 	await get_tree().create_timer(SPEAK_LEAD).timeout
 	if token != _speak_token:
 		return
-	DisplayServer.tts_speak(" " + text, _ko_voice, 100, 1.05, 0.85)
+	DisplayServer.tts_speak(" " + text, voice, 100, 1.05, 0.85)
+
+
+## 준비된 음성 파일(res://audio/<lang>/<text>.ogg|.mp3)이 있으면 재생하고 true.
+func _play_voice_file(text: String, lang: String) -> bool:
+	for ext in ["ogg", "mp3"]:
+		var path := "res://audio/%s/%s.%s" % [lang, text, ext]
+		if ResourceLoader.exists(path):
+			var stream := load(path) as AudioStream
+			if stream == null:
+				continue
+			if _voice_player == null:
+				_voice_player = _make_player(stream, 0.0)
+			DisplayServer.tts_stop()
+			_speak_token += 1                 # 대기 중인 TTS 요청 취소
+			_voice_player.stream = stream
+			_voice_player.play()
+			return true
+	return false
 
 
 ## iPad 사파리는 사용자 터치 안에서 한 번 말해야 음성 엔진이 풀린다 — [잠수 시작!] 순간에 빈 문장으로 깨워 둔다.
@@ -660,9 +691,13 @@ func _tts_available() -> bool:
 
 
 func _find_korean_voice() -> String:
+	return _find_voice("ko")
+
+
+func _find_voice(lang: String) -> String:
 	if not _tts_available():
 		return ""
-	var voices := DisplayServer.tts_get_voices_for_language("ko")
+	var voices := DisplayServer.tts_get_voices_for_language(lang)
 	return voices[0] if voices.size() > 0 else ""
 
 

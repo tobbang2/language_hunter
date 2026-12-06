@@ -56,7 +56,7 @@ const PANEL_SIZE := Vector2(560, 340)
 const TAB_SIZE := Vector2(132, 36)
 const TAB_NAMES := ["출항 준비", "단어 도감", "상점·친구"]
 const PAGE_Y := 54                         # 탭 아래 내용 영역 시작
-const DEX_CARD := Vector2(124, 78)
+const DEX_CARD := Vector2(124, 100)
 # 상점
 const EQUIP_CARD := Vector2(160, 112)
 const COSTUME_CARD := Vector2(104, 120)
@@ -137,7 +137,13 @@ var _tab := 0
 var _dex_cards := {}                    # 단어 → Button
 var _dex_headers := {}                  # tier → Label
 var _dex_flash := {}                    # 단어 → 남은 반짝임 시간
-var _dex_icons := {}                    # "jelly"/"clam"/"bubble" → ImageTexture
+var _dex_icons := {}                    # 단어 → 28x28 그림 ImageTexture
+var _dex_halo := {}                     # 단어 → 흰 스티커 테두리 실루엣
+var _dex_dark := {}                     # 단어 → 검은 실루엣 (미획득)
+var _dex_lang := "ko"                   # 카드를 누르면 들려줄 발음: "ko" / "en"
+var _dex_lang_btns := {}                # "ko"/"en" → Button
+var _dex_count_label: Label
+var _dex_shake := {}                    # 단어 → 흔들림 Tween
 var _shop_equip := {}                   # type → {card, btn, btn_label, lv, desc}
 var _shop_costume := {}                 # id → {card, btn, btn_label}
 var _shop_tex := {}                     # "cat" / costume id / "harpoon" / "net" → ImageTexture
@@ -641,7 +647,10 @@ func _build_banner() -> void:
 
 func _on_word_completed(word: String, _word_no: int, _goal: int) -> void:
 	_refresh_word_panel()
-	_show_banner("%s 완성!" % word, 48)
+	if _world and _world.last_word_was_new:
+		_show_banner("%s 완성!\n새 스티커 도감 등록!" % word, FONT_L)
+	else:
+		_show_banner("%s 완성!" % word, 48)
 
 
 ## 화면 가운데 위쪽 목재 축하 배너 (뿅 커졌다가 1.2초 뒤 사라짐)
@@ -829,11 +838,33 @@ func _build_launch_page(page: Control) -> void:
 ## [단어 도감]: 단계별 머리말 + 4열 카드 그리드 (세로 스크롤)
 func _build_dex_page(page: Control) -> void:
 	var f := PixelArtFactory.new()
-	_dex_icons = {"jelly": f.create_jellyfish_texture(), "clam": f.create_clam_texture(),
-		"bubble": f.create_letter_orb_texture()}
+	for w in WordDatabase.WORDS:
+		var key: String = w.word
+		var tex := f.create_word_icon(key)
+		_dex_icons[key] = tex
+		_dex_halo[key] = f.create_silhouette(tex, Color.WHITE, 1)
+		_dex_dark[key] = f.create_silhouette(tex, Color("0b1624"), 0)
+	# 머리줄: 수집 개수 + [한글 발음] / [영어 발음] 전환
+	_dex_count_label = _make_label("", FONT_L, Color("fff27a"), C_WOOD_EDGE, 5)
+	_dex_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_dex_count_label.position = Vector2(14, 0)
+	_dex_count_label.size = Vector2(190, 30)
+	page.add_child(_dex_count_label)
+	for i in 2:
+		var lang: String = ["ko", "en"][i]
+		var tb := _make_button(Vector2(116, 28))
+		tb.position = Vector2(PANEL_SIZE.x - 12 - 116 * 2 - 6 + i * 122, 1)
+		tb.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+		tb.draw.connect(_draw_lang_toggle.bind(tb, lang))
+		tb.pressed.connect(_set_dex_lang.bind(lang))
+		var lb := _make_label("한글 발음" if lang == "ko" else "영어 발음", FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
+		lb.size = Vector2(116, 28)
+		tb.add_child(lb)
+		page.add_child(tb)
+		_dex_lang_btns[lang] = tb
 	var scroll := ScrollContainer.new()
-	scroll.position = Vector2(12, 0)
-	scroll.size = Vector2(PANEL_SIZE.x - 24, page.size.y - 10)
+	scroll.position = Vector2(12, 34)
+	scroll.size = Vector2(PANEL_SIZE.x - 24, page.size.y - 44)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	page.add_child(scroll)
 	var box := VBoxContainer.new()
@@ -860,6 +891,10 @@ func _build_dex_page(page: Control) -> void:
 			var lb := _make_label("", FONT_L, Color.WHITE, Color.BLACK, 0)
 			lb.size = DEX_CARD
 			card.add_child(lb)
+			var en := _make_label("", FONT_S, Color("2a5a6a"), Color.BLACK, 0)   # 영어 단어 (획득 시)
+			en.position = Vector2(0, 82)
+			en.size = Vector2(DEX_CARD.x, 16)
+			card.add_child(en)
 			grid.add_child(card)
 			_dex_cards[word] = card
 
@@ -1415,46 +1450,67 @@ func _is_unlocked(word: String) -> bool:
 
 
 func _refresh_dex() -> void:
+	var total_got := 0
 	for tier in _dex_headers:
 		var words := WordDatabase.get_words(tier)
 		var got := 0
 		for w in words:
 			if _is_unlocked(w.word):
 				got += 1
+		total_got += got
 		(_dex_headers[tier] as Label).text = "%s   (%d / %d)" % [WordDatabase.TIER_NAMES[tier], got, words.size()]
+	var total := WordDatabase.get_words().size()
+	if _dex_count_label:
+		_dex_count_label.text = "도감 %d / %d" % [total_got, total]
+	if _tab_btns.size() > 1:                       # 상단 탭에도 수집 개수를 보여 준다
+		(_tab_btns[1].get_child(0) as Label).text = "도감 %d/%d" % [total_got, total]
 	for word: String in _dex_cards:
 		var card: Button = _dex_cards[word]
 		var lb: Label = card.get_child(0)
+		var en: Label = card.get_child(1)
 		if _is_unlocked(word):
 			lb.text = word
-			lb.position = Vector2(0, 38)
-			lb.size = Vector2(DEX_CARD.x, 36)
+			lb.position = Vector2(0, 56)
+			lb.size = Vector2(DEX_CARD.x, 28)
 			lb.add_theme_color_override("font_color", Color("0e3a4a"))
+			en.text = WordDatabase.english_for(word)
 		else:
-			lb.text = "?"
-			lb.position = Vector2.ZERO
-			lb.size = DEX_CARD
+			lb.text = "???"
+			lb.position = Vector2(0, 62)
+			lb.size = Vector2(DEX_CARD.x, 28)
 			lb.add_theme_color_override("font_color", Color("5a6a80"))
+			en.text = ""
 		card.queue_redraw()
 
 
 func _draw_dex_card(card: Button, word: String) -> void:
 	var w := int(DEX_CARD.x)
 	var h := int(DEX_CARD.y)
+	var ix := roundi((w - 56) * 0.5)
 	if _is_unlocked(word):
 		var tier: int = WordDatabase.get_word(word).tier
 		_px(card, 0, 0, w, h, Color("16424a"))
 		_px(card, 2, 2, w - 4, h - 4, C_SLOT_DONE if tier % 2 == 1 else Color("a8e6ff"))
 		_px(card, 2, 2, w - 4, 3, C_SLOT_DONE_HI)
-		var tex: Texture2D = _dex_icons.get(WordDatabase.icon_for(word))
-		if tex:
-			card.draw_texture(tex, Vector2(roundf((w - tex.get_width()) * 0.5), 4 + roundf((32 - tex.get_height()) * 0.5)))
+		# 흰 스티커 테두리 + 컬러 도트 그림 (28x28 을 2배로)
+		var halo: Texture2D = _dex_halo.get(word)
+		var tex: Texture2D = _dex_icons.get(word)
+		if halo and tex:
+			card.draw_texture_rect(halo, Rect2(ix - 2, 4, 60, 60), false)
+			card.draw_texture_rect(tex, Rect2(ix, 6, 56, 56), false)
+		# 스피커 아이콘 (오른쪽 위)
+		_px(card, w - 18, 10, 3, 6, Color("16424a"))
+		_px(card, w - 15, 8, 3, 10, Color("16424a"))
+		_px(card, w - 12, 6, 2, 14, Color("16424a"))
+		_px(card, w - 8, 9, 2, 8, Color("16424a"))
+		_px(card, w - 6, 7, 2, 12, Color("16424a"))
 	else:
-		# 미해금: 어두운 실루엣 + 잔물결
+		# 미획득: 어두운 카드 + 검은 실루엣
 		_px(card, 0, 0, w, h, C_SLOT_EDGE)
 		_px(card, 2, 2, w - 4, h - 4, C_SLOT_LATER)
-		for i in 3:
-			_px(card, 12 + i * 36, h - 12, 16, 2, Color(1, 1, 1, 0.06))
+		var dark: Texture2D = _dex_dark.get(word)
+		if dark:
+			card.draw_texture_rect(dark, Rect2(ix, 6, 56, 56), false)
 	var fl: float = _dex_flash.get(word, 0.0)
 	if fl > 0.0:
 		_px(card, 2, 2, w - 4, h - 4, Color(1, 1, 1, fl * 0.5))
@@ -1467,15 +1523,45 @@ func _draw_dex_card(card: Button, word: String) -> void:
 
 ## 해금된 카드를 터치하면 반짝이며 통통 튀고, 그 단어를 크게 읽어 준다.
 func _on_dex_card_pressed(card: Button, word: String) -> void:
+	card.pivot_offset = card.size * 0.5
 	if not _is_unlocked(word):
+		# 미획득: 살짝 흔들리며 안내
+		if _dex_shake.has(word) and (_dex_shake[word] as Tween).is_valid():
+			(_dex_shake[word] as Tween).kill()
+		card.rotation = 0.0
+		var sh := create_tween()
+		_dex_shake[word] = sh
+		for ang in [0.08, -0.08, 0.05, -0.05, 0.0]:
+			sh.tween_property(card, "rotation", ang, 0.06)
+		_show_banner("바다에서 단어를 잡아보세요!", FONT_L)
 		return
 	if _diver:
-		_diver.speak_syllable(word)
+		if _dex_lang == "en" and WordDatabase.english_for(word) != "":
+			_diver.speak_syllable(WordDatabase.english_for(word), "en")
+		else:
+			_diver.speak_syllable(word, "ko")
 	_dex_flash[word] = 0.7
-	card.pivot_offset = card.size * 0.5
 	card.scale = Vector2(1.18, 1.18)
 	var tw := create_tween()
 	tw.tween_property(card, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+
+func _set_dex_lang(lang: String) -> void:
+	_dex_lang = lang
+	for k in _dex_lang_btns:
+		(_dex_lang_btns[k] as Button).queue_redraw()
+
+
+func _draw_lang_toggle(b: Button, lang: String) -> void:
+	var on := _dex_lang == lang
+	var w := int(b.size.x)
+	var h := int(b.size.y)
+	var dy := 1 if b.get_draw_mode() == BaseButton.DRAW_PRESSED else 0
+	if on:
+		_px(b, -2, -2 + dy, w + 4, h + 4, C_GOLD)
+	_px(b, 0, dy, w, h, C_WOOD_EDGE)
+	_px(b, 1, 1 + dy, w - 2, h - 2, C_CARD_ON if on else C_CARD)
+	_px(b, 1, h - 3 + dy, w - 2, 2, C_CARD_SHADE)
 
 
 func _update_dex_flash(delta: float) -> void:

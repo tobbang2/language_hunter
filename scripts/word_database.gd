@@ -33,6 +33,15 @@ const WORDS: Array[Dictionary] = [
 ]
 
 
+## 영어 단어 (도감의 영어 발음·표기용). 새 단어를 추가할 때 여기에도 적으면 되고, 없으면 한글만 보인다.
+const ENGLISH := {
+	"가": "Shore", "나": "Me", "다": "All", "소": "Cow", "물": "Water", "배": "Boat",
+	"바다": "Sea", "고래": "Whale", "상어": "Shark", "문어": "Octopus", "조개": "Clam",
+	"새우": "Shrimp", "게살": "Crab", "거북": "Turtle",
+	"가오리": "Ray", "해파리": "Jellyfish", "바지락": "Cockle", "소라게": "Hermit Crab",
+	"달팽이": "Snail", "복어찜": "Puffer Stew",
+}
+
 const TIER_NAMES := {1: "1단계 · 한 글자", 2: "2단계 · 두 글자", 3: "3단계 · 세 글자·받침"}
 ## 도감 카드 아이콘: 그 단어를 나타내는 생물 도트가 있으면 그것, 없으면 바다 방울("bubble")
 const ICONS := {"해파리": "jelly", "조개": "clam", "바지락": "clam"}
@@ -40,6 +49,11 @@ const ICONS := {"해파리": "jelly", "조개": "clam", "바지락": "clam"}
 
 static func icon_for(word: String) -> String:
 	return ICONS.get(word, "bubble")
+
+
+## 영어 단어. 등록이 없으면 빈 문자열.
+static func english_for(word: String) -> String:
+	return ENGLISH.get(word, "")
 
 
 ## 단어 문자열로 항목을 찾는다. 없으면 빈 Dictionary.
