@@ -63,6 +63,7 @@ signal words_changed(unlocked: Array[String])
 signal upgrades_changed(levels: Dictionary)
 signal costume_changed(equipped: Dictionary, unlocked: Array[String])
 signal character_changed(char_id: String)
+signal learning_lang_changed(lang: String)
 ## 테마 세트가 새로 완성됨 (보너스 진주는 이미 지급된 뒤)
 signal sets_completed(set_ids: Array[String])
 
@@ -75,6 +76,7 @@ var upgrade_levels: Dictionary = DEFAULT_UPGRADES.duplicate()
 var unlocked_costumes: Array[String] = ["none"]
 var completed_sets: Array[String] = []        # 보너스를 받은 테마 세트
 var is_muted := false                         # 전체 소리 끔 (Master 버스)
+var learning_lang: String = "ko"              # 탐험 학습 언어: "ko" 한글 / "en" 영어 (도감 해금은 같은 단어 id)
 
 
 func _ready() -> void:
@@ -245,6 +247,15 @@ func set_muted(m: bool) -> void:
 	save_data()
 
 
+## 학습 언어 전환 ("ko" / "en"). 바뀌면 즉시 저장.
+func set_learning_lang(lang: String) -> void:
+	if lang not in ["ko", "en"] or lang == learning_lang:
+		return
+	learning_lang = lang
+	save_data()
+	learning_lang_changed.emit(learning_lang)
+
+
 func select_character(char_id: String) -> bool:
 	if not CHARACTERS.has(char_id):
 		return false
@@ -267,6 +278,7 @@ func save_data() -> bool:
 		"unlocked_costumes": unlocked_costumes,
 		"completed_sets": completed_sets,
 		"is_muted": is_muted,
+		"learning_lang": learning_lang,
 	}
 	var tmp := save_path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
@@ -311,6 +323,7 @@ func load_data() -> void:
 				unlocked_costumes.append(c)
 	# 테마 세트: 구버전 세이브에는 없다 → []. 모르는 세트 id 는 버린다.
 	is_muted = bool(d.get("is_muted", false))
+	learning_lang = "en" if str(d.get("learning_lang", "ko")) == "en" else "ko"
 	completed_sets.clear()
 	var sets: Variant = d.get("completed_sets", [])
 	if sets is Array:

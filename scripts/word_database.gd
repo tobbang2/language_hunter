@@ -1,95 +1,96 @@
 class_name WordDatabase
 extends RefCounted
-## 유아용 한글 학습 단어 20개 (3단계 난이도).
-## 각 항목: {word, syllables(정답 음절 순서), distractors(헷갈리기 쉬운 방해 음절), tier, theme("ocean"/"forest"/"all")}
+## 유아용 한/영 학습 단어 76개 (3단계 난이도). 단어 id = "word"(한글) — 한/영 어느 모드로 완성해도 같은 도감 카드.
+## 각 항목: {word, syllables(정답 음절 순서), distractors?(방해 음절, 없으면 자동), tier, theme("ocean"/"forest"/"all"),
+##          en(영어 표기), en_syllables(영어 탐험용 대문자 철자)}
 ## 한 판(라운드)에 나오는 생물은 ROUND_SIZE 마리 = 정답 음절 + 부족한 만큼의 방해 음절.
 
 const ROUND_SIZE := 6
 
 const WORDS: Array[Dictionary] = [
 	# ── 1단계: 단일 음절 (방해 음절 5개) ──
-	{"word": "가", "syllables": ["가"], "distractors": ["나", "다", "카", "마", "자"], "tier": 1, "theme": "all"},
-	{"word": "나", "syllables": ["나"], "distractors": ["가", "다", "라", "마", "너"], "tier": 1, "theme": "all"},
-	{"word": "다", "syllables": ["다"], "distractors": ["가", "나", "타", "라", "더"], "tier": 1, "theme": "all"},
-	{"word": "소", "syllables": ["소"], "distractors": ["수", "조", "고", "보", "오"], "tier": 1, "theme": "forest"},
-	{"word": "물", "syllables": ["물"], "distractors": ["불", "풀", "말", "문", "술"], "tier": 1, "theme": "all"},
-	{"word": "배", "syllables": ["배"], "distractors": ["베", "대", "매", "개", "바"], "tier": 1, "theme": "ocean"},
+	{"word": "가", "syllables": ["가"], "distractors": ["나", "다", "카", "마", "자"], "tier": 1, "theme": "all", "en": "Shore", "en_syllables": ["S", "H", "O", "R", "E"]},
+	{"word": "나", "syllables": ["나"], "distractors": ["가", "다", "라", "마", "너"], "tier": 1, "theme": "all", "en": "Me", "en_syllables": ["M", "E"]},
+	{"word": "다", "syllables": ["다"], "distractors": ["가", "나", "타", "라", "더"], "tier": 1, "theme": "all", "en": "All", "en_syllables": ["A", "L", "L"]},
+	{"word": "소", "syllables": ["소"], "distractors": ["수", "조", "고", "보", "오"], "tier": 1, "theme": "forest", "en": "Cow", "en_syllables": ["C", "O", "W"]},
+	{"word": "물", "syllables": ["물"], "distractors": ["불", "풀", "말", "문", "술"], "tier": 1, "theme": "all", "en": "Water", "en_syllables": ["W", "A", "T", "E", "R"]},
+	{"word": "배", "syllables": ["배"], "distractors": ["베", "대", "매", "개", "바"], "tier": 1, "theme": "ocean", "en": "Boat", "en_syllables": ["B", "O", "A", "T"]},
 	# ── 2단계: 2음절 낱말 (방해 음절 4개) ──
-	{"word": "바다", "syllables": ["바", "다"], "distractors": ["소", "물", "리", "고"], "tier": 2, "theme": "ocean"},
-	{"word": "고래", "syllables": ["고", "래"], "distractors": ["거", "대", "구", "라"], "tier": 2, "theme": "ocean"},
-	{"word": "상어", "syllables": ["상", "어"], "distractors": ["산", "장", "아", "여"], "tier": 2, "theme": "ocean"},
-	{"word": "문어", "syllables": ["문", "어"], "distractors": ["물", "눈", "오", "머"], "tier": 2, "theme": "ocean"},
-	{"word": "조개", "syllables": ["조", "개"], "distractors": ["주", "고", "게", "재"], "tier": 2, "theme": "ocean"},
-	{"word": "새우", "syllables": ["새", "우"], "distractors": ["세", "오", "사", "유"], "tier": 2, "theme": "ocean"},
-	{"word": "게살", "syllables": ["게", "살"], "distractors": ["개", "기", "사", "날"], "tier": 2, "theme": "ocean"},
-	{"word": "거북", "syllables": ["거", "북"], "distractors": ["고", "버", "부", "국"], "tier": 2, "theme": "ocean"},
+	{"word": "바다", "syllables": ["바", "다"], "distractors": ["소", "물", "리", "고"], "tier": 2, "theme": "ocean", "en": "Sea", "en_syllables": ["S", "E", "A"]},
+	{"word": "고래", "syllables": ["고", "래"], "distractors": ["거", "대", "구", "라"], "tier": 2, "theme": "ocean", "en": "Whale", "en_syllables": ["W", "H", "A", "L", "E"]},
+	{"word": "상어", "syllables": ["상", "어"], "distractors": ["산", "장", "아", "여"], "tier": 2, "theme": "ocean", "en": "Shark", "en_syllables": ["S", "H", "A", "R", "K"]},
+	{"word": "문어", "syllables": ["문", "어"], "distractors": ["물", "눈", "오", "머"], "tier": 2, "theme": "ocean", "en": "Octo", "en_syllables": ["O", "C", "T", "O"]},
+	{"word": "조개", "syllables": ["조", "개"], "distractors": ["주", "고", "게", "재"], "tier": 2, "theme": "ocean", "en": "Clam", "en_syllables": ["C", "L", "A", "M"]},
+	{"word": "새우", "syllables": ["새", "우"], "distractors": ["세", "오", "사", "유"], "tier": 2, "theme": "ocean", "en": "Shrimp", "en_syllables": ["S", "H", "R", "I", "M", "P"]},
+	{"word": "게살", "syllables": ["게", "살"], "distractors": ["개", "기", "사", "날"], "tier": 2, "theme": "ocean", "en": "Crab", "en_syllables": ["C", "R", "A", "B"]},
+	{"word": "거북", "syllables": ["거", "북"], "distractors": ["고", "버", "부", "국"], "tier": 2, "theme": "ocean", "en": "Turtle", "en_syllables": ["T", "U", "R", "T", "L", "E"]},
 	# ── 유아 맞춤: 동물·탈것·과일 ──
-	{"word": "사자", "syllables": ["사", "자"], "distractors": ["소", "아", "가", "차"], "tier": 2, "theme": "forest"},
-	{"word": "판다", "syllables": ["판", "다"], "distractors": ["반", "단", "파", "나"], "tier": 2, "theme": "forest"},
-	{"word": "하마", "syllables": ["하", "마"], "distractors": ["아", "바", "허", "다"], "tier": 2, "theme": "forest"},
-	{"word": "여우", "syllables": ["여", "우"], "distractors": ["오", "유", "어", "이"], "tier": 2, "theme": "forest"},
-	{"word": "오리", "syllables": ["오", "리"], "distractors": ["우", "이", "라", "아"], "tier": 2, "theme": "forest"},
-	{"word": "버스", "syllables": ["버", "스"], "distractors": ["보", "서", "사", "부"], "tier": 2, "theme": "forest"},
-	{"word": "택시", "syllables": ["택", "시"], "distractors": ["태", "씨", "식", "박"], "tier": 2, "theme": "forest"},
-	{"word": "보트", "syllables": ["보", "트"], "distractors": ["버", "도", "토", "부"], "tier": 2, "theme": "ocean"},
-	{"word": "기차", "syllables": ["기", "차"], "distractors": ["가", "자", "지", "카"], "tier": 2, "theme": "forest"},
-	{"word": "트럭", "syllables": ["트", "럭"], "distractors": ["터", "드", "덕", "탁"], "tier": 2, "theme": "forest"},
-	{"word": "사과", "syllables": ["사", "과"], "distractors": ["자", "고", "아", "파"], "tier": 2, "theme": "forest"},
-	{"word": "포도", "syllables": ["포", "도"], "distractors": ["보", "조", "토", "바"], "tier": 2, "theme": "forest"},
-	{"word": "딸기", "syllables": ["딸", "기"], "distractors": ["달", "빨", "리", "지"], "tier": 2, "theme": "forest"},
-	{"word": "수박", "syllables": ["수", "박"], "distractors": ["소", "북", "바", "우"], "tier": 2, "theme": "forest"},
-	{"word": "레몬", "syllables": ["레", "몬"], "distractors": ["래", "문", "리", "모"], "tier": 2, "theme": "forest"},
-	{"word": "망고", "syllables": ["망", "고"], "distractors": ["방", "마", "소", "공"], "tier": 2, "theme": "forest"},
+	{"word": "사자", "syllables": ["사", "자"], "distractors": ["소", "아", "가", "차"], "tier": 2, "theme": "forest", "en": "Lion", "en_syllables": ["L", "I", "O", "N"]},
+	{"word": "판다", "syllables": ["판", "다"], "distractors": ["반", "단", "파", "나"], "tier": 2, "theme": "forest", "en": "Panda", "en_syllables": ["P", "A", "N", "D", "A"]},
+	{"word": "하마", "syllables": ["하", "마"], "distractors": ["아", "바", "허", "다"], "tier": 2, "theme": "forest", "en": "Hippo", "en_syllables": ["H", "I", "P", "P", "O"]},
+	{"word": "여우", "syllables": ["여", "우"], "distractors": ["오", "유", "어", "이"], "tier": 2, "theme": "forest", "en": "Fox", "en_syllables": ["F", "O", "X"]},
+	{"word": "오리", "syllables": ["오", "리"], "distractors": ["우", "이", "라", "아"], "tier": 2, "theme": "forest", "en": "Duck", "en_syllables": ["D", "U", "C", "K"]},
+	{"word": "버스", "syllables": ["버", "스"], "distractors": ["보", "서", "사", "부"], "tier": 2, "theme": "forest", "en": "Bus", "en_syllables": ["B", "U", "S"]},
+	{"word": "택시", "syllables": ["택", "시"], "distractors": ["태", "씨", "식", "박"], "tier": 2, "theme": "forest", "en": "Taxi", "en_syllables": ["T", "A", "X", "I"]},
+	{"word": "보트", "syllables": ["보", "트"], "distractors": ["버", "도", "토", "부"], "tier": 2, "theme": "ocean", "en": "Boat", "en_syllables": ["B", "O", "A", "T"]},
+	{"word": "기차", "syllables": ["기", "차"], "distractors": ["가", "자", "지", "카"], "tier": 2, "theme": "forest", "en": "Train", "en_syllables": ["T", "R", "A", "I", "N"]},
+	{"word": "트럭", "syllables": ["트", "럭"], "distractors": ["터", "드", "덕", "탁"], "tier": 2, "theme": "forest", "en": "Truck", "en_syllables": ["T", "R", "U", "C", "K"]},
+	{"word": "사과", "syllables": ["사", "과"], "distractors": ["자", "고", "아", "파"], "tier": 2, "theme": "forest", "en": "Apple", "en_syllables": ["A", "P", "P", "L", "E"]},
+	{"word": "포도", "syllables": ["포", "도"], "distractors": ["보", "조", "토", "바"], "tier": 2, "theme": "forest", "en": "Grape", "en_syllables": ["G", "R", "A", "P", "E"]},
+	{"word": "딸기", "syllables": ["딸", "기"], "distractors": ["달", "빨", "리", "지"], "tier": 2, "theme": "forest", "en": "Berry", "en_syllables": ["B", "E", "R", "R", "Y"]},
+	{"word": "수박", "syllables": ["수", "박"], "distractors": ["소", "북", "바", "우"], "tier": 2, "theme": "forest", "en": "Melon", "en_syllables": ["M", "E", "L", "O", "N"]},
+	{"word": "레몬", "syllables": ["레", "몬"], "distractors": ["래", "문", "리", "모"], "tier": 2, "theme": "forest", "en": "Lemon", "en_syllables": ["L", "E", "M", "O", "N"]},
+	{"word": "망고", "syllables": ["망", "고"], "distractors": ["방", "마", "소", "공"], "tier": 2, "theme": "forest", "en": "Mango", "en_syllables": ["M", "A", "N", "G", "O"]},
 	# ── 3단계: 3음절 & 받침 (방해 음절 4개, 한 판에 3개 사용) ──
-	{"word": "가오리", "syllables": ["가", "오", "리"], "distractors": ["고", "우", "라", "나"], "tier": 3, "theme": "ocean"},
-	{"word": "해파리", "syllables": ["해", "파", "리"], "distractors": ["하", "퍼", "라", "개"], "tier": 3, "theme": "ocean"},
-	{"word": "바지락", "syllables": ["바", "지", "락"], "distractors": ["버", "자", "랑", "미"], "tier": 3, "theme": "ocean"},
-	{"word": "소라게", "syllables": ["소", "라", "게"], "distractors": ["수", "러", "개", "고"], "tier": 3, "theme": "ocean"},
-	{"word": "달팽이", "syllables": ["달", "팽", "이"], "distractors": ["돌", "펭", "니", "발"], "tier": 3, "theme": "forest"},
-	{"word": "복어찜", "syllables": ["복", "어", "찜"], "distractors": ["북", "오", "짐", "볶"], "tier": 3, "theme": "ocean"},
-	{"word": "호랑이", "syllables": ["호", "랑", "이"], "distractors": ["후", "동", "낭", "리"], "tier": 3, "theme": "forest"},
-	{"word": "코알라", "syllables": ["코", "알", "라"], "distractors": ["고", "말", "나", "아"], "tier": 3, "theme": "forest"},
-	{"word": "개구리", "syllables": ["개", "구", "리"], "distractors": ["게", "고", "나", "우"], "tier": 3, "theme": "forest"},
-	{"word": "자동차", "syllables": ["자", "동", "차"], "distractors": ["사", "종", "카", "타"], "tier": 3, "theme": "forest"},
-	{"word": "자전거", "syllables": ["자", "전", "거"], "distractors": ["사", "진", "고", "저"], "tier": 3, "theme": "forest"},
-	{"word": "비행기", "syllables": ["비", "행", "기"], "distractors": ["미", "향", "지", "배"], "tier": 3, "theme": "forest"},
-	{"word": "복숭아", "syllables": ["복", "숭", "아"], "distractors": ["북", "송", "어", "사"], "tier": 3, "theme": "forest"},
-	{"word": "바나나", "syllables": ["바", "나", "나"], "distractors": ["버", "다", "라", "가"], "tier": 3, "theme": "forest"},
+	{"word": "가오리", "syllables": ["가", "오", "리"], "distractors": ["고", "우", "라", "나"], "tier": 3, "theme": "ocean", "en": "Ray", "en_syllables": ["R", "A", "Y"]},
+	{"word": "해파리", "syllables": ["해", "파", "리"], "distractors": ["하", "퍼", "라", "개"], "tier": 3, "theme": "ocean", "en": "Jelly", "en_syllables": ["J", "E", "L", "L", "Y"]},
+	{"word": "바지락", "syllables": ["바", "지", "락"], "distractors": ["버", "자", "랑", "미"], "tier": 3, "theme": "ocean", "en": "Cockle", "en_syllables": ["C", "O", "C", "K", "L", "E"]},
+	{"word": "소라게", "syllables": ["소", "라", "게"], "distractors": ["수", "러", "개", "고"], "tier": 3, "theme": "ocean", "en": "Hermit", "en_syllables": ["H", "E", "R", "M", "I", "T"]},
+	{"word": "달팽이", "syllables": ["달", "팽", "이"], "distractors": ["돌", "펭", "니", "발"], "tier": 3, "theme": "forest", "en": "Snail", "en_syllables": ["S", "N", "A", "I", "L"]},
+	{"word": "복어찜", "syllables": ["복", "어", "찜"], "distractors": ["북", "오", "짐", "볶"], "tier": 3, "theme": "ocean", "en": "Puffer", "en_syllables": ["P", "U", "F", "F", "E", "R"]},
+	{"word": "호랑이", "syllables": ["호", "랑", "이"], "distractors": ["후", "동", "낭", "리"], "tier": 3, "theme": "forest", "en": "Tiger", "en_syllables": ["T", "I", "G", "E", "R"]},
+	{"word": "코알라", "syllables": ["코", "알", "라"], "distractors": ["고", "말", "나", "아"], "tier": 3, "theme": "forest", "en": "Koala", "en_syllables": ["K", "O", "A", "L", "A"]},
+	{"word": "개구리", "syllables": ["개", "구", "리"], "distractors": ["게", "고", "나", "우"], "tier": 3, "theme": "forest", "en": "Frog", "en_syllables": ["F", "R", "O", "G"]},
+	{"word": "자동차", "syllables": ["자", "동", "차"], "distractors": ["사", "종", "카", "타"], "tier": 3, "theme": "forest", "en": "Car", "en_syllables": ["C", "A", "R"]},
+	{"word": "자전거", "syllables": ["자", "전", "거"], "distractors": ["사", "진", "고", "저"], "tier": 3, "theme": "forest", "en": "Bike", "en_syllables": ["B", "I", "K", "E"]},
+	{"word": "비행기", "syllables": ["비", "행", "기"], "distractors": ["미", "향", "지", "배"], "tier": 3, "theme": "forest", "en": "Plane", "en_syllables": ["P", "L", "A", "N", "E"]},
+	{"word": "복숭아", "syllables": ["복", "숭", "아"], "distractors": ["북", "송", "어", "사"], "tier": 3, "theme": "forest", "en": "Peach", "en_syllables": ["P", "E", "A", "C", "H"]},
+	{"word": "바나나", "syllables": ["바", "나", "나"], "distractors": ["버", "다", "라", "가"], "tier": 3, "theme": "forest", "en": "Banana", "en_syllables": ["B", "A", "N", "A", "N", "A"]},
+	# ── 신규 36종 확장 (고래·상어·문어·달팽이는 위 항목에 영어만 맞췄다). 방해 음절은 자모 변형으로 자동 생성 ──
+	{"word": "꽃게", "syllables": ["꽃", "게"], "tier": 2, "theme": "ocean", "en": "Crab", "en_syllables": ["C", "R", "A", "B"]},
+	{"word": "거북이", "syllables": ["거", "북", "이"], "tier": 3, "theme": "ocean", "en": "Turtle", "en_syllables": ["T", "U", "R", "T", "L", "E"]},
+	{"word": "돌고래", "syllables": ["돌", "고", "래"], "tier": 3, "theme": "ocean", "en": "Dolphin", "en_syllables": ["D", "O", "L", "P", "H", "I", "N"]},
+	{"word": "해마", "syllables": ["해", "마"], "tier": 2, "theme": "ocean", "en": "Seahorse", "en_syllables": ["S", "E", "A", "H", "O", "R", "S", "E"]},
+	{"word": "펭귄", "syllables": ["펭", "귄"], "tier": 2, "theme": "ocean", "en": "Penguin", "en_syllables": ["P", "E", "N", "G", "U", "I", "N"]},
+	{"word": "물개", "syllables": ["물", "개"], "tier": 2, "theme": "ocean", "en": "Seal", "en_syllables": ["S", "E", "A", "L"]},
+	{"word": "진주", "syllables": ["진", "주"], "tier": 2, "theme": "ocean", "en": "Pearl", "en_syllables": ["P", "E", "A", "R", "L"]},
+	{"word": "산호", "syllables": ["산", "호"], "tier": 2, "theme": "ocean", "en": "Coral", "en_syllables": ["C", "O", "R", "A", "L"]},
+	{"word": "파도", "syllables": ["파", "도"], "tier": 2, "theme": "ocean", "en": "Wave", "en_syllables": ["W", "A", "V", "E"]},
+	{"word": "토끼", "syllables": ["토", "끼"], "tier": 2, "theme": "forest", "en": "Rabbit", "en_syllables": ["R", "A", "B", "B", "I", "T"]},
+	{"word": "곰", "syllables": ["곰"], "tier": 1, "theme": "forest", "en": "Bear", "en_syllables": ["B", "E", "A", "R"]},
+	{"word": "사슴", "syllables": ["사", "슴"], "tier": 2, "theme": "forest", "en": "Deer", "en_syllables": ["D", "E", "E", "R"]},
+	{"word": "부엉이", "syllables": ["부", "엉", "이"], "tier": 3, "theme": "forest", "en": "Owl", "en_syllables": ["O", "W", "L"]},
+	{"word": "꿀벌", "syllables": ["꿀", "벌"], "tier": 2, "theme": "forest", "en": "Bee", "en_syllables": ["B", "E", "E"]},
+	{"word": "개미", "syllables": ["개", "미"], "tier": 2, "theme": "forest", "en": "Ant", "en_syllables": ["A", "N", "T"]},
+	{"word": "도토리", "syllables": ["도", "토", "리"], "tier": 3, "theme": "forest", "en": "Acorn", "en_syllables": ["A", "C", "O", "R", "N"]},
+	{"word": "나무", "syllables": ["나", "무"], "tier": 2, "theme": "forest", "en": "Tree", "en_syllables": ["T", "R", "E", "E"]},
+	{"word": "꽃", "syllables": ["꽃"], "tier": 1, "theme": "forest", "en": "Flower", "en_syllables": ["F", "L", "O", "W", "E", "R"]},
+	{"word": "구름", "syllables": ["구", "름"], "tier": 2, "theme": "forest", "en": "Cloud", "en_syllables": ["C", "L", "O", "U", "D"]},
+	{"word": "무지개", "syllables": ["무", "지", "개"], "tier": 3, "theme": "forest", "en": "Rainbow", "en_syllables": ["R", "A", "I", "N", "B", "O", "W"]},
+	{"word": "우유", "syllables": ["우", "유"], "tier": 2, "theme": "all", "en": "Milk", "en_syllables": ["M", "I", "L", "K"]},
+	{"word": "치즈", "syllables": ["치", "즈"], "tier": 2, "theme": "all", "en": "Cheese", "en_syllables": ["C", "H", "E", "E", "S", "E"]},
+	{"word": "빵", "syllables": ["빵"], "tier": 1, "theme": "all", "en": "Bread", "en_syllables": ["B", "R", "E", "A", "D"]},
+	{"word": "케이크", "syllables": ["케", "이", "크"], "tier": 3, "theme": "all", "en": "Cake", "en_syllables": ["C", "A", "K", "E"]},
+	{"word": "쿠키", "syllables": ["쿠", "키"], "tier": 2, "theme": "all", "en": "Cookie", "en_syllables": ["C", "O", "O", "K", "I", "E"]},
+	{"word": "피자", "syllables": ["피", "자"], "tier": 2, "theme": "all", "en": "Pizza", "en_syllables": ["P", "I", "Z", "Z", "A"]},
+	{"word": "사탕", "syllables": ["사", "탕"], "tier": 2, "theme": "all", "en": "Candy", "en_syllables": ["C", "A", "N", "D", "Y"]},
+	{"word": "로봇", "syllables": ["로", "봇"], "tier": 2, "theme": "all", "en": "Robot", "en_syllables": ["R", "O", "B", "O", "T"]},
+	{"word": "공", "syllables": ["공"], "tier": 1, "theme": "all", "en": "Ball", "en_syllables": ["B", "A", "L", "L"]},
+	{"word": "풍선", "syllables": ["풍", "선"], "tier": 2, "theme": "all", "en": "Balloon", "en_syllables": ["B", "A", "L", "L", "O", "O", "N"]},
+	{"word": "피아노", "syllables": ["피", "아", "노"], "tier": 3, "theme": "all", "en": "Piano", "en_syllables": ["P", "I", "A", "N", "O"]},
+	{"word": "공룡", "syllables": ["공", "룡"], "tier": 2, "theme": "all", "en": "Dino", "en_syllables": ["D", "I", "N", "O"]},
 ]
 
-
-## 영어 단어 (도감의 영어 발음·표기용). 새 단어를 추가할 때 여기에도 적으면 되고, 없으면 한글만 보인다.
-const ENGLISH := {
-	"가": "Shore", "나": "Me", "다": "All", "소": "Cow", "물": "Water", "배": "Boat",
-	"바다": "Sea", "고래": "Whale", "상어": "Shark", "문어": "Octopus", "조개": "Clam",
-	"새우": "Shrimp", "게살": "Crab", "거북": "Turtle",
-	"가오리": "Ray", "해파리": "Jellyfish", "바지락": "Cockle", "소라게": "Hermit Crab",
-	"달팽이": "Snail", "복어찜": "Puffer Stew",
-	"사자": "Lion",
-	"판다": "Panda",
-	"하마": "Hippo",
-	"여우": "Fox",
-	"오리": "Duck",
-	"버스": "Bus",
-	"택시": "Taxi",
-	"보트": "Boat",
-	"기차": "Train",
-	"트럭": "Truck",
-	"사과": "Apple",
-	"포도": "Grape",
-	"딸기": "Berry",
-	"수박": "Melon",
-	"레몬": "Lemon",
-	"망고": "Mango",
-	"호랑이": "Tiger",
-	"코알라": "Koala",
-	"개구리": "Frog",
-	"자동차": "Car",
-	"자전거": "Bike",
-	"비행기": "Plane",
-	"복숭아": "Peach",
-	"바나나": "Banana",
-}
 
 ## 출현 테마: 바다 탐험은 "ocean"+"all", 숲 탐험(예정)은 "forest"+"all" 단어만 나온다.
 const THEME_NAMES := {"": "전체", "ocean": "바다", "forest": "숲"}
@@ -102,9 +103,24 @@ static func icon_for(word: String) -> String:
 	return ICONS.get(word, "bubble")
 
 
-## 영어 단어. 등록이 없으면 빈 문자열.
+## 영어 단어 표기 (항목의 "en"). 등록이 없으면 빈 문자열.
 static func english_for(word: String) -> String:
-	return ENGLISH.get(word, "")
+	return str(get_word(word).get("en", ""))
+
+
+## 학습 언어(lang)로 조립할 글자 배열: "ko" = 음절, "en" = 대문자 알파벳 (en_syllables)
+static func letters_for(entry: Dictionary, lang: String) -> Array:
+	if lang == "en" and entry.has("en_syllables"):
+		return entry.en_syllables
+	return entry.syllables
+
+
+## 학습 단계: 한글은 항목의 tier(음절 수), 영어는 철자 수 (3자 이하 1 / 4~5자 2 / 6자 이상 3)
+static func tier_of(entry: Dictionary, lang: String = "ko") -> int:
+	if lang == "en" and entry.has("en_syllables"):
+		var n: int = (entry.en_syllables as Array).size()
+		return 1 if n <= 3 else (2 if n <= 5 else 3)
+	return int(entry.tier)
 
 
 ## 단어 문자열로 항목을 찾는다. 없으면 빈 Dictionary.
@@ -116,10 +132,11 @@ static func get_word(word: String) -> Dictionary:
 
 
 ## tier(1~3) 단어들. tier 가 0 이면 전체. theme 이 있으면 그 테마 + "all" 단어만 (빈 문자열 = 전체).
-static func get_words(tier: int = 0, theme: String = "") -> Array[Dictionary]:
+## lang 이 "en" 이면 영어 철자 수로 단계를 나눈다 (tier_of).
+static func get_words(tier: int = 0, theme: String = "", lang: String = "ko") -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for w in WORDS:
-		if (tier == 0 or int(w.tier) == tier) and matches_theme(w, theme):
+		if (tier == 0 or tier_of(w, lang) == tier) and matches_theme(w, theme):
 			out.append(w)
 	return out
 
@@ -147,9 +164,12 @@ static func make_round(entry: Dictionary) -> Dictionary:
 	var syllables: Array = entry.syllables
 	for s in syllables:
 		choices.append({"syllable": s, "correct": true})
-	var distractors: Array = entry.distractors.duplicate()
-	distractors.shuffle()
 	var need := maxi(0, ROUND_SIZE - syllables.size())
+	var distractors: Array = entry.get("distractors", []).duplicate()
+	if distractors.size() < need:                  # 방해 음절이 없는 항목은 자모 변형으로 채운다
+		for s in syllables:
+			distractors.append_array(generate_similar_distractors(s, "ko", 2, syllables + distractors))
+	distractors.shuffle()
 	for i in mini(need, distractors.size()):
 		choices.append({"syllable": distractors[i], "correct": false})
 	choices.shuffle()

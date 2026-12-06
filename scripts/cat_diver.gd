@@ -662,6 +662,8 @@ func play_wrong_feedback(syllable: String) -> void:
 func speak_syllable(text: String, lang: String = "ko") -> void:
 	if text.is_empty():
 		return
+	if text.unicode_at(0) < 0x80:
+		lang = "en"                           # 알파벳(영어 탐험 글자·단어)은 영어로 읽는다
 	if _play_voice_file(text, lang):
 		return
 	if not _tts_available():

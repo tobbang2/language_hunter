@@ -78,6 +78,9 @@ const C_BTN_GRAY := Color("8a8f98")
 const CARD_SIZE := Vector2(170, 140)
 const TIER_SIZE := Vector2(146, 34)
 const TIER_INFO := [[1, "1단계: 한 글자"], [2, "2단계: 두 글자"], [3, "3단계: 세 글자·받침"]]
+const TIER_INFO_EN := [[1, "1단계: 3자 이하"], [2, "2단계: 4~5자"], [3, "3단계: 6자 이상"]]
+const LANG_BTN := Vector2(108, 32)       # 캠프 [한글 탐험] / [영어 탐험] 전환 스위치 한 칸
+const LANG_INFO := [["ko", "한글 탐험"], ["en", "영어 탐험"]]
 const C_GOLD := Color("ffc83a")
 # 단어 조립 패널
 const SLOT := 48
@@ -86,6 +89,8 @@ const WORD_PAD := 14
 const WORD_PANEL_Y := 6
 const WORD_PANEL_H := 90
 const SLOT_Y := 30
+const WORD_PANEL_MAX_W := 330            # 왼쪽 바이옴 뱃지·오른쪽 소리 버튼과 겹치지 않는 최대 폭
+const SLOT_MIN_GAP := 4
 const C_SLOT_DONE := Color("8ff0d8")
 const C_SLOT_DONE_HI := Color("c9fff0")
 const C_SLOT_NOW := Color("1d3550")
@@ -171,6 +176,9 @@ var _set_badges := {}                   # set_id → {ctrl, label}
 var _word_panel: Button                 # 상단 단어 조립 패널 (터치 → 힌트 다시 듣기)
 var _progress_label: Label
 var _slot_labels: Array[Label] = []
+var _slot_size := SLOT                  # 이번 판 슬롯 크기·간격 (글자 수가 많으면 자동 축소)
+var _slot_gap := SLOT_GAP
+var _lang_btns := {}                    # "ko"/"en" → 캠프 학습 언어 스위치 Button
 var _hint_flash := 0.0
 var _banner: Control                    # "바다 완성!" 배너
 var _banner_label: Label
@@ -298,6 +306,7 @@ func _layout_badge() -> void:
 	var w := 28 + int(ceilf(ls.x)) + 8 + _tanks * 9 - 1 + 8
 	_badge.size = Vector2(w, BADGE_H)
 	_badge.queue_redraw()
+	_place_word_panel()
 
 
 func _draw_badge() -> void:
@@ -584,20 +593,58 @@ func _on_round_started(round_data: Dictionary, word_no: int, goal: int) -> void:
 	_slot_labels.clear()
 	var syllables: Array = round_data.syllables
 	var n := syllables.size()
-	var w := maxi(200, n * SLOT + (n - 1) * SLOT_GAP + WORD_PAD * 2)
+	# 긴 영어 단어(SEAHORSE 8자 등)는 최대 폭 안에 들도록 간격 → 슬롯 크기 순으로 줄인다
+	_slot_size = SLOT
+	_slot_gap = SLOT_GAP
+	var room := mini(WORD_PANEL_MAX_W, int(_word_panel_gap().y - _word_panel_gap().x)) - WORD_PAD * 2
+	if n * SLOT + (n - 1) * SLOT_GAP > room:
+		_slot_gap = SLOT_MIN_GAP
+		_slot_size = mini(SLOT, floori(float(room - (n - 1) * _slot_gap) / n))
+	var font := maxi(14, roundi(FONT_L * float(_slot_size) / SLOT))
+	var w := maxi(200, n * _slot_size + (n - 1) * _slot_gap + WORD_PAD * 2)
 	_word_panel.size = Vector2(w, WORD_PANEL_H)
-	_word_panel.position = Vector2(roundf((_screen_size().x - w) * 0.5), WORD_PANEL_Y)
-	var x0 := (w - (n * SLOT + (n - 1) * SLOT_GAP)) >> 1
+	_place_word_panel()
+	var x0 := _slot_x0(w, n)
 	for i in n:
-		var lb := _make_label(syllables[i], FONT_L, Color.WHITE, Color.BLACK, 0)
-		lb.position = Vector2(x0 + i * (SLOT + SLOT_GAP), SLOT_Y)
-		lb.size = Vector2(SLOT, SLOT)
+		var lb := _make_label(syllables[i], font, Color.WHITE, Color.BLACK, 0)
+		lb.position = Vector2(x0 + i * (_slot_size + _slot_gap), _slot_y())
+		lb.size = Vector2(_slot_size, _slot_size)
 		_word_panel.add_child(lb)
 		_slot_labels.append(lb)
 	_progress_label.text = "단어 %d / %d" % [word_no, goal]
 	_word_panel.visible = _diving_ui
 	_finish_btn.visible = false
 	_refresh_word_panel()
+
+
+## 단어 패널이 들어갈 가로 구간 (x=왼쪽 끝, y=오른쪽 끝): 바이옴 뱃지 오른쪽 ~ 소리 버튼 왼쪽.
+## 뱃지 글자는 바이옴마다 바뀌므로 24px 여유를 더 둔다.
+func _word_panel_gap() -> Vector2:
+	var left := _badge.position.x + maxf(_badge.size.x + 24.0, 170.0) + 6.0
+	var right := _mute_btn.position.x - 6.0
+	return Vector2(left, right)
+
+
+## 화면 가운데에 두되, 뱃지·소리 버튼과 겹치면 빈 구간 안으로 민다
+func _place_word_panel() -> void:
+	if _word_panel == null:
+		return
+	var gap := _word_panel_gap()
+	var w := _word_panel.size.x
+	var x := roundf((_screen_size().x - w) * 0.5)
+	x = clampf(x, gap.x, maxf(gap.x, gap.y - w))
+	_word_panel.position = Vector2(x, WORD_PANEL_Y)
+	if _tip and _tip.visible:
+		_tip.position.y = _word_panel.position.y + _word_panel.size.y + 8
+
+
+func _slot_x0(w: int, n: int) -> int:
+	return (w - (n * _slot_size + (n - 1) * _slot_gap)) >> 1
+
+
+## 슬롯이 줄어들어도 기본 슬롯 줄의 세로 가운데에 맞춘다
+func _slot_y() -> int:
+	return SLOT_Y + ((SLOT - _slot_size) >> 1)
 
 
 ## i 번째 칸이 채워졌는가 (자유 순서 포획)
@@ -631,22 +678,23 @@ func _draw_word_panel() -> void:
 	# 음절 슬롯
 	var next := _world.next_index if _world else 0
 	var n := _slot_labels.size()
-	var x0 := (w - (n * SLOT + (n - 1) * SLOT_GAP)) >> 1
+	var x0 := _slot_x0(w, n)
+	var sz := _slot_size                                   # 이번 판 슬롯 크기 (글자 수에 따라 축소)
 	for i in n:
-		var x := x0 + i * (SLOT + SLOT_GAP)
-		var y := SLOT_Y
+		var x := x0 + i * (sz + _slot_gap)
+		var y := _slot_y()
 		if _slot_done(i):                                  # 잡은 음절: 밝은 민트
-			_px(_word_panel, x, y, SLOT, SLOT, Color("16424a"))
-			_px(_word_panel, x + 2, y + 2, SLOT - 4, SLOT - 4, C_SLOT_DONE)
-			_px(_word_panel, x + 2, y + 2, SLOT - 4, 3, C_SLOT_DONE_HI)
+			_px(_word_panel, x, y, sz, sz, Color("16424a"))
+			_px(_word_panel, x + 2, y + 2, sz - 4, sz - 4, C_SLOT_DONE)
+			_px(_word_panel, x + 2, y + 2, sz - 4, 3, C_SLOT_DONE_HI)
 		elif i == next:                                    # 지금 찾을 음절: 반짝이는 노란 테두리
 			var a := 0.55 + 0.45 * sin(_time * 4.0) + _hint_flash
-			_px(_word_panel, x - 2, y - 2, SLOT + 4, SLOT + 4, Color(1.0, 0.88, 0.3, clampf(a, 0.0, 1.0)))
-			_px(_word_panel, x + 1, y + 1, SLOT - 2, SLOT - 2, C_SLOT_NOW)
+			_px(_word_panel, x - 2, y - 2, sz + 4, sz + 4, Color(1.0, 0.88, 0.3, clampf(a, 0.0, 1.0)))
+			_px(_word_panel, x + 1, y + 1, sz - 2, sz - 2, C_SLOT_NOW)
 		else:                                              # 아직 순서가 아닌 음절: 차분한 어두운 칸
-			_px(_word_panel, x, y, SLOT, SLOT, C_SLOT_EDGE)
-			_px(_word_panel, x + 2, y + 2, SLOT - 4, SLOT - 4, C_SLOT_LATER)
-			_px(_word_panel, x + (SLOT >> 1) - 2, y + (SLOT >> 1) - 2, 4, 4, Color(1, 1, 1, 0.12))
+			_px(_word_panel, x, y, sz, sz, C_SLOT_EDGE)
+			_px(_word_panel, x + 2, y + 2, sz - 4, sz - 4, C_SLOT_LATER)
+			_px(_word_panel, x + (sz >> 1) - 2, y + (sz >> 1) - 2, 4, 4, Color(1, 1, 1, 0.12))
 
 
 ## 패널을 터치하면 지금 찾아야 할 음절을 다시 들려준다.
@@ -738,6 +786,8 @@ func _build_banner() -> void:
 
 func _on_word_completed(word: String, _word_no: int, _goal: int) -> void:
 	_refresh_word_panel()
+	if _world:
+		word = str(_world.current_round.get("display", word))     # 영어 탐험이면 영어 철자
 	if _world and _world.last_word_was_new:
 		_show_banner("%s 완성!\n새 스티커 도감 등록!" % word, FONT_L)
 	else:
@@ -876,7 +926,82 @@ func _build_camp() -> void:
 	_build_launch_page(_pages[0])
 	_build_dex_page(_pages[1])
 	_build_shop_page(_pages[2])
+	_build_lang_switch()
 	_set_tab(0)
+
+
+## 캠프 패널 바로 위 오른쪽: [🇰🇷 한글 탐험] / [🇺🇸 영어 탐험] 스위치 (국기는 도트로 그린다)
+func _build_lang_switch() -> void:
+	var x0 := _camp_panel.position.x + PANEL_SIZE.x - LANG_BTN.x * 2 - 4
+	for i in LANG_INFO.size():
+		var lang: String = LANG_INFO[i][0]
+		var b := _make_button(LANG_BTN)
+		b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+		b.position = Vector2(x0 + i * (LANG_BTN.x + 4), _camp_panel.position.y - LANG_BTN.y - 6)
+		b.draw.connect(_draw_lang_switch.bind(b, lang))
+		b.pressed.connect(_on_lang_pressed.bind(lang))
+		var lb := _make_label(LANG_INFO[i][1], FONT_S + 2, Color("fff3d6"), C_WOOD_EDGE, 4)
+		lb.position = Vector2(32, 0)
+		lb.size = Vector2(LANG_BTN.x - 34, LANG_BTN.y)
+		b.add_child(lb)
+		_camp.add_child(b)
+		_lang_btns[lang] = b
+	_refresh_lang_ui()
+
+
+func _learning_lang() -> String:
+	return str(_save.learning_lang) if _save else "ko"
+
+
+func _on_lang_pressed(lang: String) -> void:
+	if _save:
+		_save.set_learning_lang(lang)
+	if _sfx_pop:
+		_sfx_pop.play()
+	_refresh_lang_ui()
+
+
+## 스위치·단계 버튼 문구·도감 발음 기본값을 지금 학습 언어에 맞춘다
+func _refresh_lang_ui() -> void:
+	var lang := _learning_lang()
+	for k in _lang_btns:
+		var b: Button = _lang_btns[k]
+		(b.get_child(0) as Label).add_theme_color_override("font_color", Color("fff27a") if k == lang else Color("fff3d6"))
+		b.queue_redraw()
+	var info: Array = TIER_INFO_EN if lang == "en" else TIER_INFO
+	for i in mini(_tier_btns.size(), info.size()):
+		(_tier_btns[i].get_child(0) as Label).text = info[i][1]
+	_set_dex_lang(lang)
+
+
+func _draw_lang_switch(b: Button, lang: String) -> void:
+	var on := _learning_lang() == lang
+	var w := int(b.size.x)
+	var h := int(b.size.y)
+	var dy := 1 if b.get_draw_mode() == BaseButton.DRAW_PRESSED else 0
+	if on:
+		_px(b, -2, -2, w + 4, h + 4, C_GOLD)
+	_px(b, 0, dy, w, h, C_WOOD_EDGE)
+	_px(b, 2, 2 + dy, w - 4, h - 4, C_GREEN if on else C_WOOD)
+	_px(b, 2, 2 + dy, w - 4, 2, C_GREEN_LIGHT if on else C_WOOD_LIGHT)
+	var fx := 8
+	var fy := ((h - 14) >> 1) + dy
+	_px(b, fx - 1, fy - 1, 22, 16, C_WOOD_EDGE)
+	if lang == "ko":                                       # 태극기: 흰 바탕 + 태극 + 네 귀 괘
+		_px(b, fx, fy, 20, 14, Color.WHITE)
+		_px(b, fx + 7, fy + 4, 6, 3, Color("d9342b"))
+		_px(b, fx + 8, fy + 3, 4, 1, Color("d9342b"))
+		_px(b, fx + 7, fy + 7, 6, 3, Color("1f4fa8"))
+		_px(b, fx + 8, fy + 10, 4, 1, Color("1f4fa8"))
+		for c: Vector2i in [Vector2i(2, 2), Vector2i(15, 2), Vector2i(2, 9), Vector2i(15, 9)]:
+			for k in 3:
+				_px(b, fx + c.x, fy + c.y + k, 3, 1, Color("23232b"))
+	else:                                                  # 성조기: 빨강·흰 줄 + 파란 칸 별점
+		for k in 7:
+			_px(b, fx, fy + k * 2, 20, 2, Color("d9342b") if k % 2 == 0 else Color.WHITE)
+		_px(b, fx, fy, 9, 8, Color("1f3f8a"))
+		for p: Vector2i in [Vector2i(1, 1), Vector2i(4, 1), Vector2i(7, 1), Vector2i(2, 4), Vector2i(5, 4), Vector2i(1, 6), Vector2i(4, 6), Vector2i(7, 6)]:
+			_px(b, fx + p.x, fy + p.y, 1, 1, Color.WHITE)
 
 
 ## [출항 준비]: 학습 단계 3버튼 + 탱크 카드 2장 + 잠수 시작
@@ -1817,7 +1942,7 @@ func _on_world_pressed(id: String) -> void:
 		return
 	_apply_theme(ThemeConfig.create_forest() if id == "forest" else ThemeConfig.create_ocean())
 	if _world:
-		_world.configure_course(_tier, OceanWorld.goal_for_tanks(_diver.tank_count))
+		_world.configure_course(_tier, OceanWorld.goal_for_tanks(_diver.tank_count), _learning_lang())
 	_set_diving_ui(true)
 	_diver.prime_tts()          # 사파리 음성 엔진은 이 터치 안에서 깨워 둔다
 	_diver.start_dive()

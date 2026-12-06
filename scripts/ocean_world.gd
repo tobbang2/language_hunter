@@ -111,6 +111,7 @@ static var active_rows := 3
 static var active_bounds := Rect2(0, 0, CELL_W * 3, CELL_H * 3)
 
 var course_tier := 2
+var course_lang := "ko"            # 학습 언어: "ko" 한글 음절 / "en" 영어 알파벳 (SaveManager.learning_lang)
 var course_goal := 1               # 목표 단어 수
 var words_done := 0                # 이번 탐험에서 완성한 단어 수
 var course_pearls := 0             # 이번 탐험에서 얻은 진주 (단어당 1, 완주 보너스 포함)
@@ -280,10 +281,11 @@ func _build_water_texture() -> void:
 
 # ───────────────────────── 글자 생물 ─────────────────────────
 
-## 출항 설정: 학습 단계(1~3)와 목표 단어 수. 잠수 시작 전에 HUD 가 부른다.
-func configure_course(tier: int, goal: int) -> void:
+## 출항 설정: 학습 단계(1~3)·목표 단어 수·학습 언어. 잠수 시작 전에 HUD 가 부른다.
+func configure_course(tier: int, goal: int, lang: String = "ko") -> void:
 	course_tier = clampi(tier, 1, 3)
 	course_goal = maxi(1, goal)
+	course_lang = "en" if lang == "en" else "ko"
 
 
 ## tier 에 맞춰 활성 맵 크기를 정한다: 1단계 2x2, 2단계 3x3, 3단계 5x4 (확장팩이면 5x5).
@@ -325,14 +327,15 @@ func _on_dive_started() -> void:
 ## 같은 난이도에서 이번 탐험에 아직 안 나온 단어를 뽑아 center 둘레에 스폰한다.
 func _start_next_word(center: Vector2) -> void:
 	var pool: Array[Dictionary] = []
-	for w in WordDatabase.get_words(course_tier, current_theme.word_theme_tag):
+	var all := WordDatabase.get_words(course_tier, current_theme.word_theme_tag, course_lang)
+	for w in all:
 		if not _used_words.has(w.word):
 			pool.append(w)
 	if pool.is_empty():
-		pool = WordDatabase.get_words(course_tier, current_theme.word_theme_tag)   # 다 썼으면 다시 처음부터
+		pool = all                                   # 다 썼으면 다시 처음부터
 	var entry: Dictionary = pool[_spawn_rng.randi() % pool.size()]
 	_used_words.append(entry.word)
-	spawn_word_creatures(make_similar_round(entry, course_tier), center, _guide_dir(words_done, center))
+	spawn_word_creatures(make_similar_round(entry, course_tier, course_lang), center, _guide_dir(words_done, center))
 	round_started.emit(current_round, words_done + 1, course_goal)
 
 
@@ -356,24 +359,37 @@ func expected_syllable() -> String:
 
 ## 정답 음절 + 난이도별 자모 변형 오답(모음·초성)으로 한 판을 만든다.
 ## 1단계: 모음 변형 1~2개 / 2단계: 글자당 모음1+초성1 (최대 4) / 3단계: 글자당 2개 섞어서 (최대 6)
-static func make_similar_round(entry: Dictionary, tier: int) -> Dictionary:
-	var syllables: Array = entry.syllables
+## lang "en": 정답 = en_syllables(알파벳), 오답 = 글자마다 모양·소리가 닮은 알파벳 (B↔P/D, M↔N …).
+## 영어 단어는 글자 수가 많아 오답은 2/3/4개로 줄여 화면이 너무 붐비지 않게 한다.
+## 반환 word = 단어 id(한글, 도감 해금용), display = 화면에 보일 단어(영어면 대문자 철자)
+static func make_similar_round(entry: Dictionary, tier: int, lang: String = "ko") -> Dictionary:
+	var en := lang == "en" and entry.has("en_syllables")
+	var syllables: Array = WordDatabase.letters_for(entry, "en" if en else "ko")
 	var wrong: Array[String] = []
-	var specs: Array = {1: [["vowel", randi_range(1, 2)]], 2: [["vowel", 1], ["onset", 1]],
-			3: [["mixed", 2]]}.get(tier, [["mixed", 1]])
-	var cap: int = {1: 2, 2: 4, 3: 6}.get(tier, 4)
-	for s: String in syllables:
-		for spec: Array in specs:
-			for d in WordDatabase.generate_similar_distractors(s, "ko", spec[1], syllables + wrong, spec[0]):
+	if en:
+		var letters := syllables.duplicate()
+		letters.shuffle()
+		for s: String in letters:
+			for d in WordDatabase.generate_similar_distractors(s, "en", 1, syllables + wrong):
 				wrong.append(d)
-	wrong = wrong.slice(0, cap)
+		wrong = wrong.slice(0, {1: 2, 2: 3, 3: 4}.get(tier, 3))
+	else:
+		var specs: Array = {1: [["vowel", randi_range(1, 2)]], 2: [["vowel", 1], ["onset", 1]],
+				3: [["mixed", 2]]}.get(tier, [["mixed", 1]])
+		var cap: int = {1: 2, 2: 4, 3: 6}.get(tier, 4)
+		for s: String in syllables:
+			for spec: Array in specs:
+				for d in WordDatabase.generate_similar_distractors(s, "ko", spec[1], syllables + wrong, spec[0]):
+					wrong.append(d)
+		wrong = wrong.slice(0, cap)
 	var choices: Array[Dictionary] = []
 	for s in syllables:
 		choices.append({"syllable": s, "correct": true})
 	for d in wrong:
 		choices.append({"syllable": d, "correct": false})
 	choices.shuffle()
-	return {"word": entry.word, "syllables": syllables.duplicate(), "tier": entry.tier, "choices": choices}
+	return {"word": entry.word, "syllables": syllables.duplicate(), "tier": entry.tier, "choices": choices,
+		"lang": "en" if en else "ko", "display": "".join(PackedStringArray(syllables)) if en else str(entry.word)}
 
 
 ## 칸 채움 상태로 next_index(첫 빈칸)를 다시 계산
@@ -411,6 +427,7 @@ func _on_tool_hit(c: LetterCreature, _tool: String) -> void:
 ## 남은 단어가 있으면 다음 단어를 스폰하고, 목표를 채웠으면 완주(진주 정산 대기).
 func _on_word_completed() -> void:
 	var word: String = current_round.word
+	var lang: String = current_round.get("lang", "ko")
 	last_word_was_new = false
 	if _save and _save.unlock_word(word):           # 도감 등록 + 즉시 저장 (새 단어면 true)
 		_new_words += 1
@@ -426,7 +443,10 @@ func _on_word_completed() -> void:
 	await get_tree().create_timer(SPEAK_WORD_DELAY).timeout
 	if gen != _round_gen or not _diver.is_diving:
 		return
-	_diver.speak_syllable(word)
+	if lang == "en":
+		_diver.speak_syllable(WordDatabase.english_for(word), "en")
+	else:
+		_diver.speak_syllable(word, "ko")
 	await get_tree().create_timer(CELEBRATE_TIME - SPEAK_WORD_DELAY).timeout
 	if gen != _round_gen or not _diver.is_diving:
 		return
