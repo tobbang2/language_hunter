@@ -26,17 +26,30 @@ const COSTUMES := {
 	"turtle_shell": {"slot": "outfit", "name": "거북이 등껍질", "price": 5},
 	"angel_wings": {"slot": "outfit", "name": "천사 날개", "price": 6},
 	"hanbok_vest": {"slot": "outfit", "name": "전통 쾌자", "price": 5},
+	# 오마주 스페셜 (장식은 기존 3부위 중 등·얼굴 칸에 걸친다)
+	"orange_mushroom": {"slot": "hat", "name": "주황버섯 갓", "price": 3},
+	"pink_bean": {"slot": "hat", "name": "핑크빈 후드", "price": 4},
+	"yeti": {"slot": "hat", "name": "예티 인형탈", "price": 4},
+	"danjin_jar": {"slot": "hat", "name": "단진 항아리", "price": 5},
+	"warrior_band": {"slot": "hat", "name": "무사 머리띠", "price": 3},
+	"mage_hat": {"slot": "hat", "name": "마도학자 마녀모자", "price": 4},
+	"mage_cape": {"slot": "outfit", "name": "마도학자 별빛망토", "price": 4},
+	"snail_shell": {"slot": "outfit", "name": "달팽이 등껍질", "price": 3},
+	"gunner_goggles": {"slot": "face", "name": "거너 고글과 머플러", "price": 4},
 }
 const COSTUME_ORDER := ["none", "crown", "explorer_hat", "gat", "goggles", "heart_glasses", "blush",
-	"scarf", "turtle_shell", "angel_wings", "hanbok_vest"]
+	"scarf", "turtle_shell", "angel_wings", "hanbok_vest",
+	"orange_mushroom", "pink_bean", "yeti", "danjin_jar", "warrior_band", "mage_hat", "mage_cape",
+	"snail_shell", "gunner_goggles"]
 ## 테마 세트: 구성품을 모두 모으면(구매) 1회 한정 보너스 진주
 const SET_BONUS := 3
 const THEME_SETS := {
 	"joseon_scholar": {"name": "조선 선비", "items": ["gat", "hanbok_vest"]},
 	"ocean_hero": {"name": "바다 히어로", "items": ["goggles", "scarf"]},
 	"royal_angel": {"name": "왕실 천사", "items": ["crown", "heart_glasses", "angel_wings"]},
+	"archmage": {"name": "마도학자", "items": ["mage_hat", "mage_cape"]},
 }
-const SET_ORDER := ["joseon_scholar", "ocean_hero", "royal_angel"]
+const SET_ORDER := ["joseon_scholar", "ocean_hero", "royal_angel", "archmage"]
 const CHARACTERS := ["cat", "rabbit", "otter", "koala", "bear"]
 const DEFAULT_EQUIPPED := {"hat": "none", "face": "none", "outfit": "none"}
 

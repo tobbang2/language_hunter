@@ -397,6 +397,94 @@ func create_slot_costume_texture(slot: String, item_id: String) -> ImageTexture:
 			_rect(img, 24, 35, 2, 6, Color("d9342b"))
 			_rect(img, 27, 35, 1, 5, Color("b8241c"))
 			_rect(img, 17, 27, 6, 1, Color("5fc0cf"))  # 윤기
+		# ── 오마주 스페셜 코스튬 (메이플스토리·던전앤파이터 풍) ──
+		["hat", "orange_mushroom"]:          # 주황버섯 갓: 주황 둥근 갓 + 흰 물방울 무늬
+			_dome(img, c.x, 16, 14, 12, Color("f08a24"))
+			_rect(img, c.x - 14, 15, 29, 2, Color("c4560f"))
+			_rect(img, c.x - 9, 6, 6, 1, Color("ffb85c"))
+			for d: Vector2i in [Vector2i(-7, 10), Vector2i(1, 7), Vector2i(7, 11), Vector2i(-1, 12)]:
+				_rect(img, c.x + d.x, d.y, 3, 3, Color.WHITE)
+		["hat", "pink_bean"]:                # 핑크빈 후드: 분홍 후드 + 쫑긋 귀 + 노란 뿔
+			_dome(img, c.x, 16, 13, 9, Color("ff8fbf"))
+			_rect(img, c.x - 13, 15, 27, 2, Color("d9588f"))
+			for ex in [c.x - 11, c.x + 6]:   # 귀
+				_rect(img, ex, 3, 5, 6, Color("ff8fbf"))
+				_rect(img, ex + 1, 4, 3, 4, Color("ffd0e4"))
+			_rect(img, c.x - 1, 2, 3, 4, Color("ffd23f"))   # 뿔
+			_rect(img, c.x, 0, 1, 2, Color("ffd23f"))
+			_rect(img, c.x - 6, 9, 4, 1, Color("ffc2dd"))
+		["hat", "yeti"]:                     # 예티 인형탈: 하얀 털 후드 + 파란 뿔
+			var fur := Color("f4f8ff")
+			_dome(img, c.x, 17, 14, 12, fur)
+			for fx in range(c.x - 13, c.x + 14, 4):     # 삐죽삐죽 털 가장자리
+				_rect(img, fx, 17, 3, 2, fur)
+			_rect(img, c.x - 14, 16, 29, 1, Color("c5d3ea"))
+			for hx in [c.x - 7, c.x + 5]:    # 파란 뿔
+				_rect(img, hx, 2, 3, 6, Color("3d9bff"))
+				_rect(img, hx + 1, 0, 1, 2, Color("3d9bff"))
+				_rect(img, hx, 3, 1, 3, Color("9ccfff"))
+			_rect(img, c.x - 8, 9, 5, 1, Color("c5d3ea"))
+		["hat", "danjin_jar"]:               # 단진 항아리: 황토색 항아리 + 눈구멍 2개
+			var clay := Color("c98a3c")
+			_rect(img, c.x - 8, 3, 17, 3, Color("a86b24"))    # 아가리
+			_rect(img, c.x - 7, 2, 15, 1, Color("a86b24"))
+			_rect(img, c.x - 10, 6, 21, 10, clay)
+			_rect(img, c.x - 11, 9, 23, 5, clay)
+			_rect(img, c.x - 9, 6, 3, 8, Color("e3a85a"))      # 윤기
+			_rect(img, c.x - 10, 15, 21, 1, Color("8a5420"))
+			for ex in [c.x - 5, c.x + 3]:                      # 눈구멍
+				_rect(img, ex, 8, 4, 5, Color("2a1608"))
+				_rect(img, ex + 1, 9, 1, 1, Color("ffe08a"))
+			_rect(img, c.x + 6, 5, 1, 4, Color("8a5420"))      # 금
+		["hat", "warrior_band"]:             # 무사 머리띠: 이마를 두른 하얀 띠 + 뒤로 뻗은 매듭 끈
+			_rect(img, c.x - 8, 21, 17, 3, Color.WHITE)
+			_rect(img, c.x - 8, 23, 17, 1, Color("c9d3e0"))
+			_rect(img, c.x - 11, 20, 4, 5, Color.WHITE)         # 매듭
+			_rect(img, c.x - 10, 22, 2, 2, Color("c9d3e0"))
+			for i in 11:                                        # 휘날리는 끈 두 가닥
+				_rect(img, c.x - 12 - i, 20 + roundi(sin(i * 0.6) * 2.0) - i / 6, 1, 2, Color.WHITE)
+				_rect(img, c.x - 12 - i, 23 + roundi(sin(i * 0.6 + 1.5) * 2.0) + i / 5, 1, 2, Color("e6ecf4"))
+		["hat", "mage_hat"]:                 # 마도학자 마녀모자: 진보라 큰 뾰족모자 + 별 + 금 띠
+			var pur := Color("4b1f8f")
+			_rect(img, c.x - 17, 15, 35, 3, Color("35166b"))    # 넓은 챙
+			for i in 15:                                        # 뾰족한 원뿔 (끝이 뒤로 살짝 휘어짐)
+				var half := maxi(1, int((15 - i) * 0.62))
+				_rect(img, c.x - half - i / 5, 15 - i, half * 2 + 1, 1, pur)
+			_rect(img, c.x - 10, 12, 21, 3, Color("ffd23f"))    # 금 띠
+			_rect(img, c.x + 1, 12, 3, 3, Color("fff3a8"))      # 버클
+			_rect(img, c.x - 5, 6, 1, 3, Color("ffe066"))       # 별
+			_rect(img, c.x - 6, 7, 3, 1, Color("ffe066"))
+			_rect(img, c.x + 3, 3, 1, 3, Color("fff3a8"))
+			_rect(img, c.x + 2, 4, 3, 1, Color("fff3a8"))
+		["outfit", "mage_cape"]:             # 마도학자 별빛망토: 등 뒤로 흐르는 보라 망토 + 별
+			var cape := Color("3a1c7a")
+			for i in 22:
+				var x := 31 - i
+				_rect(img, x, 24 + i / 5, 1, 10 + i / 2, cape if i % 5 != 4 else Color("5a34b0"))
+			_rect(img, 28, 24, 6, 3, Color("ffd23f"))           # 목 걸쇠
+			_rect(img, 30, 26, 2, 3, Color("fff3a8"))
+			for s: Vector2i in [Vector2i(22, 34), Vector2i(15, 42), Vector2i(24, 46), Vector2i(11, 36)]:
+				_rect(img, s.x, s.y - 1, 1, 3, Color("ffe066"))
+				_rect(img, s.x - 1, s.y, 3, 1, Color("ffe066"))
+		["outfit", "snail_shell"]:           # 달팽이 등껍질: 빨간 소용돌이 껍질
+			var sc := Vector2i(21, 26)
+			_disc(img, sc.x, sc.y, 10, Color("d9342b"))
+			_ring(img, sc.x, sc.y, 7, Color("ff8a5c"))
+			_ring(img, sc.x, sc.y, 4, Color("8f1d18"))
+			_disc(img, sc.x, sc.y, 1, Color("ffd0a8"))
+			_rect(img, sc.x - 10, sc.y + 7, 6, 3, Color("f4c27a"))   # 몸통 살색 받침
+		["face", "gunner_goggles"]:          # 거너 고글과 머플러: 이마 위 비행사 고글 + 붉은 머플러
+			for gx in [c.x - 7, c.x + 2]:
+				_rect(img, gx, 19, 7, 6, Color("7a4a1e"))       # 가죽 테
+				_rect(img, gx + 1, 20, 5, 4, Color("7fe0f0"))   # 렌즈
+				_rect(img, gx + 1, 20, 2, 1, Color.WHITE)
+			_rect(img, c.x - 14, 21, 7, 2, Color("5a3414"))     # 머리 뒤로 가는 끈
+			var red := Color("c8262e")
+			_rect(img, 28, 24, 8, 7, red)                       # 목에 두른 머플러
+			_rect(img, 28, 27, 8, 1, Color("f2f2f2"))
+			_rect(img, 28, 30, 8, 1, Color("8f1a20"))
+			for i in 13:                                        # 뒤로 휘날리는 꼬리
+				_rect(img, 27 - i, 26 + roundi(sin(i * 0.7) * 2.0), 1, 4, red if i % 4 != 3 else Color("f2f2f2"))
 		_:
 			return ImageTexture.create_from_image(img)
 	if outline:
@@ -627,6 +715,13 @@ func _blend(img: Image, x: int, y: int, c: Color) -> void:
 
 func _rect(img: Image, x: int, y: int, w: int, h: int, c: Color) -> void:
 	img.fill_rect(Rect2i(x, y, w, h).intersection(Rect2i(0, 0, img.get_width(), img.get_height())), c)
+
+
+func _dome(img: Image, cx: int, base_y: int, rx: int, h: int, c: Color) -> void:
+	## 가로 반지름 rx, 높이 h 의 반타원 돔 (base_y 가 밑변)
+	for dy in h:
+		var half := int(sqrt(maxf(0.0, 1.0 - pow(float(h - 1 - dy) / h, 2.0) * 1.0)) * rx)
+		_rect(img, cx - half, base_y - 1 - (h - 1 - dy), half * 2 + 1, 1, c)
 
 
 func _disc(img: Image, cx: int, cy: int, r: int, c: Color) -> void:

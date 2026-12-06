@@ -903,10 +903,10 @@ func _build_shop_page(page: Control) -> void:
 		var set_id: String = SAVE_SCRIPT.SET_ORDER[i]
 		var badge := Control.new()
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		badge.position = Vector2(roundf((SHOP_LEFT_W - 180) * 0.5), 174 + i * 32)
-		badge.size = Vector2(180, 28)
+		badge.position = Vector2(roundf((SHOP_LEFT_W - 180) * 0.5), 170 + i * 26)
+		badge.size = Vector2(180, 24)
 		badge.draw.connect(_draw_set_badge.bind(badge, set_id))
-		var lb := _shop_label("", FONT_S, C_TEXT_DARK, Vector2(26, 0), Vector2(150, 28), HORIZONTAL_ALIGNMENT_LEFT)
+		var lb := _shop_label("", FONT_S, C_TEXT_DARK, Vector2(26, 0), Vector2(150, 24), HORIZONTAL_ALIGNMENT_LEFT)
 		lb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		badge.add_child(lb)
 		stage.add_child(badge)
@@ -959,8 +959,12 @@ func _build_shop_page(page: Control) -> void:
 			continue
 		var card := _shop_card(COSTUME_CARD)
 		card.draw.connect(_draw_costume_card.bind(card, id))
-		card.add_child(_shop_label(str(SAVE_SCRIPT.COSTUMES[id].name), FONT_S, C_TEXT_DARK,
-				Vector2(0, 68), Vector2(COSTUME_CARD.x, 18), HORIZONTAL_ALIGNMENT_CENTER))
+		# 긴 이름(마도학자 별빛망토 등)은 두 줄로 접어 카드 안에 담는다
+		var nm := _wrap_name(str(SAVE_SCRIPT.COSTUMES[id].name))
+		var two := nm.contains("\n")
+		var name_lb := _shop_label(nm, FONT_S, C_TEXT_DARK, Vector2(0, 57 if two else 68),
+				Vector2(COSTUME_CARD.x, 32 if two else 18), HORIZONTAL_ALIGNMENT_CENTER)
+		card.add_child(name_lb)
 		var btn := _shop_button(Vector2(8, 90), Vector2(88, 24))
 		btn.pressed.connect(_on_costume_pressed.bind(id))
 		card.add_child(btn)
@@ -1082,9 +1086,9 @@ func _draw_set_badge(badge: Control, set_id: String) -> void:
 	_px(badge, 0, 0, w, h, C_WOOD_EDGE)
 	_px(badge, 1, 1, w - 2, h - 2, C_GOLD if done else C_CARD)
 	var star := Color("fff27a") if done else Color(0.4, 0.3, 0.2, 0.35)
-	_px(badge, 11, 6, 2, 16, star)
-	_px(badge, 4, 13, 16, 2, star)
-	_px(badge, 8, 10, 8, 8, star)
+	_px(badge, 11, 4, 2, 16, star)
+	_px(badge, 4, 11, 16, 2, star)
+	_px(badge, 8, 8, 8, 8, star)
 
 
 func _draw_char_card(card: Control, ch: String) -> void:
@@ -1130,6 +1134,17 @@ func _shop_card(sz: Vector2) -> Control:
 	card.custom_minimum_size = sz
 	card.mouse_filter = Control.MOUSE_FILTER_PASS
 	return card
+
+
+## 8글자 넘는 이름은 가운데에 가장 가까운 띄어쓰기에서 두 줄로 나눈다.
+func _wrap_name(n: String) -> String:
+	if n.length() <= 7:
+		return n
+	var best := -1
+	for i in n.length():
+		if n[i] == " " and (best < 0 or absi(i - n.length() / 2) < absi(best - n.length() / 2)):
+			best = i
+	return n if best < 0 else n.substr(0, best) + "\n" + n.substr(best + 1)
 
 
 func _shop_label(text: String, font_size: int, color: Color, pos: Vector2, sz: Vector2,
