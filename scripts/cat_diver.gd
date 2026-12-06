@@ -532,6 +532,12 @@ func play_feedback(correct: bool, syllable: String) -> void:
 	speak_syllable(syllable)
 
 
+## 오답 비교: 경고음 없이 잡은 글자 발음을 또렷하게 먼저 들려주고, 방울이 머리 위에서 터질 때 "퐁".
+func play_wrong_feedback(syllable: String) -> void:
+	speak_syllable(syllable, "en" if syllable.unicode_at(0) < 0x80 else "ko")
+	get_tree().create_timer(LetterCreature.WRONG_HOLD_TIME).timeout.connect(_sfx.play)
+
+
 ## 음절(또는 낱말)을 읽는다. lang: "ko" / "en".
 ## 1) res://audio/<lang>/<text>.ogg|.mp3 가 있으면 그 음성 파일을 재생하고, 2) 없으면 TTS 로 읽는다.
 ## 음성 엔진이 없으면 조용히 넘어간다.

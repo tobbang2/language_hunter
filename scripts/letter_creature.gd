@@ -14,6 +14,9 @@ const FLOAT_SPEED := 1.6
 # 유아 손가락용 넉넉한 터치 판정 (방울 반지름 26 보다 크게)
 const ORB_TOUCH_R := 34.0
 const BODY_TOUCH_R := 28.0
+## 오답 방울이 다이버 머리 위에 머무는 시간 (이때 "퐁" 터진다) 과 머리 위 위치
+const WRONG_HOLD_TIME := 1.2
+const WRONG_LIFT := Vector2(0, -64)
 
 @export_enum("floating", "bottom") var creature_type := "floating"
 @export var syllable := "가":
@@ -238,6 +241,39 @@ func play_capture(to: Node2D) -> void:
 	tw.tween_method(suck, 0.0, 1.0, 0.4)
 	tw.parallel().tween_property(_body, "modulate:a", 0.0, 0.3)
 	tw.tween_callback(finish)
+
+
+## 오답 포획: 글자 방울이 다이버 머리 위로 떠올라 잠깐 머문 뒤(발음 비교) 퐁 터지며 사라진다.
+func play_wrong_pop(to: Node2D) -> void:
+	if captured:
+		return
+	captured = true
+	set_targeted(false)
+	remove_from_group(GROUP)
+	if _bounce:
+		_bounce.kill()
+	if _push:
+		_push.kill()
+	var start := _orb_group.global_position
+	_orb_group.top_level = true
+	_orb_group.global_position = start
+	_orb_group.rotation = 0.0
+	var head := func() -> Vector2:
+		return to.global_position + WRONG_LIFT if is_instance_valid(to) else start
+	var lift := func(k: float) -> void:
+		_orb_group.global_position = start.lerp(head.call(), 1.0 - pow(1.0 - k, 3.0)).round()
+		_orb_group.scale = Vector2.ONE * (1.0 - 0.15 * k)
+	var hold := func(k: float) -> void:            # 머리 위에서 둥실 (다이버를 따라간다)
+		_orb_group.global_position = (head.call() + Vector2(0, -sin(k * PI * 2.0) * 3.0)).round()
+	var pop := func() -> void:
+		_sparkle(_orb_group.global_position)
+		queue_free()
+	var tw := create_tween()
+	tw.tween_method(lift, 0.0, 1.0, 0.35)
+	tw.parallel().tween_property(_body, "modulate:a", 0.0, 0.35)
+	tw.tween_method(hold, 0.0, 1.0, WRONG_HOLD_TIME - 0.5)
+	tw.tween_property(_orb_group, "scale", Vector2.ONE * 1.35, 0.15).set_trans(Tween.TRANS_BACK)
+	tw.tween_callback(pop)
 
 
 ## 단어가 완성되어 남은 방해 생물이 물러날 때: 더 이상 터치되지 않고 서서히 투명해지며 사라진다.

@@ -154,3 +154,79 @@ static func make_round(entry: Dictionary) -> Dictionary:
 		choices.append({"syllable": distractors[i], "correct": false})
 	choices.shuffle()
 	return {"word": entry.word, "syllables": syllables.duplicate(), "tier": entry.tier, "choices": choices}
+
+
+# ───────────────────────── 자모 분해 기반 유사 글자 ─────────────────────────
+
+const HANGUL_BASE := 0xAC00
+const HANGUL_LAST := 0xD7A3
+## 기본 모음 ㅏㅑㅓㅕㅗㅛㅜㅠㅡㅣ 의 중성 번호
+const BASE_VOWELS := [0, 2, 4, 6, 8, 12, 13, 17, 18, 20]
+## 획이 비슷해 헷갈리기 쉬운 모음 짝 (먼저 고른다): ㅏ↔ㅑㅓ, ㅗ↔ㅛㅜ, ㅜ↔ㅠㅓㅗ ...
+const VOWEL_NEAR := {0: [2, 4], 2: [0, 6], 4: [6, 0], 6: [4, 2], 8: [12, 13], 12: [8, 17],
+		13: [17, 4, 8], 17: [13, 12], 18: [20, 13], 20: [18, 0]}
+## 기본 초성 ㄱㄴㄷㅁㅂㅅㅇㅈㅊㅍㅎ 의 초성 번호
+const BASE_ONSETS := [0, 2, 3, 6, 7, 9, 11, 12, 14, 17, 18]
+## 모양·소리가 비슷한 영어 대문자
+const EN_SIMILAR := {"A": ["E", "O"], "B": ["P", "D", "R"], "C": ["G", "O"], "D": ["B", "P", "O"],
+		"E": ["F", "A"], "F": ["E", "P"], "G": ["C", "Q"], "H": ["N", "K"], "I": ["L", "T"],
+		"J": ["G", "I"], "K": ["X", "H"], "L": ["I", "T"], "M": ["N", "W"], "N": ["M", "H"],
+		"O": ["Q", "C", "U"], "P": ["B", "R"], "Q": ["O", "G"], "R": ["P", "B"], "S": ["Z", "C"],
+		"T": ["I", "L"], "U": ["V", "O"], "V": ["U", "W"], "W": ["M", "V"], "X": ["K", "Y"],
+		"Y": ["V", "X"], "Z": ["S", "N"]}
+
+
+## syllable 과 모양이 닮은 오답 글자 count 개. exclude(목표 단어 글자들)와 겹치는 것은 뺀다.
+## 한글 mode: "vowel"(같은 초성·종성 + 다른 기본 모음) / "onset"(다른 기본 초성 + 같은 중성·종성) / "mixed"(번갈아)
+static func generate_similar_distractors(syllable: String, lang: String, count: int,
+		exclude: Array = [], mode: String = "mixed") -> Array[String]:
+	var out: Array[String] = []
+	if syllable.is_empty() or count <= 0:
+		return out
+	var pools: Array = []          # 후보 목록들 (mixed 면 번갈아 꺼낸다)
+	if lang == "en":
+		var ch := syllable.to_upper().left(1)
+		var near: Array = EN_SIMILAR.get(ch, []).duplicate()
+		var rest: Array = []
+		for k in EN_SIMILAR.keys():
+			if k != ch and not near.has(k):
+				rest.append(k)
+		rest.shuffle()
+		pools.append(near + rest)          # 미등록·부족분은 랜덤 알파벳
+	else:
+		var code := syllable.unicode_at(0)
+		if code < HANGUL_BASE or code > HANGUL_LAST:
+			return out
+		var off := code - HANGUL_BASE
+		var cho := floori(off / 588.0)
+		var jung := floori((off % 588) / 28.0)
+		var jong := off % 28
+		if mode != "onset":
+			var near_v: Array = VOWEL_NEAR.get(jung, []).duplicate()
+			var other_v: Array = BASE_VOWELS.filter(func(v: int) -> bool: return v != jung and not near_v.has(v))
+			other_v.shuffle()
+			pools.append((near_v + other_v).map(func(v: int) -> String:
+				return String.chr(HANGUL_BASE + cho * 588 + v * 28 + jong)))
+		if mode != "vowel":
+			var other_c: Array = BASE_ONSETS.filter(func(c: int) -> bool: return c != cho)
+			other_c.shuffle()
+			pools.append(other_c.map(func(c: int) -> String:
+				return String.chr(HANGUL_BASE + c * 588 + jung * 28 + jong)))
+	var k := 0
+	while out.size() < count and pools.any(func(p: Array) -> bool: return not p.is_empty()):
+		var pool: Array = pools[k % pools.size()]
+		k += 1
+		if pool.is_empty():
+			continue
+		var s: String = pool.pop_front()
+		if s != syllable and not exclude.has(s) and not out.has(s):
+			out.append(s)
+	return out
+
+
+## 받침이 있는 한글 글자인가 (조사 고르기: 이에요/예요, 을/를)
+static func has_final(syllable: String) -> bool:
+	if syllable.is_empty():
+		return false
+	var code := syllable.unicode_at(syllable.length() - 1)
+	return code >= HANGUL_BASE and code <= HANGUL_LAST and (code - HANGUL_BASE) % 28 != 0

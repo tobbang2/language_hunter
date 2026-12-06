@@ -172,6 +172,9 @@ var _hint_flash := 0.0
 var _banner: Control                    # "바다 완성!" 배너
 var _banner_label: Label
 var _banner_tw: Tween
+var _tip: Control                       # 오답 비교 안내 말풍선
+var _tip_label: Label
+var _tip_tw: Tween
 var _finish_btn: Button                 # [탐험 완료! 보트로 돌아가기]
 var _finish_sub: Label
 var _finish_bonus: Label
@@ -200,13 +203,15 @@ func _ready() -> void:
 	_build_sound()
 	_build_word_panel()
 	_build_banner()
+	_build_tip()
 	_build_finish_button()
 	_build_camp()
 	if _diver:
 		_diver.tool_used.connect(_on_tool_used)
 	if _world:
 		_world.round_started.connect(_on_round_started)
-		_world.syllable_captured.connect(func(_w: String, _i: int) -> void: _refresh_word_panel())
+		_world.syllable_captured.connect(_on_syllable_captured)
+		_world.wrong_captured.connect(_on_wrong_captured)
 		_world.word_completed.connect(_on_word_completed)
 		_world.course_completed.connect(_on_course_completed)
 		_world.treasure_found.connect(func(n: int) -> void:
@@ -581,12 +586,17 @@ func _on_round_started(round_data: Dictionary, word_no: int, goal: int) -> void:
 	_refresh_word_panel()
 
 
-## 슬롯 글자 색: 잡은 음절 = 진한 글자, 지금 찾을 음절 = 흐린 안내 글자, 뒤쪽 = 숨김
+## i 번째 칸이 채워졌는가 (자유 순서 포획)
+func _slot_done(i: int) -> bool:
+	return _world != null and i < _world.slot_filled.size() and _world.slot_filled[i]
+
+
+## 슬롯 글자 색: 잡은 음절 = 진한 글자, 첫 빈칸 = 흐린 안내 글자, 나머지 빈칸 = 숨김
 func _refresh_word_panel() -> void:
 	var next := _world.next_index if _world else 0
 	for i in _slot_labels.size():
 		var lb := _slot_labels[i]
-		if i < next:
+		if _slot_done(i):
 			lb.add_theme_color_override("font_color", Color("0e3a4a"))
 			lb.visible = true
 		elif i == next:
@@ -611,7 +621,7 @@ func _draw_word_panel() -> void:
 	for i in n:
 		var x := x0 + i * (SLOT + SLOT_GAP)
 		var y := SLOT_Y
-		if i < next:                                       # 잡은 음절: 밝은 민트
+		if _slot_done(i):                                  # 잡은 음절: 밝은 민트
 			_px(_word_panel, x, y, SLOT, SLOT, Color("16424a"))
 			_px(_word_panel, x + 2, y + 2, SLOT - 4, SLOT - 4, C_SLOT_DONE)
 			_px(_word_panel, x + 2, y + 2, SLOT - 4, 3, C_SLOT_DONE_HI)
@@ -633,6 +643,70 @@ func _on_word_panel_pressed() -> void:
 	if syl != "":
 		_diver.speak_syllable(syl)
 		_hint_flash = 0.5
+
+
+## 글자가 index 칸에 안착: 그 칸 글자가 뿅 커졌다 돌아온다.
+func _on_syllable_captured(_word: String, index: int) -> void:
+	_refresh_word_panel()
+	if index < 0 or index >= _slot_labels.size():
+		return
+	var lb := _slot_labels[index]
+	lb.pivot_offset = lb.size * 0.5
+	lb.scale = Vector2(1.6, 1.6)
+	create_tween().tween_property(lb, "scale", Vector2.ONE, 0.35) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## 오답 포획: 다정한 비교 안내 말풍선 (패널티 없음)
+func _on_wrong_captured(caught: String, expected: String) -> void:
+	if expected == "":
+		return
+	if caught.unicode_at(0) < 0x80:
+		_show_tip("Oops, that's '%s'! Let's find '%s'!" % [caught, expected])
+	else:
+		_show_tip("앗, '%s'%s! '%s'%s 찾아볼까요?" % [caught,
+				"이에요" if WordDatabase.has_final(caught) else "예요",
+				expected, "을" if WordDatabase.has_final(expected) else "를"])
+	_hint_flash = 0.5
+
+
+# ───────────────────────── 안내 말풍선 (단어 패널 아래) ─────────────────────────
+
+func _build_tip() -> void:
+	_tip = Control.new()
+	_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tip.draw.connect(func() -> void:
+		var r := Rect2(Vector2.ZERO, _tip.size)
+		_tip.draw_rect(r, C_WOOD_EDGE)
+		_tip.draw_rect(r.grow(-2), Color("fff6dc"))
+		var cx := roundf(_tip.size.x * 0.5)             # 위쪽 꼬리 (단어 패널을 가리킴)
+		for k in 4:
+			_tip.draw_rect(Rect2(cx - 4 + k, -4 + k, 8 - k * 2, 1), C_WOOD_EDGE if k == 0 else Color("fff6dc")))
+	_tip_label = _make_label("", FONT_L, C_TEXT_DARK, Color.WHITE, 0)
+	_tip.add_child(_tip_label)
+	_tip.visible = false
+	_root.add_child(_tip)
+
+
+func _show_tip(text: String) -> void:
+	_tip_label.text = text
+	var ls := _tip_label.get_minimum_size()
+	var sz := Vector2(ceilf(ls.x) + 28, ceilf(ls.y) + 14)
+	_tip.size = sz
+	_tip_label.size = sz
+	_tip.pivot_offset = Vector2(sz.x * 0.5, 0)
+	_tip.position = Vector2(roundf((_screen_size().x - sz.x) * 0.5),
+			_word_panel.position.y + _word_panel.size.y + 8)
+	_tip.visible = true
+	_tip.modulate.a = 1.0
+	_tip.scale = Vector2(0.7, 0.7)
+	if _tip_tw:
+		_tip_tw.kill()
+	_tip_tw = create_tween()
+	_tip_tw.tween_property(_tip, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_tip_tw.tween_interval(2.2)
+	_tip_tw.tween_property(_tip, "modulate:a", 0.0, 0.3)
+	_tip_tw.tween_callback(func() -> void: _tip.visible = false)
 
 
 # ───────────────────────── 단어 완성 배너 ─────────────────────────
@@ -1703,6 +1777,7 @@ func _set_diving_ui(on: bool) -> void:
 		_word_panel.visible = false
 		_finish_btn.visible = false
 		_banner.visible = false
+		_tip.visible = false
 		_refresh_pearl_label()
 	if _diver and not on:
 		_diver.release_touch()   # 캠프로 돌아가면 손가락 유영 상태도 끝낸다

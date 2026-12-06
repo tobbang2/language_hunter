@@ -80,6 +80,8 @@ signal active_area_changed(bounds: Rect2, cols: int, rows: int)
 signal round_started(round_data: Dictionary, word_no: int, goal: int)
 ## 정답 음절 포획 (index = 지금까지 맞힌 음절 수)
 signal syllable_captured(word: String, index: int)
+## 남은 빈칸에 없는 글자를 잡았을 때 (caught = 잡은 글자, expected = 남은 빈칸 중 첫 정답 글자)
+signal wrong_captured(caught: String, expected: String)
 ## 단어 하나 완성 (word_no = 완성한 단어 수)
 signal word_completed(word: String, word_no: int, goal: int)
 ## 목표 단어를 모두 채움 — reward = 보트로 돌아가면 받을 진주(보너스 포함), bonus = 그중 새 단어 보너스
@@ -128,8 +130,10 @@ var _chest: Sprite2D               # 이번 판 보물상자 (meta "opened")
 var _chest_tex := {}
 var _chest_pearls := 0             # 이번 탐험에서 보물상자로 얻은 진주 (보트 복귀 때 정산)
 var _hint_cooldown := 0.0
-## 현재 판 데이터 (WordDatabase.make_round 결과) 와 다음에 맞혀야 할 음절 순서
+## 현재 판 데이터 (make_similar_round 결과), 칸별 채움 여부 (아무 순서로 잡아도 맞는 빈칸에 안착)
 var current_round := {}
+var slot_filled: Array[bool] = []
+## 아직 안 채워진 첫 칸 (HUD 안내·힌트용). 다 채웠으면 음절 수.
 var next_index := 0
 var _round_gen := 0               # 판이 바뀌면 증가 — 지난 판의 지연 콜백을 무시하기 위함
 
@@ -308,7 +312,7 @@ func _start_next_word(center: Vector2) -> void:
 		pool = WordDatabase.get_words(course_tier, SPAWN_THEME)   # 다 썼으면 다시 처음부터
 	var entry: Dictionary = pool[_spawn_rng.randi() % pool.size()]
 	_used_words.append(entry.word)
-	spawn_word_creatures(WordDatabase.make_round(entry), center, _guide_dir(words_done, center))
+	spawn_word_creatures(make_similar_round(entry, course_tier), center, _guide_dir(words_done, center))
 	round_started.emit(current_round, words_done + 1, course_goal)
 
 
@@ -330,23 +334,57 @@ func expected_syllable() -> String:
 	return syllables[next_index] if next_index < syllables.size() else ""
 
 
-## 도구 명중 판정: 다음 순서 음절이면 포획, 아니면 발음 + 탄성 튕김.
+## 정답 음절 + 난이도별 자모 변형 오답(모음·초성)으로 한 판을 만든다.
+## 1단계: 모음 변형 1~2개 / 2단계: 글자당 모음1+초성1 (최대 4) / 3단계: 글자당 2개 섞어서 (최대 6)
+static func make_similar_round(entry: Dictionary, tier: int) -> Dictionary:
+	var syllables: Array = entry.syllables
+	var wrong: Array[String] = []
+	var specs: Array = {1: [["vowel", randi_range(1, 2)]], 2: [["vowel", 1], ["onset", 1]],
+			3: [["mixed", 2]]}.get(tier, [["mixed", 1]])
+	var cap: int = {1: 2, 2: 4, 3: 6}.get(tier, 4)
+	for s: String in syllables:
+		for spec: Array in specs:
+			for d in WordDatabase.generate_similar_distractors(s, "ko", spec[1], syllables + wrong, spec[0]):
+				wrong.append(d)
+	wrong = wrong.slice(0, cap)
+	var choices: Array[Dictionary] = []
+	for s in syllables:
+		choices.append({"syllable": s, "correct": true})
+	for d in wrong:
+		choices.append({"syllable": d, "correct": false})
+	choices.shuffle()
+	return {"word": entry.word, "syllables": syllables.duplicate(), "tier": entry.tier, "choices": choices}
+
+
+## 칸 채움 상태로 next_index(첫 빈칸)를 다시 계산
+func _update_next_index() -> void:
+	next_index = slot_filled.find(false)
+	if next_index < 0:
+		next_index = slot_filled.size()
+
+
+## 도구 명중 판정: 아직 빈칸 중 이 글자와 맞는 가장 앞 칸에 안착. 없으면 발음 비교 안내 (패널티 없음).
 func _on_tool_hit(c: LetterCreature, _tool: String) -> void:
 	if c.captured or current_round.is_empty() or _diver == null:
 		return
 	var syllables: Array = current_round.syllables
-	var expected: String = syllables[next_index] if next_index < syllables.size() else ""
-	if c.syllable == expected:
+	var slot := -1
+	for i in syllables.size():
+		if not slot_filled[i] and syllables[i] == c.syllable:
+			slot = i
+			break
+	if slot >= 0:
 		_diver.play_feedback(true, c.syllable)
 		c.play_capture(_diver)
-		next_index += 1
-		syllable_captured.emit(current_round.word, next_index)
-		if next_index >= syllables.size():
+		slot_filled[slot] = true
+		_update_next_index()
+		syllable_captured.emit(current_round.word, slot)
+		if not slot_filled.has(false):
 			_on_word_completed()
 	else:
-		_diver.play_feedback(false, c.syllable)
-		c.play_bounce_back()
-		c.push_away(_diver.global_position)
+		_diver.play_wrong_feedback(c.syllable)
+		c.play_wrong_pop(_diver)
+		wrong_captured.emit(c.syllable, expected_syllable())
 
 
 ## 단어 완성: 남은 방해 생물을 흐리게 지우고, 팡파르 → 낱말 전체 발음, 축하 연출 1.5초 뒤
@@ -517,6 +555,9 @@ func spawn_word_creatures(word_data: Dictionary, center: Vector2 = CatDiver.DIVE
 	clear_word_creatures()
 	var round_data := word_data if word_data.has("choices") else WordDatabase.make_round(word_data)
 	current_round = round_data
+	slot_filled.clear()
+	slot_filled.resize(round_data.get("syllables", []).size())
+	slot_filled.fill(false)
 	next_index = 0
 	var choices: Array = round_data.get("choices", [])
 	var placed: Array[Vector2] = []
@@ -540,6 +581,7 @@ func spawn_word_creatures(word_data: Dictionary, center: Vector2 = CatDiver.DIVE
 func clear_word_creatures() -> void:
 	_round_gen += 1
 	current_round = {}
+	slot_filled.clear()
 	next_index = 0
 	if _creature_layer == null:
 		return
