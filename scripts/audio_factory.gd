@@ -88,6 +88,46 @@ func create_underwater_bgm() -> AudioStreamWAV:
 	return wav
 
 
+## 맑고 경쾌한 8초 숲속 아침 BGM 루프: 칼림바(뜯는 소리) 멜로디 + 플루트 장음 + 낮은 베이스. G 장조 펜타토닉. LOOP_FORWARD.
+## 넘친 꼬리는 처음으로 감아 이음새 없이 반복된다.
+func create_forest_bgm() -> AudioStreamWAV:
+	var rate := 22050
+	var total := rate * 8
+	var buf := PackedFloat32Array()
+	buf.resize(total)
+	var scale := [392.0, 440.0, 493.88, 587.33, 659.25, 783.99, 880.0]   # G4 A4 B4 D5 E5 G5 A5
+	var melody := [3, 4, 5, 4, 3, 2, 3, -1, 5, 6, 5, 4, 3, 4, 2, -1]     # 0.5초 간격 16음
+	for i in melody.size():
+		if melody[i] < 0:
+			continue
+		var f: float = scale[melody[i]]
+		var start := int(i * 0.5 * rate)
+		for k in int(1.6 * rate):
+			var t := float(k) / rate
+			# 칼림바: 기본음 + 비정수배 금속성 배음(빠르게 사라짐)
+			var s := (sin(TAU * f * t) + 0.3 * sin(TAU * f * 5.4 * t) * exp(-t * 14.0)) * minf(1.0, t / 0.004) * exp(-t * 3.4) * 0.17
+			buf[(start + k) % total] += s
+	# 플루트: 숨소리 같은 느린 어택 + 비브라토 장음, 베이스: 낮은 사인
+	for n in [[0.0, 587.33, 98.0], [2.0, 659.25, 110.0], [4.0, 587.33, 98.0], [6.0, 493.88, 73.42]]:
+		var start := int(float(n[0]) * rate)
+		for k in int(2.3 * rate):
+			var t := float(k) / rate
+			var fl := minf(1.0, t / 0.14) * (1.0 - smoothstep(1.9, 2.3, t))
+			var vib := 1.0 + 0.004 * sin(TAU * 5.0 * t) * minf(1.0, t * 2.0)
+			var s := (sin(TAU * float(n[1]) * vib * t) + 0.12 * sin(TAU * float(n[1]) * 2.0 * t)) * fl * 0.07
+			s += sin(TAU * float(n[2]) * t) * fl * 0.08
+			buf[(start + k) % total] += s
+	var data := PackedByteArray()
+	data.resize(total * 2)
+	for i in total:
+		data.encode_s16(i * 2, int(clampf(buf[i], -1.0, 1.0) * 32767.0))
+	var wav := _make_wav(data, rate)
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = total
+	return wav
+
+
 # ───────────────────────── 조명 텍스처 ─────────────────────────
 
 

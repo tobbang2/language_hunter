@@ -95,7 +95,8 @@ const FINISH_SIZE := Vector2(320, 80)
 const SECRET_TAPS := 5          # 진주 아이콘 연속 터치 횟수 → 테스트용 진주
 const SECRET_GAP := 0.6         # 연속으로 보는 최대 간격(초)
 const SECRET_PEARLS := 10
-const START_SIZE := Vector2(220, 48)
+const WORLD_CARD := Vector2(262, 78)     # 캠프 월드 선택 카드 (바다 / 숲)
+const WORLD_INFO := [["ocean", "푸른 바다 탐험", "바다 도감"], ["forest", "초록 숲 탐험", "숲 도감"]]
 const CARD_INFO := [
 	# [탱크 수, 이름, 설명]
 	[1, "싱글 탱크", "1단어 짧은 탐험"],
@@ -121,7 +122,9 @@ var _return_btn: Button
 var _camp: Control                      # 해상 캠프 오버레이 (패널 + 카드 + 시작 버튼)
 var _camp_panel: Control
 var _cards: Array[Button] = []
-var _start_btn: Button
+var _world_cards: Array[Button] = []     # 월드 선택 카드 2장 (바다 / 숲)
+var _world_subs := {}                   # theme_id → 도감 수집 현황 Label
+var _world_icons := {}                  # theme_id → 24x24 도트 아이콘
 var _tool_badge: Control                # 우측 하단 도구 뱃지
 var _tool_label: Label
 var _tool_icons := {}                   # "harpoon"/"net" → ImageTexture
@@ -247,7 +250,8 @@ func _process(delta: float) -> void:
 	if b != _biome or t != _tanks:
 		_biome = b
 		_tanks = t
-		_badge_label.text = biome.name
+		var th := OceanWorld.current_theme
+		_badge_label.text = ("%s · %s" % [th.theme_short_ko, biome.name]) if th.theme_id == "ocean" else th.theme_short_ko
 		_layout_badge()
 		for card in _cards:
 			card.queue_redraw()
@@ -394,6 +398,8 @@ func _draw_minimap() -> void:
 			var y0 := roundi(gy * area / float(rows))
 			var y1 := roundi((gy + 1) * area / float(rows))
 			var c := _map_colors[gy * GRID + gx]
+			if OceanWorld.current_theme.theme_id == "forest":
+				c = OceanWorld.current_theme.upper_bg_color.lerp(OceanWorld.current_theme.lower_bg_color, float(gy) / maxi(rows, 1) * 0.7)
 			if (gx + gy) % 2 == 1:
 				c = c.darkened(0.08)      # 칸 구분용 체크 무늬
 			_px(_minimap, inner + x0, inner + y0, x1 - x0, y1 - y0, c)
@@ -436,7 +442,7 @@ func _build_sound() -> void:
 	_set_muted(_is_muted())
 
 
-## 테마 BGM: AudioFactory 에 create_<bgm_type>_bgm 이 있으면 쓰고, 없으면(숲 BGM 미구현) 수중 BGM.
+## 테마 BGM: AudioFactory 에 create_<bgm_type>_bgm 이 있으면 쓰고, 없으면 수중 BGM.
 func _make_theme_bgm(bgm_type: String) -> AudioStream:
 	var af := AudioFactory.new()
 	var m := "create_%s_bgm" % bgm_type
@@ -909,14 +915,29 @@ func _build_launch_page(page: Control) -> void:
 		page.add_child(card)
 		_cards.append(card)
 
-	_start_btn = _make_button(START_SIZE)
-	_start_btn.position = Vector2(roundf((PANEL_SIZE.x - START_SIZE.x) * 0.5), page.size.y - START_SIZE.y - 12)
-	_start_btn.draw.connect(_draw_start_button)
-	_start_btn.pressed.connect(_on_start_pressed)
-	var go_lb := _make_label("잠수 시작!", FONT_L, Color.WHITE, C_GREEN_EDGE, 5)
-	go_lb.size = START_SIZE
-	_start_btn.add_child(go_lb)
-	page.add_child(_start_btn)
+	var wf := PixelArtFactory.new()
+	var wx0 := roundf((PANEL_SIZE.x - (WORLD_CARD.x * 2 + 12)) * 0.5)
+	for i in WORLD_INFO.size():
+		var info: Array = WORLD_INFO[i]
+		var id: String = info[0]
+		_world_icons[id] = wf.create_world_icon_texture(id)
+		var wc := _make_button(WORLD_CARD)
+		wc.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+		wc.position = Vector2(wx0 + i * (WORLD_CARD.x + 12), page.size.y - WORLD_CARD.y - 8)
+		wc.draw.connect(_draw_world_card.bind(wc, id))
+		wc.pressed.connect(_on_world_pressed.bind(id))
+		var tl := _make_label(info[1], 20, Color.WHITE, C_GREEN_EDGE if id == "forest" else Color("0f3a66"), 5)
+		tl.position = Vector2(70, 12)
+		tl.size = Vector2(WORLD_CARD.x - 76, 28)
+		wc.add_child(tl)
+		var sl := _make_label("", FONT_S + 2, Color("fff3d6"), C_WOOD_EDGE, 4)
+		sl.position = Vector2(70, 44)
+		sl.size = Vector2(WORLD_CARD.x - 76, 22)
+		wc.add_child(sl)
+		_world_subs[id] = sl
+		page.add_child(wc)
+		_world_cards.append(wc)
+	_refresh_world_cards()
 
 
 ## [단어 도감]: 단계별 머리말 + 4열 카드 그리드 (세로 스크롤)
@@ -1548,6 +1569,7 @@ func _is_unlocked(word: String) -> bool:
 
 
 func _refresh_dex() -> void:
+	_refresh_world_cards()
 	var total_got := 0
 	for tier in _dex_headers:
 		var words := WordDatabase.get_words(tier, _dex_theme)
@@ -1740,18 +1762,37 @@ func _draw_card(card: Button, n: int) -> void:
 		_draw_tank_icon(card, Vector2i(x0 + i * (tank_w + gap), 20 + dy), sc)
 
 
-func _draw_start_button() -> void:
-	var pressed := _start_btn.get_draw_mode() == BaseButton.DRAW_PRESSED
-	var w := int(START_SIZE.x)
-	var h := int(START_SIZE.y)
-	_px(_start_btn, 0, 0, w, h, C_GREEN_EDGE)
-	if pressed:
-		_px(_start_btn, 1, 1, w - 2, h - 2, C_GREEN_DARK)
-		_px(_start_btn, 1, 3, w - 2, h - 4, C_GREEN)
-	else:
-		_px(_start_btn, 1, 1, w - 2, h - 2, C_GREEN)
-		_px(_start_btn, 1, 1, w - 2, 3, C_GREEN_LIGHT)
-		_px(_start_btn, 1, h - 5, w - 2, 4, C_GREEN_DARK)
+## 월드 선택 카드: 테마색 그라데이션 + 목재 테두리 + 24x24 도트 아이콘(2배)
+func _draw_world_card(card: Button, id: String) -> void:
+	var pressed := card.get_draw_mode() == BaseButton.DRAW_PRESSED
+	var w := int(WORLD_CARD.x)
+	var h := int(WORLD_CARD.y)
+	var forest := id == "forest"
+	var top_c := Color("8fd3ff") if forest else Color("63d6ea")
+	var bot_c := Color("3f8f3a") if forest else Color("1f5fae")
+	var dy := 2 if pressed else 0
+	_px(card, 0, 0, w, h, C_WOOD_EDGE)
+	_px(card, 2, 2, w - 4, h - 4, C_WOOD)
+	for y in range(4, h - 4, 4):                         # 4px 밴드 세로 그라데이션
+		_px(card, 4, y + dy, w - 8, mini(4, h - 4 - y), top_c.lerp(bot_c, float(y - 4) / (h - 8)))
+	_px(card, 4, 4 + dy, w - 8, 2, Color(1, 1, 1, 0.35))
+	_px(card, 8, 8 + dy, 56, 56, Color(1, 1, 1, 0.28))   # 아이콘 받침
+	card.draw_texture_rect(_world_icons[id], Rect2(8, 8 + dy, 56, 56), false)
+	if OceanWorld.current_theme.theme_id == id and _diving_ui:
+		_px(card, 0, 0, w, 2, C_HILITE)
+
+
+## 도감 수집 현황 "바다 도감 X/Y" · "숲 도감 X/Y" (그 테마 + 공통 단어 기준)
+func _refresh_world_cards() -> void:
+	for info: Array in WORLD_INFO:
+		var id: String = info[0]
+		var words := WordDatabase.get_words(0, id)
+		var got := 0
+		for w in words:
+			if _is_unlocked(w.word):
+				got += 1
+		if _world_subs.has(id):
+			(_world_subs[id] as Label).text = "%s %d/%d" % [info[2], got, words.size()]
 
 
 func _on_card_pressed(n: int) -> void:
@@ -1762,15 +1803,31 @@ func _on_card_pressed(n: int) -> void:
 		card.queue_redraw()
 
 
-## 잠수 시작: 고른 단계(tier)와 탱크 수에 따른 목표 단어 수(싱글 1 / 더블 3)를 월드에 넘긴다.
-func _on_start_pressed() -> void:
+## 잠수 시작: 고른 월드의 테마를 적용하고, 고른 단계(tier)와 탱크 수에 따른 목표 단어 수(싱글 1 / 더블 3)를 월드에 넘긴다.
+func _on_world_pressed(id: String) -> void:
 	if _diver == null:
 		return
+	_apply_theme(ThemeConfig.create_forest() if id == "forest" else ThemeConfig.create_ocean())
 	if _world:
 		_world.configure_course(_tier, OceanWorld.goal_for_tanks(_diver.tank_count))
 	_set_diving_ui(true)
 	_diver.prime_tts()          # 사파리 음성 엔진은 이 터치 안에서 깨워 둔다
 	_diver.start_dive()
+
+
+## 테마 교체: 월드 배경·다이버 모드(헬멧/산소통)·BGM·상단 뱃지를 함께 맞춘다.
+func _apply_theme(theme: ThemeConfig) -> void:
+	if _world:
+		_world.apply_theme(theme)
+	else:
+		OceanWorld.current_theme = theme
+	if _bgm:
+		_bgm.stream = _make_theme_bgm(theme.bgm_type)        # 볼륨(-14dB)·음소거(Master 버스)는 그대로
+		if DisplayServer.get_name() != "headless":
+			_bgm.play()
+	_biome = -1                                              # 뱃지 이름 다시 쓰기
+	for card in _world_cards:
+		card.queue_redraw()
 
 
 ## 수중 HUD(미니맵·화살표·복귀 버튼·단어 패널)와 캠프 오버레이를 서로 바꿔 보여 준다.
@@ -1780,6 +1837,8 @@ func _set_diving_ui(on: bool) -> void:
 	_return_btn.visible = on
 	_tool_badge.visible = on and _tool_kind != ""
 	_camp.visible = not on
+	if not on and OceanWorld.current_theme.theme_id != "ocean":
+		_apply_theme(ThemeConfig.create_ocean())             # 캠프는 늘 바다 보트 갑판
 	if not on:
 		_word_panel.visible = false
 		_finish_btn.visible = false
@@ -1789,6 +1848,8 @@ func _set_diving_ui(on: bool) -> void:
 	if _diver and not on:
 		_diver.release_touch()   # 캠프로 돌아가면 손가락 유영 상태도 끝낸다
 	for card in _cards:
+		card.queue_redraw()
+	for card in _world_cards:
 		card.queue_redraw()
 
 

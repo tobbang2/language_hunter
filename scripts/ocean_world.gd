@@ -128,6 +128,12 @@ var _decor_tex := {}               # "kind/variant/flip" → ImageTexture
 var _chest: Sprite2D               # 이번 판 보물상자 (meta "opened")
 var _chest_tex := {}
 var _chest_pearls := 0             # 이번 탐험에서 보물상자로 얻은 진주 (보트 복귀 때 정산)
+# 숲 배경 생물 (터치 판정 없음) {kind, dir, phase, speed, pos, base_y, frame, anchor?, fig8?}
+const FOREST_LIFE_KINDS := ["bluebird", "bunny", "bee", "ladybug", "seed"]
+const FOREST_LIFE_SPEED := {"bluebird": 38.0, "bunny": 46.0, "bee": 0.0, "ladybug": 14.0, "seed": 12.0}
+const FLOWER_GAP := 70.0
+var _ambient: Array[Dictionary] = []
+var _ambient_tex := {}
 var _hint_cooldown := 0.0
 ## 현재 판 데이터 (make_similar_round 결과), 칸별 채움 여부 (아무 순서로 잡아도 맞는 빈칸에 안착)
 var current_round := {}
@@ -167,6 +173,7 @@ func apply_theme(theme: ThemeConfig) -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	_update_decor(delta)
+	_update_forest_life(delta)
 	_separate_creatures(delta)
 	_update_hint(delta)
 	queue_redraw()
@@ -305,7 +312,12 @@ func _on_dive_started() -> void:
 	_new_words = 0
 	_chest_pearls = 0
 	_used_words.clear()
-	_spawn_decor()
+	_decor.clear()
+	_ambient.clear()
+	if is_forest():
+		_spawn_forest_life()
+	else:
+		_spawn_decor()
 	_spawn_chest()
 	_start_next_word(CatDiver.DIVE_SPOT)
 
@@ -439,6 +451,7 @@ func _on_returned_to_boat() -> void:
 	course_done = false
 	clear_word_creatures()
 	_decor.clear()
+	_ambient.clear()
 	if is_instance_valid(_chest):
 		_chest.queue_free()
 	_chest = null
@@ -762,10 +775,250 @@ func _generate() -> void:
 		_place("plankton", Biome.TRENCH, Rect2(0, 0, P, P))
 
 
+# ───────────────────────── 숲 테마 ─────────────────────────
+
+func is_forest() -> bool:
+	return current_theme.theme_id == "forest"
+
+
+static func _hash(i: int) -> int:
+	var h := (i * 73856093) ^ 0x5bd1e995
+	h = (h ^ (h >> 13)) * 1274126177
+	return (h ^ (h >> 16)) & 0x7fffffff
+
+
+static func _flower_x(k: int) -> float:
+	return k * FLOWER_GAP + float(_hash(k) % 40) + 20.0
+
+
+## 숲 3단 배경: 하늘+구름 / 나무 기둥·수관·햇살 줄기 / 이끼 풀밭+들꽃 (바다 수면·해저는 그리지 않는다)
+func _draw_forest(view: Rect2) -> void:
+	_draw_forest_backdrop(view)
+	for o in objects:
+		if o.t == "cloud" and view.intersects(o.rect):
+			_draw_cloud(o)
+	_draw_forest_trees(view, 105.0, 11, Color("3d6b3a"), Color("4f7f45"), [Color("2f6a3a"), Color("3f8a45"), Color("5fae55")], 3, 90.0)
+	_draw_forest_trees(view, 190.0, 29, Color("5e3b20"), Color("7a4a22"), [Color("1f5a2a"), Color("2f8a38"), Color("6bd66b")], 4, 30.0)
+	_draw_forest_rays(view)
+	_draw_forest_life(view)
+	_draw_forest_floor(view)
+	_draw_boat(view)
+
+
+func _draw_forest_backdrop(view: Rect2) -> void:
+	var x0 := maxf(view.position.x, 0.0)
+	var x1 := minf(view.end.x, WORLD_W)
+	if x1 <= x0:
+		return
+	var top := current_theme.top_boundary_y
+	var floor_y := active_bounds.end.y
+	var y := floorf(maxf(view.position.y, 0.0) / BAND) * BAND
+	var y_end := minf(view.end.y, floor_y)
+	while y < y_end:
+		var c: Color
+		if y < top:
+			c = current_theme.sky_color.lerp(current_theme.sky_horizon_color, y / top)
+		else:
+			c = current_theme.upper_bg_color.lerp(current_theme.lower_bg_color, clampf((y - top) / (floor_y - top), 0.0, 1.0) * 0.75)
+		draw_rect(Rect2(x0, y, x1 - x0, BAND), c)
+		y += BAND
+
+
+## 나무 한 겹: 기둥 + 풍성한 잎 수관 (leaves = [어두운, 중간, 밝은 잎색])
+func _draw_forest_trees(view: Rect2, gap: float, seed_v: int, trunk: Color, trunk_hi: Color,
+		leaves: Array, trunk_cells: int, top_off: float) -> void:
+	var top := current_theme.top_boundary_y
+	var floor_y := minf(active_bounds.end.y, view.end.y + 20.0)
+	var i0 := floori((view.position.x - 90.0) / gap)
+	var i1 := ceili((view.end.x + 90.0) / gap)
+	for i in range(maxi(i0, 0), i1 + 1):
+		var h := _hash(i * 31 + seed_v)
+		var x := snappedf(i * gap + float(h % 50), P)
+		if x > active_bounds.end.x + 80.0:
+			continue
+		var ty := snappedf(top - 20.0 + top_off + float(h % 40), P)
+		var tw := trunk_cells * P
+		draw_rect(Rect2(x, ty, tw, floor_y - ty), trunk)
+		draw_rect(Rect2(x, ty, P, floor_y - ty), trunk_hi)
+		var r := 6 + h % 3
+		var c := Vector2(x + tw * 0.5, ty)
+		for part in [[Vector2(0, 0), r], [Vector2(-6 * P, 5 * P), r - 2], [Vector2(6 * P, 4 * P), r - 2], [Vector2(0, 8 * P), r - 3]]:
+			_pixel_disc(c + part[0], part[1], leaves[0])
+			_pixel_disc(c + part[0] + Vector2(-P, -P), part[1] - 2, leaves[1])
+			_pixel_disc(c + part[0] + Vector2(-2 * P, -2 * P), maxi(part[1] - 5, 1), leaves[2])
+		# 기둥 중간중간 달린 잎 덩어리 (아래쪽에서도 숲이 풍성하게)
+		var yy := ty + 220.0 + float(h % 60)
+		while yy < floor_y - 70.0:
+			if yy > view.position.y - 40.0 and yy < view.end.y + 40.0:
+				var side := -1.0 if int(yy / 100.0 + h) % 2 == 0 else 1.0
+				var cc := Vector2(x + tw * 0.5 + side * 3.0 * P, snappedf(yy, P))
+				_pixel_disc(cc, 5, leaves[0])
+				_pixel_disc(cc + Vector2(-P, -P), 3, leaves[1])
+				_pixel_disc(cc + Vector2(side * 5.0 * P, 3.0 * P), 4, leaves[0])
+			yy += 200.0
+
+
+## 나뭇잎 사이로 비스듬히 내려오는 따뜻한 햇살 줄기 (천천히 일렁인다)
+func _draw_forest_rays(view: Rect2) -> void:
+	var top := current_theme.top_boundary_y
+	var bottom := active_bounds.end.y - 20.0
+	if view.end.y < top or view.position.y > bottom:
+		return
+	var y0 := maxf(top, floorf(view.position.y / BAND) * BAND)
+	var y1 := minf(bottom, view.end.y)
+	var rx := -160.0
+	while rx < active_bounds.end.x + 200.0:
+		var y := y0
+		while y < y1:
+			var k := (y - top) / (bottom - top)
+			var x := snappedf(rx + (y - top) * 0.45 + sin(_time * 0.5 + rx) * 6.0, P)
+			var w := snappedf(28.0 + k * 40.0, P)
+			if x + w > view.position.x and x < view.end.x:
+				draw_rect(Rect2(x, y, w, BAND), Color(1.0, 0.93, 0.6, 0.15 * (1.0 - k * 0.55)))
+			y += BAND
+		rx += 260.0
+
+
+func _forest_floor_top(x: float) -> float:
+	return snappedf(active_bounds.end.y - SAND_H + sin(x * 0.012) * 6.0 + sin(x * 0.041 + 1.3) * 3.0, P)
+
+
+## 활성 영역 바닥: 이끼 낀 풀밭 + 풀잎 + 빨강·노랑 야생화
+func _draw_forest_floor(view: Rect2) -> void:
+	var floor_y := active_bounds.end.y
+	if view.end.y < floor_y - SAND_H - 20.0:
+		return
+	var moss := Color("3f8f3a")
+	var soil := current_theme.floor_color
+	var xs := floorf(maxf(view.position.x, 0.0) / P) * P
+	var x := xs
+	var x_end := minf(view.end.x, active_bounds.end.x)
+	while x < x_end:
+		var top := _forest_floor_top(x)
+		draw_rect(Rect2(x, top, P, floor_y - top), soil)
+		draw_rect(Rect2(x, top, P, P * 2.0), moss)
+		draw_rect(Rect2(x, top, P, P), Color("6bd66b"))
+		if int(x / P) % 5 == 2:
+			draw_rect(Rect2(x, top - P, P, P), Color("5fcf5f"))          # 풀잎
+		if int(x / P) % 9 == 4:
+			draw_rect(Rect2(x, top + P * 3.0, P, P), soil.darkened(0.25))
+		x += P
+	if view.end.y > floor_y:
+		draw_rect(Rect2(xs, floor_y, x_end - xs, view.end.y - floor_y), soil.darkened(0.35))
+	for k in range(maxi(floori(view.position.x / FLOWER_GAP) - 1, 0), ceili(view.end.x / FLOWER_GAP) + 1):
+		var fx := snappedf(_flower_x(k), P)
+		if fx > active_bounds.end.x:
+			continue
+		var fy := _forest_floor_top(fx)
+		var petal := Color("ff4d4d") if k % 2 == 0 else Color("ffd93b")
+		draw_rect(Rect2(fx, fy - P * 3.0, P, P * 3.0), Color("2f8f3a"))   # 줄기
+		draw_rect(Rect2(fx - P, fy - P * 4.0, P * 3.0, P), petal)
+		draw_rect(Rect2(fx, fy - P * 5.0, P, P * 3.0), petal)
+		draw_rect(Rect2(fx, fy - P * 4.0, P, P), Color("fff3a8") if k % 2 == 0 else Color("a8541a"))
+
+
+## 활성 영역 크기에 비례해 8~14마리의 순수 장식 생물(5종 순환)을 고르게 놓는다.
+func _spawn_forest_life() -> void:
+	_ambient.clear()
+	var f := PixelArtFactory.new()
+	var n := clampi(6 + int(active_cols * active_rows / 2.0), 8, 14)
+	var top := current_theme.top_boundary_y + 40.0
+	var floor_y := active_bounds.end.y
+	var max_k := maxi(int(active_bounds.end.x / FLOWER_GAP) - 2, 2)
+	for i in n:
+		var kind: String = FOREST_LIFE_KINDS[i % FOREST_LIFE_KINDS.size()]
+		var d := {"kind": kind, "frame": 0, "phase": _spawn_rng.randf() * TAU,
+			"dir": 1.0 if _spawn_rng.randf() < 0.5 else -1.0,
+			"speed": float(FOREST_LIFE_SPEED[kind]) * _spawn_rng.randf_range(0.8, 1.2),
+			"pos": Vector2.ZERO, "base_y": top}
+		match kind:
+			"bluebird": d.base_y = _spawn_rng.randf_range(top, lerpf(top, floor_y, 0.5))     # 상·중층 나뭇가지 높이
+			"bunny": d.base_y = floor_y - 24.0
+			"ladybug": d.base_y = _spawn_rng.randf_range(lerpf(top, floor_y, 0.3), lerpf(top, floor_y, 0.75))
+			"seed": d.base_y = _spawn_rng.randf_range(top, lerpf(top, floor_y, 0.7))
+			"bee":
+				d.anchor = Vector2(_flower_x(_spawn_rng.randi_range(1, max_k)), floor_y - 58.0)   # 야생화 위
+				d.fig8 = int(i / float(FOREST_LIFE_KINDS.size())) % 2 == 1                                   # 원형 / 8자 번갈아
+		d.pos = Vector2(_spawn_rng.randf_range(80.0, active_bounds.end.x - 80.0), d.base_y)
+		_ambient.append(d)
+		for v in ([0] if kind == "seed" else [0, 1]):
+			for flip in [false, true]:
+				var key := "%s/%d/%s" % [kind, v, flip]
+				if not _ambient_tex.has(key):
+					var img := f.create_forest_life_texture(kind, v).get_image()
+					if flip:
+						img.flip_x()
+					_ambient_tex[key] = ImageTexture.create_from_image(img)
+
+
+func _update_forest_life(delta: float) -> void:
+	if _ambient.is_empty():
+		return
+	var lo := 40.0
+	var hi := active_bounds.end.x - 40.0
+	var top := current_theme.top_boundary_y + 40.0
+	var floor_y := active_bounds.end.y
+	for d in _ambient:
+		var p: Vector2 = d.pos
+		var sp: float = d.speed
+		var dir: float = d.dir
+		var ph: float = d.phase
+		var by: float = d.base_y
+		var kind := str(d.kind)
+		match kind:
+			"bluebird":                                   # 날갯짓하며 가로 활공
+				p.x += dir * sp * delta
+				p.y = by + sin(_time * 1.3 + ph) * 10.0
+				d.frame = 0 if sin(_time * 11.0 + ph) > 0.0 else 1
+			"bunny":                                      # 깡총깡총: 0.6초 점프 + 휴식
+				var cyc := fmod(_time + ph, 2.2)
+				if cyc < 0.6:
+					p.x += dir * sp * delta
+					p.y = by - sin(cyc / 0.6 * PI) * 20.0
+					d.frame = 1
+				else:
+					p.y = by
+					d.frame = 0
+			"bee":                                        # 야생화 둘레 원형 / 8자 비행
+				var a: Vector2 = d.anchor
+				var w := _time * 1.6 + ph
+				var np := a + (Vector2(sin(w) * 46.0, sin(2.0 * w) * 16.0) if d.fig8 else Vector2(cos(w) * 42.0, sin(w) * 20.0))
+				if absf(np.x - p.x) > 0.05:
+					d.dir = 1.0 if np.x > p.x else -1.0
+				p = np
+				d.frame = 0 if sin(_time * 40.0 + ph) > 0.0 else 1
+			"ladybug":                                    # 나뭇잎 사이를 느리게
+				p.x += dir * sp * delta
+				p.y = by + sin(_time * 0.7 + ph) * 14.0 + sin(_time * 1.9 + ph) * 3.0
+				d.frame = 0 if sin(_time * 16.0 + ph) > 0.0 else 1
+			_:                                            # 민들레 홀씨: 햇살 속 대각선 부유
+				p.x += dir * sp * delta
+				p.y += (sp * 0.55 + sin(_time * 1.4 + ph) * 6.0) * delta
+				if p.y > floor_y - 70.0 or p.x < lo or p.x > hi:
+					p = Vector2(lo if dir > 0.0 else hi, _spawn_rng.randf_range(top, top + 140.0))
+		if kind != "bee" and kind != "seed" and (p.x < lo or p.x > hi):
+			d.dir = -dir
+			p.x = clampf(p.x, lo, hi)
+		d.pos = p
+
+
+func _draw_forest_life(view: Rect2) -> void:
+	for d in _ambient:
+		var p: Vector2 = d.pos
+		if not view.grow(30.0).has_point(p):
+			continue
+		var tex: Texture2D = _ambient_tex.get("%s/%d/%s" % [d.kind, d.frame, float(d.dir) < 0.0])
+		if tex:
+			draw_texture(tex, (p - tex.get_size() * 0.5).round())
+
+
 # ───────────────────────── 그리기 ─────────────────────────
 
 func _draw() -> void:
 	var view := _view_rect()
+	if is_forest():
+		_draw_forest(view)
+		return
 	_draw_background(view)
 	_draw_light_rays(view)
 	for o in objects:

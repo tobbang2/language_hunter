@@ -597,6 +597,112 @@ func create_sea_life_texture(kind: String, variant: int = 0) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
+## 숲 배경 장식 생물 (오른쪽을 본다, 터치 판정 없음).
+## "bluebird" 14x10 파랑새 / "bunny" 16x16 아기 토끼(0 앉음·1 점프) / "bee" 10x8 꿀벌 / "ladybug" 10x8 무당벌레 / "seed" 6x6 민들레 홀씨.
+## variant 0/1 = 날갯짓 프레임.
+func create_forest_life_texture(kind: String, variant: int = 0) -> ImageTexture:
+	var img: Image
+	var up := variant == 0
+	match kind:
+		"bluebird":
+			img = _blank(14, 10)
+			var blue := Color("3f8fe0")
+			var dark := Color("2a63b0")
+			_rect(img, 3, 4, 8, 4, blue)
+			_rect(img, 4, 3, 6, 1, blue)
+			_rect(img, 4, 7, 6, 1, Color("bfe3ff"))           # 하얀 배
+			_disc(img, 10, 4, 2, blue)                         # 머리
+			_px(img, 12, 4, Color("ffb03a"))                   # 부리
+			_px(img, 10, 3, C_EYE)
+			_rect(img, 0, 5, 3, 2, dark)                       # 꼬리
+			if up:
+				_rect(img, 5, 1, 4, 3, dark)
+			else:
+				_rect(img, 5, 7, 4, 2, dark)
+		"bunny":
+			img = _blank(16, 16)
+			var fur := Color("f4efe6")
+			var hy := 0 if up else -1                           # 점프: 머리·귀가 한 칸 위
+			_rect(img, 3, 9, 9, 5, fur)
+			_disc(img, 7, 11, 3, fur)
+			_disc(img, 11, 8 + hy, 3, fur)                      # 머리
+			_rect(img, 9, 1 + hy, 2, 5, fur)                    # 귀
+			_rect(img, 12, 2 + hy, 2, 4, fur)
+			_rect(img, 10, 2 + hy, 1, 3, Color("ffb6c1"))
+			_px(img, 12, 7 + hy, C_EYE)
+			_px(img, 14, 8 + hy, Color("ff8fa3"))               # 코
+			_rect(img, 2, 11, 2, 2, Color("ffffff"))            # 꼬리
+			if up:
+				_rect(img, 5, 14, 3, 1, Color("d8cfc0"))
+				_rect(img, 9, 14, 3, 1, Color("d8cfc0"))
+			else:
+				_rect(img, 0, 12, 4, 1, Color("d8cfc0"))        # 쭉 뻗은 뒷다리
+				_rect(img, 12, 12, 3, 1, Color("d8cfc0"))       # 앞다리
+		"bee":
+			img = _blank(10, 8)
+			var yellow := Color("ffd23f")
+			_rect(img, 2, 3, 6, 3, yellow)
+			_rect(img, 3, 2, 4, 1, yellow)
+			_rect(img, 3, 6, 4, 1, yellow)
+			_rect(img, 4, 2, 1, 5, Color("3a2a10"))             # 줄무늬
+			_rect(img, 6, 3, 1, 3, Color("3a2a10"))
+			_px(img, 1, 4, Color("3a2a10"))                     # 침
+			_px(img, 8, 4, C_EYE)
+			var wing := Color(0.85, 0.95, 1.0, 0.9)
+			if up:
+				_rect(img, 3, 0, 3, 2, wing)
+			else:
+				_rect(img, 2, 1, 5, 1, wing)
+		"ladybug":
+			img = _blank(10, 8)
+			_disc(img, 4, 4, 3, Color("e5322d"))
+			_rect(img, 7, 3, 2, 3, Color("20202a"))             # 머리
+			_rect(img, 4, 1, 1, 7, Color("20202a"))             # 등 가운데 선
+			for p in [Vector2i(2, 3), Vector2i(6, 3), Vector2i(2, 5), Vector2i(6, 5)]:
+				_px(img, p.x, p.y, Color("20202a"))
+			if not up:
+				_rect(img, 1, 0, 5, 1, Color(0.9, 0.97, 1.0, 0.85))   # 펼친 속날개
+		_:                                                      # 6x6 민들레 홀씨
+			img = _blank(6, 6)
+			_disc(img, 3, 2, 2, Color("f6f6ee"))
+			_px(img, 3, 0, Color("ffffff"))
+			_px(img, 3, 4, Color("8a7a5a"))
+			_px(img, 3, 5, Color("8a7a5a"))
+	_outline(img, Color(0.08, 0.2, 0.1, 0.55) if kind == "seed" else Color(0.1, 0.1, 0.16, 0.85))
+	return ImageTexture.create_from_image(img)
+
+
+## 캠프 월드 선택 카드용 24x24 도트 아이콘: "ocean" 물고기+파도 / "forest" 나무+다람쥐.
+func create_world_icon_texture(kind: String) -> ImageTexture:
+	var img := _blank(24, 24)
+	if kind == "forest":
+		_rect(img, 5, 13, 3, 9, Color("8a5426"))                # 나무 기둥
+		_disc(img, 6, 9, 5, Color("3fae49"))
+		_disc(img, 4, 7, 3, Color("6bd66b"))
+		_disc(img, 9, 8, 3, Color("2f8f3a"))
+		_rect(img, 12, 9, 3, 9, Color("e0953f"))                # 다람쥐 꼬리
+		_rect(img, 13, 8, 3, 3, Color("e0953f"))
+		_rect(img, 15, 15, 5, 6, Color("c46a2a"))               # 몸
+		_disc(img, 19, 13, 2, Color("c46a2a"))                  # 머리
+		_px(img, 18, 11, Color("c46a2a"))                       # 귀
+		_px(img, 20, 12, C_EYE)
+		_rect(img, 16, 18, 3, 2, Color("f5d9a8"))               # 배
+		_rect(img, 0, 22, 24, 2, Color("5fae3c"))               # 풀밭
+	else:
+		_rect(img, 0, 15, 24, 9, Color("2f8fd8"))               # 바닷물
+		for x in 24:
+			_px(img, x, 14 if int(x / 3.0) % 2 == 0 else 15, Color("bfeeff"))
+		_disc(img, 13, 8, 4, Color("ff8a2a"))                   # 물고기
+		_rect(img, 9, 5, 8, 7, Color("ff8a2a"))
+		_rect(img, 4, 5, 4, 7, Color("ff6a1a"))                 # 꼬리
+		_rect(img, 11, 4, 1, 8, Color.WHITE)                    # 줄무늬
+		_px(img, 16, 7, C_EYE)
+		_px(img, 20, 4, Color("e8fbff"))                        # 방울
+		_px(img, 21, 2, Color("e8fbff"))
+	_outline(img, C_OUTLINE)
+	return ImageTexture.create_from_image(img)
+
+
 ## 28x22 보물상자. opened=true 면 뚜껑이 열리고 금화가 보인다.
 func create_chest_texture(opened: bool) -> ImageTexture:
 	var img := _blank(28, 22)
