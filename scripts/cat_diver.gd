@@ -5,9 +5,11 @@ extends Node2D
 ## 보트 대기(is_diving == false) ↔ 입수(start_dive) ↔ 복귀(return_to_boat) 순환,
 ## 손가락 터치·홀드(드래그) 자유 유영, 글자 생물 원터치 타겟팅 → 사거리까지 자동 접근 → 자동 도구(해파리=버블 작살, 조개=무지개 뜰채),
 ## 음절 발음(TTS)·포획/튕김 효과음.
+## set_environment_mode("ocean"/"forest"): 바다 = 헬멧·산소통·유영 기울기·기포·작살/뜰채,
+## 숲 = 장비 없이 귀·모자 노출·총총 바운스·풀잎/반짝 흙먼지·나비채 (스케일·데드존·사거리·글자 들어올리기는 공통).
 
 const SURFACE_Y := 140.0
-const MIN_Y := 175.0           # 수면 아래 유영 제한: 이보다 위로는 못 올라간다
+# 상단 이동 제한선은 OceanWorld.current_theme.top_boundary_y (바다 175: 수면 아래)
 const FLOOR_MARGIN := 50.0     # 활성 영역 바닥에서 이만큼 위까지만
 const WORLD_W := 3415.0
 const WORLD_H := 2560.0
@@ -47,6 +49,14 @@ const HINT_DIST := 190.0
 # 심해 야광 해구(5번째 행) 조명 연출 — 바이옴 판정은 OceanWorld.get_biome_at()
 const DEEP_COLOR := Color("182442")
 const DEEP_FADE_TIME := 1.2    # 밝기 전환에 걸리는 시간(초)
+
+# 숲 모드 연출
+const HOP_FREQ := 11.0         # 총총 걸음 바운스 속도
+const HOP_HEIGHT := 3.0        # 바운스 높이(px)
+const DUST_INTERVAL := 0.12
+const DUST_LIFE := 0.6
+const FOOT := Vector2(-12, 18) # 스프라이트 중심 기준 뒷발 (오른쪽을 볼 때)
+const DUST_COLORS: Array[Color] = [Color("7bd67a"), Color("4caf50"), Color("c9a86a"), Color("fff27a")]
 
 ## 입수를 시작할 때 / 보트로 돌아왔을 때 (OceanWorld 가 글자 생물 스폰·정리에 쓴다)
 signal dive_started
@@ -119,6 +129,13 @@ var net_range: float = NET_RANGES[0]
 var speed_mult: float = FIN_SPEED_MULTS[0]
 var equipped_costumes := {"hat": "none", "face": "none", "outfit": "none"}
 var character := "cat"         # 지금 다이버 친구 (SaveManager.selected_character)
+## "ocean" = 수중(헬멧·산소통·기포), "forest" = 육지(장비 없음·흙먼지) — set_environment_mode() 로만 바꾼다
+var environment_mode := "ocean"
+var _dust: Array[Dictionary] = []      # 숲 풀잎·반짝 흙먼지 {pos, vel, t, c}
+var _dust_timer := 0.0
+var _net_tex: Texture2D
+var _bug_net_tex: Texture2D
+var _sweep: Array[Vector2] = []        # 나비채 휘두른 궤적 (월드 좌표)
 ## 본체 스프라이트의 자식 OutfitSprite → FaceSprite → HatSprite (기울기·둥실거림은 자식이라 자동)
 var _slot_sprites := {}        # slot → Sprite2D
 var _slot_tex := {}            # "slot/id" → ImageTexture 캐시
@@ -161,13 +178,16 @@ func _ready() -> void:
 	_harpoon.visible = false
 	add_child(_harpoon)
 	_net = Sprite2D.new()
-	_net.texture = _factory.create_net_texture()
+	_net_tex = _factory.create_net_texture()
+	_bug_net_tex = _factory.create_butterfly_net_texture()
+	_net.texture = _net_tex
 	_net.centered = false
 	_net.offset = Vector2(-12, -23)          # 손잡이 끝이 원점 → 회전축
 	_net.top_level = true
 	_net.visible = false
 	add_child(_net)
 	_ko_voice = _find_korean_voice()
+	environment_mode = OceanWorld.current_theme.environment_mode
 	set_tank_count(tank_count)
 	_save = get_node_or_null(^"/root/SaveManager")
 	if _save:
@@ -188,12 +208,31 @@ func _ready() -> void:
 	_apply_depth_light()
 
 
+## 수중("ocean") ↔ 육지("forest") 모드 전환: 장비 외형·이동 연출·파티클·포획 도구 표현을 바꾼다.
+func set_environment_mode(mode: String) -> void:
+	mode = "forest" if mode == "forest" else "ocean"
+	if mode == environment_mode and _sprite and _sprite.texture:
+		return
+	environment_mode = mode
+	_bubbles.clear()
+	_dust.clear()
+	_sweep.clear()
+	if _sprite:
+		_sprite.rotation = 0.0
+	set_tank_count(tank_count)               # 헬멧·산소통 유무가 다른 텍스처로 교체
+	_apply_depth_light()
+
+
+func is_forest() -> bool:
+	return environment_mode == "forest"
+
+
 ## 싱글(1)/더블(2) 탱크 외형을 즉시 교체한다.
 func set_tank_count(count: int) -> void:
 	tank_count = clampi(count, 1, 2)
-	var key := "%s_%d" % [character, tank_count]
+	var key := "%s_%d_%s" % [character, tank_count, environment_mode]
 	if not _textures.has(key):
-		_textures[key] = _factory.create_diver_texture(character, tank_count)
+		_textures[key] = _factory.create_diver_texture(character, tank_count, not is_forest())
 	if _sprite:
 		_sprite.texture = _textures[key]
 
@@ -458,7 +497,15 @@ func _fire_tool(c: LetterCreature) -> void:
 		_tool_tween.kill()
 	var tw := create_tween()
 	_tool_tween = tw
-	if _tool_kind == "harpoon":
+	if is_forest():
+		# 숲 나비채: 크게 원호를 그리며 휘둘러 떠낸다 (사거리는 생물 종류별 그대로)
+		_net.texture = _bug_net_tex
+		_net.visible = true
+		_sweep.clear()
+		tw.tween_method(_set_net_k, 0.0, 0.5, 0.18)
+		tw.tween_callback(_tool_resolve)
+		tw.tween_method(_set_net_k, 0.5, 1.0, 0.22)
+	elif _tool_kind == "harpoon":
 		# 버블 작살: 밧줄을 달고 날아가 명중 → 되감기
 		_harpoon.visible = true
 		var dur := clampf(_hand_global().distance_to(_tool_aim) / harpoon_speed, 0.1, 0.3)
@@ -467,6 +514,7 @@ func _fire_tool(c: LetterCreature) -> void:
 		tw.tween_method(_set_harpoon_k, 1.0, 0.0, 0.22)
 	else:
 		# 무지개 뜰채: 앞으로 뻗으며 휘둘러 떠낸다
+		_net.texture = _net_tex
 		_net.visible = true
 		tw.tween_method(_set_net_k, 0.0, 0.5, 0.16)
 		tw.tween_callback(_tool_resolve)
@@ -498,7 +546,13 @@ func _set_net_k(k: float) -> void:
 	var dir := to_aim.normalized()
 	# 테 중심(손잡이 끝에서 14px)이 k=0.5 에서 생물에 닿도록 뻗었다가 돌아온다
 	_net.global_position = (hand + dir * maxf(0.0, to_aim.length() - 14.0) * sin(k * PI)).round()
-	_net.rotation = dir.angle() + PI * 0.5 + lerpf(-1.1, 1.1, k) * facing
+	var swing := 1.6 if is_forest() else 1.1  # 나비채는 더 크게 휘두른다
+	_net.rotation = dir.angle() + PI * 0.5 + lerpf(-swing, swing, k) * facing
+	if is_forest():
+		# 테 끝(손잡이에서 18px) 궤적을 남겨 휘두른 자국을 그린다
+		_sweep.append(_net.global_position + Vector2.UP.rotated(_net.rotation) * 18.0)
+		if _sweep.size() > 10:
+			_sweep.pop_front()
 
 
 func _tool_resolve() -> void:
@@ -511,6 +565,7 @@ func _tool_resolve() -> void:
 func _tool_done() -> void:
 	_harpoon.visible = false
 	_net.visible = false
+	_sweep.clear()
 	_tool_creature = null
 	is_attacking = false
 	_tool_tween = null
@@ -748,6 +803,8 @@ func _process(delta: float) -> void:
 	_sync_layers()                            # 코스튬도 본체와 같은 방향을 본다
 	if is_diving:
 		_update_swim(delta)
+		if is_forest():
+			_apply_walk_motion(delta)
 	elif not _entering:
 		_rest_on_boat(delta)
 	_update_effects(delta)
@@ -765,12 +822,13 @@ func _update_swim(delta: float) -> void:
 	# 데드존: 목표 반경 20px 안이면 더 쫓지 않고 서서히 멈춰 호버링 (손가락 밑 좌우 떨림 방지).
 	# 단, 글자 생물에 접근 중일 때는 끝까지 다가가야 사거리에 드므로 데드존을 쓰지 않는다.
 	var hovering := dist <= DEADZONE and target_creature == null and _chest_target == null
+	var top_y := OceanWorld.current_theme.top_boundary_y
 	var desired := Vector2.ZERO
 	if not hovering and dist > 1.5:             # dist 가 0 이면 나눗셈이 깨지므로 아주 가까우면 쫓지 않는다
 		desired = to_target / dist * MAX_SPEED * speed_mult * minf(1.0, dist / ARRIVE_RADIUS)
 	velocity = velocity.move_toward(desired, ACCEL * speed_mult * delta)
 	position = _clamp_to_water(position + velocity * delta)
-	if position.y <= MIN_Y and velocity.y < 0.0:
+	if position.y <= top_y and velocity.y < 0.0:
 		velocity.y = 0.0
 
 	if hovering:
@@ -791,6 +849,16 @@ func _update_swim(delta: float) -> void:
 	_sprite.position.y = roundf(sin(_time * 2.2) * 1.5 * idle)
 
 
+## 숲 모드: 기울기 대신 걷는 속도에 맞춰 총총 위아래로 튀고, 쉴 땐 살짝 숨 쉬듯 들썩인다.
+## (_update_swim 이 정한 좌우 방향·위치·데드존은 그대로 쓰고 몸 자세만 덮어쓴다)
+func _apply_walk_motion(delta: float) -> void:
+	_sprite.rotation = lerp_angle(_sprite.rotation, 0.0, minf(1.0, 12.0 * delta))
+	var move := clampf(velocity.length() / 60.0, 0.0, 1.0)
+	var hop := -absf(sin(_time * HOP_FREQ)) * HOP_HEIGHT * move
+	var breathe := sin(_time * 2.2) * 1.0 * (1.0 - move)
+	_sprite.position.y = roundf(hop + breathe)
+
+
 ## 보트 위 대기: 보트와 같은 박자로 출렁이며 제자리에 머문다.
 func _rest_on_boat(delta: float) -> void:
 	position = BOAT_SPOT + Vector2(0, roundf(sin(_time * 1.6) * 1.5))
@@ -805,8 +873,9 @@ func _update_effects(delta: float) -> void:
 		r.t += delta
 	_ripples = _ripples.filter(func(r: Dictionary) -> bool: return r.t < RIPPLE_TIME)
 
-	# 헤엄치는 동안 헬멧 위쪽에서 기포 발생
-	if velocity.length() > 25.0 and position.y > SURFACE_Y + 8.0:
+	_update_dust(delta)
+	# 헤엄치는 동안 헬멧 위쪽에서 기포 발생 (숲 모드는 기포 대신 흙먼지)
+	if not is_forest() and velocity.length() > 25.0 and position.y > SURFACE_Y + 8.0:
 		_bubble_timer -= delta
 		if _bubble_timer <= 0.0:
 			_bubble_timer = BUBBLE_INTERVAL * randf_range(0.7, 1.3)
@@ -829,6 +898,29 @@ func _update_effects(delta: float) -> void:
 	_bubbles = _bubbles.filter(func(b: Dictionary) -> bool: return b.pos.y > SURFACE_Y)
 
 
+## 숲 모드: 걷는 동안 뒷발 쪽에서 풀잎·흙먼지·반짝이가 톡톡 튀어 오르다 떨어진다.
+func _update_dust(delta: float) -> void:
+	if is_forest() and is_diving and velocity.length() > 25.0:
+		_dust_timer -= delta
+		if _dust_timer <= 0.0:
+			_dust_timer = DUST_INTERVAL * randf_range(0.7, 1.3)
+			_dust.append({
+				"pos": position + Vector2(FOOT.x * facing + randf_range(-3, 3), FOOT.y),
+				"vel": Vector2(-facing * randf_range(10, 35), randf_range(-45, -20)),
+				"t": 0.0,
+				"c": DUST_COLORS[randi() % DUST_COLORS.size()],
+			})
+	else:
+		_dust_timer = 0.0
+	for d in _dust:
+		d.t += delta
+		var v: Vector2 = d.vel
+		v.y += 120.0 * delta                    # 살짝 튀었다가 떨어진다
+		d.vel = v
+		d.pos += v * delta
+	_dust = _dust.filter(func(d: Dictionary) -> bool: return d.t < DUST_LIFE)
+
+
 ## 5번째 행(심해 야광 해구)에 들어가면 화면을 심해색으로 어둡게 하고 헬멧 라이트를 켠다.
 func _update_depth_light(delta: float) -> void:
 	var goal := 1.0 if _in_trench() else 0.0
@@ -838,7 +930,7 @@ func _update_depth_light(delta: float) -> void:
 
 func _in_trench() -> bool:
 	# 심해 야광 해구 조명은 확장팩 전용: 확장팩이 열렸고 Y ≥ 2048 일 때만 (조명 코드는 그대로 보존)
-	return OceanWorld.is_deep_sea(position)
+	return not is_forest() and OceanWorld.is_deep_sea(position)
 
 
 func _apply_depth_light() -> void:
@@ -853,10 +945,10 @@ func _apply_depth_light() -> void:
 		_light.position = Vector2(HELMET_CENTER.x * facing, HELMET_CENTER.y + bob)
 
 
-## 유영 가능 범위: 현재 활성 맵(OceanWorld.active_bounds) 안쪽, 수면 아래 MIN_Y ~ 바닥 50px 위
+## 이동 가능 범위: 현재 활성 맵(OceanWorld.active_bounds) 안쪽, 테마 상단 경계(top_boundary_y) ~ 바닥 50px 위
 func _clamp_to_water(p: Vector2) -> Vector2:
 	var hi := _water_max()
-	return Vector2(clampf(p.x, BODY_MARGIN, hi.x), clampf(p.y, MIN_Y, hi.y))
+	return Vector2(clampf(p.x, BODY_MARGIN, hi.x), clampf(p.y, OceanWorld.current_theme.top_boundary_y, hi.y))
 
 
 func _water_max() -> Vector2:
@@ -910,6 +1002,18 @@ func _draw() -> void:
 		draw_rect(Rect2(o + Vector2(1, 2), Vector2(5, 3)), fill)
 		draw_rect(Rect2(o + Vector2(2, 1), Vector2(3, 5)), fill)
 		draw_rect(Rect2(o + Vector2(2, 2), Vector2(1, 1)), Color(1, 1, 1, a))
+	# 숲 나비채 휘두른 궤적: 뒤로 갈수록 옅어지는 연두·흰 도트
+	for i in _sweep.size():
+		var a := float(i + 1) / _sweep.size()
+		var q := (_sweep[i] - global_position).round()
+		draw_rect(Rect2(q - Vector2(1, 1), Vector2(3, 3)), Color(0.6, 0.9, 0.4, 0.5 * a))
+		draw_rect(Rect2(q, Vector2(1, 1)), Color(1, 1, 1, 0.8 * a))
+	# 숲 풀잎·흙먼지·반짝이 (2x2 도트, 수명 끝에 옅어진다)
+	for d in _dust:
+		var dc: Color = d.c
+		dc.a = 1.0 - float(d.t) / DUST_LIFE
+		var dp: Vector2 = d.pos
+		draw_rect(Rect2((dp - global_position).round(), Vector2(2, 2)), dc)
 	# 버블 작살 밧줄 (앞발 → 작살 꼬리)
 	if _harpoon and _harpoon.visible:
 		var a := to_local(_hand_global())

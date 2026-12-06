@@ -12,7 +12,9 @@ const BOAT_POS := Vector2(340, 135)
 const P := 4.0            # 도트 1칸 크기(px)
 const BAND := 8.0         # 하늘 그라데이션 밴드 높이(px)
 const CULL_MARGIN := 48.0
-const SPAWN_THEME := "ocean"   # 이 탐험에서 스폰할 단어 테마 (숲은 "forest", "all" 단어는 항상 포함)
+## 지금 탐험 중인 테마 — 배경 팔레트·상단 경계·출제 단어 태그·BGM·캐릭터 모드를 여기서 읽는다.
+## (다이버·HUD 가 OceanWorld.active_bounds 처럼 정적으로 참조한다)
+static var current_theme: ThemeConfig = ThemeConfig.create_ocean()
 
 # 5x5 그리드 (1칸 = 화면 1장 683x512)
 const GRID := 5
@@ -31,12 +33,9 @@ const BIOME_WATER: Array[Color] = [
 	Color("34465e"),   # 고대 난파선 동굴: 탁한 회청색
 	Color("0c1a36"),   # 심해 야광 해구: 짙은 남색
 ]
-const SURFACE_WATER := Color("63d6ea")  # 수면 바로 아래 밝은 물빛
 const WATER_BLOCK := Vector2(16, 8)     # 수색 텍스처 1픽셀 = 월드 16x8px (도트 계단 느낌)
 const BLEND_FRAC := 0.2                 # 칸 경계 양쪽으로 칸 크기의 20% 구간에서 물색이 섞인다
 
-var sky_top := Color("7cc8f5")
-var sky_bottom := Color("d6f2ff")
 var coral_palette: Array[Color] = [
 	Color("ff5d73"), Color("ff922b"), Color("ffd43b"), Color("51cf66"),
 	Color("339af0"), Color("9775fa"), Color("f06595"),
@@ -156,6 +155,15 @@ func _ready() -> void:
 		_diver.chest_reached.connect(open_chest)
 
 
+## 탐험 테마 교체 (숲 마일스톤용): 배경 팔레트를 다시 굽고 다이버 모드를 맞춘다.
+func apply_theme(theme: ThemeConfig) -> void:
+	current_theme = theme
+	_build_water_texture()
+	if _diver:
+		_diver.set_environment_mode(theme.environment_mode)
+	queue_redraw()
+
+
 func _process(delta: float) -> void:
 	_time += delta
 	_update_decor(delta)
@@ -242,7 +250,7 @@ func water_color(p: Vector2) -> Color:
 	var bottom := _cell_water[gy1 * GRID + gx0].lerp(_cell_water[gy1 * GRID + gx1], tx)
 	var c := top.lerp(bottom, ty)
 	# 수면 바로 아래는 햇빛으로 밝게, 깊을수록 살짝 어둡게
-	c = c.lerp(SURFACE_WATER, (1.0 - smoothstep(SURFACE_Y, SURFACE_Y + 220.0, p.y)) * 0.6)
+	c = c.lerp(current_theme.upper_bg_color, (1.0 - smoothstep(SURFACE_Y, SURFACE_Y + 220.0, p.y)) * 0.6)
 	return c.darkened(0.12 * clampf((p.y - SURFACE_Y) / (WORLD_H - SURFACE_Y), 0.0, 1.0))
 
 
@@ -305,11 +313,11 @@ func _on_dive_started() -> void:
 ## 같은 난이도에서 이번 탐험에 아직 안 나온 단어를 뽑아 center 둘레에 스폰한다.
 func _start_next_word(center: Vector2) -> void:
 	var pool: Array[Dictionary] = []
-	for w in WordDatabase.get_words(course_tier, SPAWN_THEME):
+	for w in WordDatabase.get_words(course_tier, current_theme.word_theme_tag):
 		if not _used_words.has(w.word):
 			pool.append(w)
 	if pool.is_empty():
-		pool = WordDatabase.get_words(course_tier, SPAWN_THEME)   # 다 썼으면 다시 처음부터
+		pool = WordDatabase.get_words(course_tier, current_theme.word_theme_tag)   # 다 썼으면 다시 처음부터
 	var entry: Dictionary = pool[_spawn_rng.randi() % pool.size()]
 	_used_words.append(entry.word)
 	spawn_word_creatures(make_similar_round(entry, course_tier), center, _guide_dir(words_done, center))
@@ -796,7 +804,7 @@ func _draw_background(view: Rect2) -> void:
 	var sky_end := minf(view.end.y, SURFACE_Y)
 	while y < sky_end:
 		var next := minf(y + BAND, SURFACE_Y)
-		draw_rect(Rect2(x0, y, x1 - x0, next - y), sky_top.lerp(sky_bottom, y / SURFACE_Y))
+		draw_rect(Rect2(x0, y, x1 - x0, next - y), current_theme.sky_color.lerp(current_theme.sky_horizon_color, y / SURFACE_Y))
 		y = next
 	# 물 — 미리 구운 수색 텍스처에서 화면에 보이는 영역만 잘라 그린다
 	var tex_size := _water_tex.get_size()
@@ -861,7 +869,7 @@ func _draw_sand_floor(view: Rect2) -> void:
 		return
 	var x := floorf(maxf(view.position.x, 0.0) / P) * P
 	var x_end := minf(view.end.x, active_bounds.end.x)
-	var sand := Color("e8cf94")
+	var sand := current_theme.floor_color
 	var sand_d := Color("c9a86a")
 	var sand_l := Color("f6e6b8")
 	while x < x_end:
@@ -886,7 +894,7 @@ func _draw_trench_floor(view: Rect2) -> void:
 		var h := 28.0 + sin(x * 0.011) * 18.0 + sin(x * 0.037) * 9.0
 		h += 8.0 if sin(x * 0.13) > 0.7 else 0.0
 		var top := snappedf(WORLD_H - h, P)
-		draw_rect(Rect2(x, top, P, WORLD_H - top), Color("0d1a33"))
+		draw_rect(Rect2(x, top, P, WORLD_H - top), current_theme.lower_bg_color)
 		draw_rect(Rect2(x, top, P, P), Color("1f3358"))
 		if int(x / P) % 23 == 0:
 			var glow := 0.35 + 0.35 * sin(_time * 1.7 + x)

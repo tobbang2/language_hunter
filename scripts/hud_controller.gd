@@ -399,14 +399,14 @@ func _draw_minimap() -> void:
 			_px(_minimap, inner + x0, inner + y0, x1 - x0, y1 - y0, c)
 	# 하늘 띠 (Y 0~140)
 	var sky_h := maxi(1, roundi(140.0 / bounds.size.y * area))
-	_px(_minimap, inner, inner, area, sky_h, Color("d6f2ff"))
+	_px(_minimap, inner, inner, area, sky_h, OceanWorld.current_theme.sky_horizon_color)
 	# 바닥 모래 띠 (심해까지 열린 경우는 심해 야광 점)
 	if rows >= GRID:
 		var row_h := area / float(rows)
 		for p in [Vector2(0.09, 0.5), Vector2(0.29, 0.8), Vector2(0.51, 0.4), Vector2(0.72, 0.85), Vector2(0.9, 0.55)]:
 			_px(_minimap, inner + roundi(p.x * area), inner + roundi((rows - 1 + p.y) * row_h), 1, 1, Color("7df9ff"))
 	else:
-		_px(_minimap, inner, inner + area - 2, area, 2, Color("e8cf94"))
+		_px(_minimap, inner, inner + area - 2, area, 2, OceanWorld.current_theme.floor_color)
 
 	if _diver == null:
 		return
@@ -423,7 +423,7 @@ func _draw_minimap() -> void:
 
 func _build_sound() -> void:
 	_bgm = AudioStreamPlayer.new()
-	_bgm.stream = AudioFactory.new().create_underwater_bgm()
+	_bgm.stream = _make_theme_bgm(OceanWorld.current_theme.bgm_type)
 	_bgm.volume_db = -14.0                     # 발음·효과음이 묻히지 않게 은은하게
 	add_child(_bgm)
 	if DisplayServer.get_name() != "headless":   # 헤드리스(소리 장치 없음)에선 틀지 않는다
@@ -434,6 +434,13 @@ func _build_sound() -> void:
 	_mute_btn.pressed.connect(func() -> void: _set_muted(not _is_muted()))
 	_root.add_child(_mute_btn)
 	_set_muted(_is_muted())
+
+
+## 테마 BGM: AudioFactory 에 create_<bgm_type>_bgm 이 있으면 쓰고, 없으면(숲 BGM 미구현) 수중 BGM.
+func _make_theme_bgm(bgm_type: String) -> AudioStream:
+	var af := AudioFactory.new()
+	var m := "create_%s_bgm" % bgm_type
+	return af.call(m) if bgm_type != "ocean" and af.has_method(m) else af.create_underwater_bgm()
 
 
 ## 종료할 때 반복 재생 중인 BGM 을 멈춰 오디오 서버가 붙잡고 있지 않게 한다 (종료 시 누수 경고 방지)

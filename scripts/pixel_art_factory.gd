@@ -25,6 +25,8 @@ const C_SUIT_DARK := Color("1f4a9e")
 const C_SUIT_LIGHT := Color("6fa8ff")
 const C_FIN := Color("ffd23f")
 const C_FIN_DARK := Color("d9a21b")
+const C_BOOT := Color("8a5a34")       # 숲 모드 장화
+const C_BOOT_DARK := Color("5e3b20")
 const C_TANK := Color("ffd84a")
 const C_TANK_LIGHT := Color("fff3a8")
 const C_TANK_DARK := Color("c9961a")
@@ -40,14 +42,20 @@ const C_GLINT := Color(1.0, 1.0, 1.0, 0.85)
 # ───────────────────────── 다이버 텍스처 (64x64, 5종 캐릭터) ─────────────────────────
 
 ## 오른쪽을 보고 수평으로 헤엄치는 64x64 동물 다이버. char_id: cat/rabbit/otter/koala/bear, tank_count: 1 또는 2.
-func create_diver_texture(char_id: String, tank_count: int) -> ImageTexture:
+## gear = false (숲 모드): 산소통·헬멧 목 링·유리 헬멧을 빼고 오리발 대신 작은 장화 — 귀와 머리 코스튬이 그대로 드러난다.
+func create_diver_texture(char_id: String, tank_count: int, gear: bool = true) -> ImageTexture:
 	var pal: Array = CHAR_PAL.get(char_id, CHAR_PAL["cat"])
 	var img := _blank(SPRITE_SIZE, SPRITE_SIZE)
-	_draw_tanks(img, clampi(tank_count, 1, 2))
-	# 오리발 · 다리 · 몸통 (파란 잠수복)
+	if gear:
+		_draw_tanks(img, clampi(tank_count, 1, 2))
+	# 오리발(숲: 장화) · 다리 · 몸통 (파란 잠수복)
 	for fy in [26, 39]:
-		_rect(img, 1, fy, 8, 9, C_FIN)
-		_rect(img, 1, fy, 2, 9, C_FIN_DARK)
+		if gear:
+			_rect(img, 1, fy, 8, 9, C_FIN)
+			_rect(img, 1, fy, 2, 9, C_FIN_DARK)
+		else:
+			_rect(img, 4, fy + 1, 5, 7, C_BOOT)
+			_rect(img, 4, fy + 1, 1, 7, C_BOOT_DARK)
 	for ly in [28, 40]:
 		_rect(img, 9, ly, 10, 5, C_SUIT)
 		_rect(img, 9, ly + 4, 10, 1, C_SUIT_DARK)
@@ -55,17 +63,21 @@ func create_diver_texture(char_id: String, tank_count: int) -> ImageTexture:
 	_rect(img, 16, 28, 1, 15, C_SUIT)
 	_rect(img, 17, 41, 15, 4, C_SUIT_DARK)
 	_rect(img, 19, 30, 12, 3, C_SUIT_LIGHT)
-	# 헬멧 목 링
-	_rect(img, 30, 24, 4, 20, C_METAL)
-	_rect(img, 30, 24, 1, 20, C_METAL_DARK)
-	# 유리 헬멧 + 얼굴
-	var hc := HELMET_C
-	_disc(img, hc.x, hc.y, HELMET_R, C_GLASS)
-	_draw_face(img, char_id, pal)
-	_ring(img, hc.x, hc.y, HELMET_R, C_GLASS_RIM)
-	for p in [Vector2i(37, 20), Vector2i(38, 19), Vector2i(39, 18), Vector2i(40, 18), Vector2i(36, 22), Vector2i(36, 21)]:
-		_blend(img, p.x, p.y, C_GLINT)
-	_blend(img, 52, 38, C_GLINT)
+	if gear:
+		# 헬멧 목 링
+		_rect(img, 30, 24, 4, 20, C_METAL)
+		_rect(img, 30, 24, 1, 20, C_METAL_DARK)
+		# 유리 헬멧 + 얼굴
+		var hc := HELMET_C
+		_disc(img, hc.x, hc.y, HELMET_R, C_GLASS)
+		_draw_face(img, char_id, pal)
+		_ring(img, hc.x, hc.y, HELMET_R, C_GLASS_RIM)
+		for p in [Vector2i(37, 20), Vector2i(38, 19), Vector2i(39, 18), Vector2i(40, 18), Vector2i(36, 22), Vector2i(36, 21)]:
+			_blend(img, p.x, p.y, C_GLINT)
+		_blend(img, 52, 38, C_GLINT)
+	else:
+		_rect(img, 31, 34, 4, 9, pal[0])     # 헬멧 대신 털 목
+		_draw_face(img, char_id, pal)
 	# 앞으로 뻗은 팔 + 털 앞발 (헬멧 앞에)
 	_rect(img, 24, 43, 12, 4, C_SUIT)
 	_rect(img, 24, 46, 12, 1, C_SUIT_DARK)
@@ -270,6 +282,23 @@ func create_net_texture() -> ImageTexture:
 	_rect(img, 11, 18, 2, 6, Color("a0652f"))            # 손잡이
 	_rect(img, 11, 18, 1, 6, Color("c08347"))
 	_outline(img, Color("2a1a3a"))
+	return ImageTexture.create_from_image(img)
+
+
+## 24x24 숲 나비채 — 둥근 연두 테 + 성긴 하얀 망사 + 긴 나무 손잡이. 위쪽이 테 (뜰채와 같은 규격·회전축).
+func create_butterfly_net_texture() -> ImageTexture:
+	var img := _blank(24, 24)
+	var c := Vector2(12, 8)
+	for y in 17:
+		for x in 24:
+			var d := Vector2(x, y).distance_to(c)
+			if d < 7.0 and (x % 2 == 0 or y % 2 == 0):
+				img.set_pixel(x, y, Color(1, 1, 1, 0.55))
+			elif d >= 7.0 and d < 8.6:
+				img.set_pixel(x, y, Color("9be15d") if y < 8 else Color("6cbf3a"))
+	_rect(img, 11, 16, 2, 8, Color("c08347"))
+	_rect(img, 11, 16, 1, 8, Color("e0a96a"))
+	_outline(img, Color("1f3a12"))
 	return ImageTexture.create_from_image(img)
 
 
