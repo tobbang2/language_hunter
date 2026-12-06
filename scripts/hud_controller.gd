@@ -143,6 +143,9 @@ var _dex_dark := {}                     # 단어 → 검은 실루엣 (미획득
 var _dex_lang := "ko"                   # 카드를 누르면 들려줄 발음: "ko" / "en"
 var _dex_lang_btns := {}                # "ko"/"en" → Button
 var _dex_count_label: Label
+var _dex_theme := ""                   # 도감 필터: "" 전체 / "ocean" 바다 / "forest" 숲
+var _dex_theme_btns := {}              # 테마 → Button
+var _dex_grids := {}                   # tier → GridContainer
 var _dex_shake := {}                    # 단어 → 흔들림 Tween
 var _shop_equip := {}                   # type → {card, btn, btn_label, lv, desc}
 var _shop_costume := {}                 # id → {card, btn, btn_label}
@@ -415,7 +418,7 @@ func _draw_minimap() -> void:
 
 func _build_sound() -> void:
 	_bgm = AudioStreamPlayer.new()
-	_bgm.stream = PixelArtFactory.new().create_underwater_bgm()
+	_bgm.stream = AudioFactory.new().create_underwater_bgm()
 	_bgm.volume_db = -14.0                     # 발음·효과음이 묻히지 않게 은은하게
 	add_child(_bgm)
 	if DisplayServer.get_name() != "headless":   # 헤드리스(소리 장치 없음)에선 틀지 않는다
@@ -837,7 +840,7 @@ func _build_launch_page(page: Control) -> void:
 
 ## [단어 도감]: 단계별 머리말 + 4열 카드 그리드 (세로 스크롤)
 func _build_dex_page(page: Control) -> void:
-	var f := PixelArtFactory.new()
+	var f := StickerIconFactory.new()
 	for w in WordDatabase.WORDS:
 		var key: String = w.word
 		var tex := f.create_word_icon(key)
@@ -862,9 +865,21 @@ func _build_dex_page(page: Control) -> void:
 		tb.add_child(lb)
 		page.add_child(tb)
 		_dex_lang_btns[lang] = tb
+	for i in 3:                                          # [전체] [바다] [숲] 카테고리 필터
+		var theme: String = ["", "ocean", "forest"][i]
+		var fb := _make_button(Vector2(86, 26))
+		fb.position = Vector2(14 + i * 92, 34)
+		fb.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+		fb.draw.connect(_draw_theme_toggle.bind(fb, theme))
+		fb.pressed.connect(_set_dex_theme.bind(theme))
+		var fl := _make_label("[%s]" % WordDatabase.THEME_NAMES[theme], FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
+		fl.size = Vector2(86, 26)
+		fb.add_child(fl)
+		page.add_child(fb)
+		_dex_theme_btns[theme] = fb
 	var scroll := ScrollContainer.new()
-	scroll.position = Vector2(12, 34)
-	scroll.size = Vector2(PANEL_SIZE.x - 24, page.size.y - 44)
+	scroll.position = Vector2(12, 66)
+	scroll.size = Vector2(PANEL_SIZE.x - 24, page.size.y - 76)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	page.add_child(scroll)
 	var box := VBoxContainer.new()
@@ -881,6 +896,7 @@ func _build_dex_page(page: Control) -> void:
 		grid.add_theme_constant_override("h_separation", 8)
 		grid.add_theme_constant_override("v_separation", 8)
 		box.add_child(grid)
+		_dex_grids[tier] = grid
 		for w in WordDatabase.get_words(tier):
 			var word: String = w.word
 			var card := _make_button(DEX_CARD)
@@ -910,11 +926,12 @@ func _build_shop_page(page: Control) -> void:
 	for id: String in SAVE_SCRIPT.COSTUME_ORDER:
 		if id != "none":
 			_shop_tex[id] = f.create_slot_costume_texture(SAVE_SCRIPT.slot_of(id), id)
-	_sfx_upgrade = _hud_player(f.create_upgrade_sound(), -3.0)
-	_sfx_no = _hud_player(f.create_bounce_sound(), -4.0)
-	_sfx_pop = _hud_player(f.create_bubble_sound(), -4.0)
-	_sfx_happy = _hud_player(f.create_capture_sound(), -4.0)
-	_sfx_fanfare = _hud_player(f.create_fanfare_sound(), -2.0)
+	var audio := AudioFactory.new()
+	_sfx_upgrade = _hud_player(audio.create_upgrade_sound(), -3.0)
+	_sfx_no = _hud_player(audio.create_bounce_sound(), -4.0)
+	_sfx_pop = _hud_player(audio.create_bubble_sound(), -4.0)
+	_sfx_happy = _hud_player(audio.create_capture_sound(), -4.0)
+	_sfx_fanfare = _hud_player(audio.create_fanfare_sound(), -2.0)
 
 	# ── 왼쪽: 마네킹 스테이지 ──
 	var stage := Control.new()
@@ -1452,18 +1469,26 @@ func _is_unlocked(word: String) -> bool:
 func _refresh_dex() -> void:
 	var total_got := 0
 	for tier in _dex_headers:
-		var words := WordDatabase.get_words(tier)
+		var words := WordDatabase.get_words(tier, _dex_theme)
 		var got := 0
 		for w in words:
 			if _is_unlocked(w.word):
 				got += 1
 		total_got += got
 		(_dex_headers[tier] as Label).text = "%s   (%d / %d)" % [WordDatabase.TIER_NAMES[tier], got, words.size()]
-	var total := WordDatabase.get_words().size()
+		(_dex_headers[tier] as Label).visible = not words.is_empty()
+		(_dex_grids[tier] as GridContainer).visible = not words.is_empty()
+	for word: String in _dex_cards:                # 선택한 테마의 카드만 보인다
+		(_dex_cards[word] as Button).visible = WordDatabase.matches_theme(WordDatabase.get_word(word), _dex_theme)
+	var total := WordDatabase.get_words(0, _dex_theme).size()
 	if _dex_count_label:
-		_dex_count_label.text = "도감 %d / %d" % [total_got, total]
-	if _tab_btns.size() > 1:                       # 상단 탭에도 수집 개수를 보여 준다
-		(_tab_btns[1].get_child(0) as Label).text = "도감 %d/%d" % [total_got, total]
+		_dex_count_label.text = "%s %d / %d" % ["도감" if _dex_theme == "" else WordDatabase.THEME_NAMES[_dex_theme], total_got, total]
+	if _tab_btns.size() > 1:                       # 상단 탭에는 전체 수집 개수를 보여 준다
+		var all_got := 0
+		for w in WordDatabase.WORDS:
+			if _is_unlocked(w.word):
+				all_got += 1
+		(_tab_btns[1].get_child(0) as Label).text = "도감 %d/%d" % [all_got, WordDatabase.WORDS.size()]
 	for word: String in _dex_cards:
 		var card: Button = _dex_cards[word]
 		var lb: Label = card.get_child(0)
@@ -1552,8 +1577,22 @@ func _set_dex_lang(lang: String) -> void:
 		(_dex_lang_btns[k] as Button).queue_redraw()
 
 
+func _set_dex_theme(theme: String) -> void:
+	_dex_theme = theme
+	for k in _dex_theme_btns:
+		(_dex_theme_btns[k] as Button).queue_redraw()
+	_refresh_dex()
+
+
 func _draw_lang_toggle(b: Button, lang: String) -> void:
-	var on := _dex_lang == lang
+	_draw_toggle_btn(b, _dex_lang == lang)
+
+
+func _draw_theme_toggle(b: Button, theme: String) -> void:
+	_draw_toggle_btn(b, _dex_theme == theme)
+
+
+func _draw_toggle_btn(b: Button, on: bool) -> void:
 	var w := int(b.size.x)
 	var h := int(b.size.y)
 	var dy := 1 if b.get_draw_mode() == BaseButton.DRAW_PRESSED else 0

@@ -12,8 +12,10 @@
 - `scripts/ocean_world.gd`: Difficulty bounds (`2x2`/`3x3`/`5x4`), 5 mid-water ambient sea creatures, 1 treasure chest/dive.
 - `scripts/letter_creature.gd`: Targetable jellyfish/clam syllable carriers (priority over empty-water touch).
 - `scripts/hud_controller.gd`: Top word slots, minimap, mute toggle, shop/dressup UI, boat camp deck companions.
-- `scripts/pixel_art_factory.gd`: Procedural sprites, characters, costumes (incl. MapleStory/DNF homage), SFX & BGM.
-- `scripts/word_database.gd`: KO/EN word & syllable dictionary.
+- `scripts/pixel_art_factory.gd`: Procedural sprites, characters, costumes (incl. MapleStory/DNF homage) + shared pixel helpers.
+- `scripts/sticker_icon_factory.gd`: `StickerIconFactory` (extends PixelArtFactory) — `create_word_icon()` 28x28 word sticker dots.
+- `scripts/audio_factory.gd`: `AudioFactory` — all procedural SFX & underwater BGM (`create_*_sound`, `create_underwater_bgm`).
+- `scripts/word_database.gd`: KO/EN word & syllable dictionary; each word has `theme` (`ocean`/`forest`/`all`), `get_words(tier, theme)` filters spawns (ocean dive uses `ocean`+`all`).
 - `scripts/save_manager.gd`: Persistent save (pearls, unlocked friends/costumes, `is_muted`).
 
 ## Audio & Workflow Rules

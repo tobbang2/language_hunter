@@ -12,6 +12,7 @@ const BOAT_POS := Vector2(340, 135)
 const P := 4.0            # 도트 1칸 크기(px)
 const BAND := 8.0         # 하늘 그라데이션 밴드 높이(px)
 const CULL_MARGIN := 48.0
+const SPAWN_THEME := "ocean"   # 이 탐험에서 스폰할 단어 테마 (숲은 "forest", "all" 단어는 항상 포함)
 
 # 5x5 그리드 (1칸 = 화면 1장 683x512)
 const GRID := 5
@@ -300,11 +301,11 @@ func _on_dive_started() -> void:
 ## 같은 난이도에서 이번 탐험에 아직 안 나온 단어를 뽑아 center 둘레에 스폰한다.
 func _start_next_word(center: Vector2) -> void:
 	var pool: Array[Dictionary] = []
-	for w in WordDatabase.get_words(course_tier):
+	for w in WordDatabase.get_words(course_tier, SPAWN_THEME):
 		if not _used_words.has(w.word):
 			pool.append(w)
 	if pool.is_empty():
-		pool = WordDatabase.get_words(course_tier)   # 다 썼으면 다시 처음부터
+		pool = WordDatabase.get_words(course_tier, SPAWN_THEME)   # 다 썼으면 다시 처음부터
 	var entry: Dictionary = pool[_spawn_rng.randi() % pool.size()]
 	_used_words.append(entry.word)
 	spawn_word_creatures(WordDatabase.make_round(entry), center, _guide_dir(words_done, center))

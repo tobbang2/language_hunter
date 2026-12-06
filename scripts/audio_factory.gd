@@ -1,0 +1,226 @@
+class_name AudioFactory
+extends RefCounted
+## 효과음(SFX)과 수중 BGM을 코드로 합성하는 팩토리 (16bit 모노 WAV).
+
+## "따라란!" — 장비 강화·코스튬 구매. 솔·시·레·솔이 빠르게 오르고 반짝이는 고음이 남는다.
+func create_upgrade_sound() -> AudioStreamWAV:
+	var notes := [[0.0, 783.99], [0.06, 987.77], [0.12, 1174.7], [0.18, 1568.0]]
+	var lvl := func(t: float) -> float:
+		var s := 0.0
+		for n in notes:
+			var lt: float = t - float(n[0])
+			if lt < 0.0:
+				continue
+			var f: float = n[1]
+			var env := minf(1.0, lt / 0.004) * exp(-lt * (9.0 if f < 1500.0 else 4.0))
+			# 사각파 느낌(홀수 배음)으로 게임스러운 소리
+			s += (sin(TAU * f * lt) + 0.33 * sin(TAU * f * 3.0 * lt) + 0.2 * sin(TAU * f * 5.0 * lt)) * env * 0.2
+		var sp := t - 0.24                                  # 마지막 반짝임
+		if sp > 0.0:
+			s += sin(TAU * 3136.0 * sp) * exp(-sp * 10.0) * 0.08
+		return s
+	return _synth(0.6, lvl)
+
+
+# ───────────────────────── 보상 ─────────────────────────
+
+
+## "띠리링~" — 단어 완성. 도·미·솔이 차례로 올라간 뒤 높은 도 3화음이 살짝 떨리며 울린다.
+func create_fanfare_sound() -> AudioStreamWAV:
+	# [시작(s), 주파수, 길이(s), 볼륨]
+	var notes := [
+		[0.00, 523.25, 0.16, 0.20], [0.09, 659.25, 0.16, 0.20], [0.18, 783.99, 0.18, 0.20],
+		[0.30, 1046.5, 0.75, 0.16], [0.30, 1318.5, 0.75, 0.13], [0.30, 1568.0, 0.75, 0.12],
+	]
+	var fan := func(t: float) -> float:
+		var s := 0.0
+		for n in notes:
+			var lt: float = t - float(n[0])
+			var dur: float = n[2]
+			if lt < 0.0 or lt > dur:
+				continue
+			var f: float = n[1] * (1.0 + 0.004 * sin(TAU * 6.0 * lt) * minf(1.0, lt * 4.0))
+			var env := minf(1.0, lt / 0.006) * (1.0 - lt / dur) * (1.0 - lt / dur)
+			# 사인 + 홀수 배음 → 밝은 금관 느낌
+			var w := sin(TAU * f * lt) + 0.35 * sin(TAU * f * 3.0 * lt) + 0.15 * sin(TAU * f * 5.0 * lt)
+			s += w * env * float(n[3])
+		return s
+	return _synth(1.1, fan)
+
+
+# ───────────────────────── 장식 바다생물 · 보물상자 ─────────────────────────
+
+
+## 잔잔한 8초 수중 BGM 루프: 오르골·마림바 느낌 펜타토닉 멜로디 + 부드러운 낮은 음. LOOP_FORWARD.
+## 각 음을 자기 구간에만 더해(빠름) 8초를 넘친 꼬리는 처음으로 감아 이음새 없이 반복된다.
+func create_underwater_bgm() -> AudioStreamWAV:
+	var rate := 22050
+	var total := rate * 8
+	var buf := PackedFloat32Array()
+	buf.resize(total)
+	# C 장조 펜타토닉 (C5 D5 E5 G5 A5 C6), 0.5초 간격 16음
+	var scale := [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5]
+	var melody := [0, 2, 4, 2, 3, 1, 2, -1, 0, 2, 4, 5, 4, 2, 3, -1]
+	var notes: Array = []                                # [시작초, Hz, 길이, 볼륨]
+	for i in melody.size():
+		if melody[i] >= 0:
+			notes.append([i * 0.5, scale[melody[i]], 1.4, 0.16])
+	for b in [[0.0, 130.81], [2.0, 110.0], [4.0, 130.81], [6.0, 98.0]]:   # 낮은 음 C3 A2 C3 G2
+		notes.append([b[0], b[1], 2.4, 0.09])
+	for n in notes:
+		var start := int(float(n[0]) * rate)
+		var length := int(float(n[2]) * rate)
+		var f: float = n[1]
+		var vol: float = n[3]
+		for k in length:
+			var t := float(k) / rate
+			var env := minf(1.0, t / 0.01) * exp(-t * (4.0 if f > 400.0 else 1.6))
+			var s := (sin(TAU * f * t) + 0.25 * sin(TAU * f * 4.0 * t) * exp(-t * 8.0)) * env * vol
+			buf[(start + k) % total] += s                # 넘친 꼬리는 처음으로 (끊김 없는 루프)
+	var data := PackedByteArray()
+	data.resize(total * 2)
+	for i in total:
+		data.encode_s16(i * 2, int(clampf(buf[i], -1.0, 1.0) * 32767.0))
+	var wav := _make_wav(data, rate)
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = total
+	return wav
+
+
+# ───────────────────────── 조명 텍스처 ─────────────────────────
+
+
+## "뽀글" — 주파수가 빠르게 올라가는 짧은 사인파 블립 두 개.
+func create_bubble_sound() -> AudioStreamWAV:
+	var rate := 22050
+	var blips := [
+		# [시작(s), 길이(s), 시작 Hz, 끝 Hz, 볼륨]
+		[0.0, 0.075, 520.0, 1250.0, 0.55],
+		[0.085, 0.065, 760.0, 1750.0, 0.38],
+	]
+	var total := int(rate * 0.16)
+	var data := PackedByteArray()
+	data.resize(total * 2)
+	var phases := [0.0, 0.0]
+	for i in total:
+		var t := float(i) / rate
+		var s := 0.0
+		for b in blips.size():
+			var bl: Array = blips[b]
+			var start: float = bl[0]
+			var dur: float = bl[1]
+			var lt := t - start
+			if lt < 0.0 or lt > dur:
+				continue
+			var k := lt / dur
+			# 지수형 주파수 상승 + 빠른 어택 / 부드러운 감쇠
+			var f0: float = bl[2]
+			var f1: float = bl[3]
+			var freq := f0 * pow(f1 / f0, k)
+			phases[b] += TAU * freq / rate
+			var env := minf(1.0, lt / 0.004) * pow(1.0 - k, 2.0)
+			var vol: float = bl[4]
+			s += sin(phases[b]) * env * vol
+		data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 32767.0))
+
+	return _make_wav(data, rate)
+
+
+## "풍덩" — 입수 물보라. 아래로 떨어지는 사인 "풍" + 물보라 노이즈 "쏴" + 뒤따르는 경쾌한 뽀글 블립.
+func create_splash_sound() -> AudioStreamWAV:
+	var rate := 22050
+	var total := int(rate * 0.7)
+	var data := PackedByteArray()
+	data.resize(total * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7                     # 매번 같은 소리
+	var blips := [
+		# [시작(s), 길이(s), 시작 Hz, 끝 Hz, 볼륨]
+		[0.13, 0.06, 620.0, 1500.0, 0.30],
+		[0.22, 0.05, 900.0, 1900.0, 0.22],
+		[0.31, 0.07, 520.0, 1300.0, 0.26],
+		[0.43, 0.05, 1050.0, 2200.0, 0.16],
+	]
+	var phases := [0.0, 0.0, 0.0, 0.0]
+	var plunk_phase := 0.0
+	var lp := 0.0                    # 노이즈 저역 통과 상태
+	var floor_lp := 0.0              # 아주 낮은 대역(빼서 웅웅거림 제거)
+	for i in total:
+		var t := float(i) / rate
+		var s := 0.0
+		# 1) 풍 — 320Hz → 95Hz 로 떨어지는 둥근 사인
+		if t < 0.22:
+			var k := t / 0.22
+			plunk_phase += TAU * 320.0 * pow(95.0 / 320.0, k) / rate
+			s += sin(plunk_phase) * minf(1.0, t / 0.004) * pow(1.0 - k, 1.5) * 0.6
+		# 2) 쏴 — 대역을 좁힌 노이즈, 빠른 어택 + 지수 감쇠 + 살짝 출렁임
+		var n := rng.randf_range(-1.0, 1.0)
+		lp += (n - lp) * 0.35
+		floor_lp += (lp - floor_lp) * 0.04
+		var env := minf(1.0, t / 0.015) * exp(-t * 7.0) * (0.75 + 0.25 * sin(t * 90.0))
+		s += (lp - floor_lp) * env * 0.9
+		# 3) 뽀글 — 주파수가 올라가는 짧은 블립들
+		for b in blips.size():
+			var bl: Array = blips[b]
+			var start: float = bl[0]
+			var dur: float = bl[1]
+			var lt := t - start
+			if lt < 0.0 or lt > dur:
+				continue
+			var kk := lt / dur
+			var f0: float = bl[2]
+			var f1: float = bl[3]
+			phases[b] += TAU * f0 * pow(f1 / f0, kk) / rate
+			var vol: float = bl[4]
+			s += sin(phases[b]) * minf(1.0, lt / 0.004) * pow(1.0 - kk, 2.0) * vol
+		data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 32767.0))
+	return _make_wav(data, rate)
+
+
+## "띠링" — 정답 포획. 도·미·솔·도(C6 E6 G6 C7)가 빠르게 올라가는 맑은 차임 (배음 섞인 사인 + 긴 여운).
+func create_capture_sound() -> AudioStreamWAV:
+	var notes := [[0.0, 1046.5], [0.07, 1318.5], [0.14, 1568.0], [0.21, 2093.0]]
+	var chime := func(t: float) -> float:
+		var s := 0.0
+		for n in notes:
+			var lt: float = t - float(n[0])
+			if lt < 0.0:
+				continue
+			var f: float = n[1]
+			var env := minf(1.0, lt / 0.003) * exp(-lt * 6.0)
+			s += (sin(TAU * f * lt) + 0.3 * sin(TAU * f * 2.0 * lt) + 0.12 * sin(TAU * f * 3.0 * lt)) * env * 0.22
+		return s
+	return _synth(0.75, chime)
+
+
+## "통~" — 오답 튕김. 낮은 음이 고무공처럼 살짝 올라가며 떨리다(비브라토) 잦아든다.
+func create_bounce_sound() -> AudioStreamWAV:
+	var phase := [0.0]
+	var boing := func(t: float) -> float:
+		var f := 190.0 + 90.0 * (1.0 - exp(-t * 18.0)) + 18.0 * sin(TAU * 11.0 * t) * exp(-t * 4.0)
+		phase[0] += TAU * f / 22050.0
+		var env := minf(1.0, t / 0.005) * exp(-t * 7.5)
+		return (sin(phase[0]) + 0.25 * sin(phase[0] * 2.0)) * env * 0.7
+	return _synth(0.45, boing)
+
+
+## 길이(초)와 시간→샘플 함수로 16bit 모노 22050Hz 효과음을 만든다.
+func _synth(duration: float, sample: Callable) -> AudioStreamWAV:
+	var rate := 22050
+	var total := int(rate * duration)
+	var data := PackedByteArray()
+	data.resize(total * 2)
+	for i in total:
+		var s: float = sample.call(float(i) / rate)
+		data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 32767.0))
+	return _make_wav(data, rate)
+
+
+func _make_wav(data: PackedByteArray, rate: int) -> AudioStreamWAV:
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = rate
+	wav.stereo = false
+	wav.data = data
+	return wav

@@ -69,6 +69,7 @@ var velocity := Vector2.ZERO
 var facing := 1.0              # 1 = 오른쪽, -1 = 왼쪽
 
 var _factory := PixelArtFactory.new()
+var _audio := AudioFactory.new()
 var _textures := {}            # tank_count → ImageTexture 캐시
 var _sprite: Sprite2D
 var _sfx: AudioStreamPlayer
@@ -141,16 +142,16 @@ func _ready() -> void:
 		_sprite.add_child(layer)
 		_slot_sprites[slot] = layer
 	_sfx = AudioStreamPlayer.new()
-	_sfx.stream = _factory.create_bubble_sound()
+	_sfx.stream = _audio.create_bubble_sound()
 	_sfx.volume_db = -4.0
 	add_child(_sfx)
 	_splash_sfx = AudioStreamPlayer.new()
-	_splash_sfx.stream = _factory.create_splash_sound()
+	_splash_sfx.stream = _audio.create_splash_sound()
 	_splash_sfx.volume_db = -2.0
 	add_child(_splash_sfx)
-	_capture_sfx = _make_player(_factory.create_capture_sound(), -3.0)
-	_bounce_sfx = _make_player(_factory.create_bounce_sound(), -2.0)
-	_fanfare_sfx = _make_player(_factory.create_fanfare_sound(), -2.0)
+	_capture_sfx = _make_player(_audio.create_capture_sound(), -3.0)
+	_bounce_sfx = _make_player(_audio.create_bounce_sound(), -2.0)
+	_fanfare_sfx = _make_player(_audio.create_fanfare_sound(), -2.0)
 	_celebrate_fx = _make_celebrate_particles()
 	add_child(_celebrate_fx)
 	# 도구 스프라이트: 월드 좌표로 직접 움직이도록 top_level
