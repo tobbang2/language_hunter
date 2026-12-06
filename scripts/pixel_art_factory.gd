@@ -340,7 +340,8 @@ func create_butterfly_net_texture() -> ImageTexture:
 # 5종 캐릭터 모두 같은 규격이라 어떤 친구에게도 맞는다. 레이어 순서: outfit → face → hat.
 
 ## slot: "hat" / "face" / "outfit". 모르는 id·"none" 이면 빈 레이어.
-func create_slot_costume_texture(slot: String, item_id: String) -> ImageTexture:
+## upright = true 면 숲 직립 자세용 (몸통·등 위치가 달라 숲 의상·장식만 다르게 그린다).
+func create_slot_costume_texture(slot: String, item_id: String, upright: bool = false) -> ImageTexture:
 	var img := _blank(SPRITE_SIZE, SPRITE_SIZE)
 	var c := HELMET_C
 	var outline := true
@@ -547,6 +548,63 @@ func create_slot_costume_texture(slot: String, item_id: String) -> ImageTexture:
 			_rect(img, 28, 30, 8, 1, Color("8f1a20"))
 			for i in 13:                                        # 뒤로 휘날리는 꼬리
 				_rect(img, 27 - i, 26 + roundi(sin(i * 0.7) * 2.0), 1, 4, red if i % 4 != 3 else Color("f2f2f2"))
+		# ── 숲 테마 오마주 (메이플스토리·던전앤파이터 풍) ──
+		["hat", "green_mushroom"]:           # 초록버섯 갓: 선명한 초록 둥근 갓 + 연두 물방울 무늬
+			_dome(img, c.x, 16, 14, 12, Color("2fa04a"))
+			_rect(img, c.x - 14, 15, 29, 2, Color("1b6a30"))
+			_rect(img, c.x - 9, 6, 6, 1, Color("6fd77f"))
+			for d: Vector2i in [Vector2i(-7, 10), Vector2i(1, 7), Vector2i(7, 11), Vector2i(-1, 12)]:
+				_rect(img, c.x + d.x, d.y, 3, 3, Color("b8f26a"))
+				_px(img, c.x + d.x, d.y, Color("e6ffb0"))
+		["hat", "slime_hat"]:                # 슬라임 모자: 말랑 연두 슬라임 + 더듬이 방울 + 검은 눈 점
+			var gel := Color("8fe05a")
+			_dome(img, c.x, 17, 12, 11, gel)
+			_rect(img, c.x - 13, 15, 27, 3, gel)               # 퍼진 밑단
+			_rect(img, c.x - 13, 17, 27, 1, Color("5fb83a"))
+			_rect(img, c.x - 8, 8, 4, 1, Color("d4ffa8"))      # 윤기
+			_px(img, c.x - 9, 9, Color("d4ffa8"))
+			_rect(img, c.x, 3, 1, 4, Color("5fb83a"))          # 더듬이
+			_disc(img, c.x, 3, 2, gel)
+			_px(img, c.x - 1, 2, Color("d4ffa8"))
+			_rect(img, c.x - 5, 11, 2, 2, Color("1a2a14"))     # 검은 눈 점
+			_rect(img, c.x + 3, 11, 2, 2, Color("1a2a14"))
+		["outfit", "fairy_tunic"]:           # 숲의 요정 튜닉: 에메랄드 옷 + 나뭇잎 깃 + 황금 허리띠
+			var em := Color("14a870")
+			var em_d := Color("0c6e4a")
+			var leaf := Color("7be08a")
+			var gold := Color("ffd23f")
+			if upright:
+				_rect(img, 37, 41, 16, 10, em)
+				_rect(img, 37, 50, 16, 1, em_d)
+				for lx in range(37, 53, 4):                    # 나뭇잎 모양 밑단
+					_rect(img, lx, 51, 3, 2, em)
+					_px(img, lx + 1, 53, em_d)
+				_rect(img, 37, 46, 16, 2, gold)                # 황금 허리띠
+				_rect(img, 44, 46, 3, 2, Color("fff3a8"))
+				for lx in [40, 43, 46, 49]:                    # 나뭇잎 깃
+					_rect(img, lx, 39, 2, 3, leaf)
+					_px(img, lx, 41, Color("3fae5a"))
+			else:
+				_rect(img, 17, 26, 15, 18, em)
+				_rect(img, 17, 43, 15, 1, em_d)
+				for ly in range(26, 44, 4):                    # 나뭇잎 모양 밑단
+					_rect(img, 15, ly, 2, 3, em)
+				_rect(img, 23, 26, 2, 18, gold)                # 황금 허리띠
+				_rect(img, 23, 33, 2, 3, Color("fff3a8"))
+				for ly in [24, 27, 30, 33]:                    # 헬멧 목에 두른 나뭇잎 깃
+					_rect(img, 28, ly, 4, 2, leaf)
+				_rect(img, 29, 26, 2, 1, Color("3fae5a"))
+		["back", "fairy_wings"]:             # 요정 날개: 반투명 하늘빛 + 연금색 테두리 나비 날개 (몸 뒤 레이어)
+			outline = false
+			var sky := Color(0.62, 0.86, 1.0, 0.72)
+			var sky_l := Color(0.85, 0.96, 1.0, 0.8)
+			var edge := Color("e0b04a")
+			var parts: Array = [[30, 36, 11, 9], [28, 48, 7, 6]] if upright else [[14, 8, 11, 8], [6, 19, 6, 6]]
+			for pt: Array in parts:
+				_ellipse(img, pt[0], pt[1], pt[2], pt[3], sky, edge)
+				_ellipse(img, pt[0] - 2, pt[1] - 2, pt[2] / 2, pt[3] / 2, sky_l, Color(0, 0, 0, 0))
+				_px(img, pt[0] + 2, pt[1] + 1, Color.WHITE)
+				_px(img, pt[0] - 3, pt[1] + 2, Color.WHITE)
 		_:
 			return ImageTexture.create_from_image(img)
 	if outline:
@@ -951,6 +1009,17 @@ func _dome(img: Image, cx: int, base_y: int, rx: int, h: int, c: Color) -> void:
 	for dy in h:
 		var half := int(sqrt(maxf(0.0, 1.0 - pow(float(h - 1 - dy) / h, 2.0) * 1.0)) * rx)
 		_rect(img, cx - half, base_y - 1 - (h - 1 - dy), half * 2 + 1, 1, c)
+
+
+## 타원 채우기 (edge.a > 0 이면 가장자리 한 겹을 edge 색으로)
+func _ellipse(img: Image, cx: int, cy: int, rx: int, ry: int, c: Color, edge: Color) -> void:
+	rx = maxi(rx, 1)
+	ry = maxi(ry, 1)
+	for dy in range(-ry, ry + 1):
+		for dx in range(-rx, rx + 1):
+			var d := pow(float(dx) / rx, 2.0) + pow(float(dy) / ry, 2.0)
+			if d <= 1.0:
+				_px(img, cx + dx, cy + dy, edge if (edge.a > 0.0 and d > 0.68) else c)
 
 
 func _disc(img: Image, cx: int, cy: int, r: int, c: Color) -> void:

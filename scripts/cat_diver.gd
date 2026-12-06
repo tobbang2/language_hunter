@@ -38,7 +38,9 @@ const HARPOON_SPEEDS := [520.0, 650.0, 800.0]   # 작살 비행 속도 (px/s)
 const NET_RANGES := [65.0, 95.0, 125.0]         # 조개(bottom) 사거리
 const FIN_SPEED_MULTS := [1.0, 1.2, 1.4]        # 터보 오리발: 유영 속도 배율
 const HAND := Vector2(6, 13)   # 스프라이트 중심 기준 앞발 (오른쪽을 볼 때)
-const COSTUME_SLOTS := ["outfit", "face", "hat"]   # 아래에서 위로 겹치는 순서
+## 숲 직립 자세용 텍스처가 따로 있는 옷
+const _FOREST_OUTFITS := ["fairy_tunic"]
+const COSTUME_SLOTS := ["back", "outfit", "face", "hat"]   # 아래에서 위로 겹치는 순서 (back 은 몸 뒤)
 const ROPE_COLOR := Color("f3e2bd")
 const SPEAK_LEAD := 0.06       # 발음 전 아주 짧은 쉼 (앞소리 잘림 방지)
 # 길잡이 황금 기포
@@ -132,7 +134,7 @@ var harpoon_range: float = HARPOON_RANGES[0]
 var harpoon_speed: float = HARPOON_SPEEDS[0]
 var net_range: float = NET_RANGES[0]
 var speed_mult: float = FIN_SPEED_MULTS[0]
-var equipped_costumes := {"hat": "none", "face": "none", "outfit": "none"}
+var equipped_costumes := {"hat": "none", "face": "none", "outfit": "none", "back": "none"}
 var character := "cat"         # 지금 다이버 친구 (SaveManager.selected_character)
 ## "ocean" = 수중(헬멧·산소통·기포), "forest" = 육지(장비 없음·흙먼지) — set_environment_mode() 로만 바꾼다
 var environment_mode := "ocean"
@@ -159,7 +161,8 @@ func _ready() -> void:
 	add_child(_sprite)
 	for slot: String in COSTUME_SLOTS:
 		var layer := Sprite2D.new()
-		layer.name = "%sSprite" % slot.capitalize()      # OutfitSprite / FaceSprite / HatSprite
+		layer.name = "%sSprite" % slot.capitalize()      # BackSprite / OutfitSprite / FaceSprite / HatSprite
+		layer.show_behind_parent = slot == "back"        # 요정 날개: 본체 뒤쪽 레이어
 		layer.visible = false
 		_sprite.add_child(layer)
 		_slot_sprites[slot] = layer
@@ -715,7 +718,7 @@ func prime_tts() -> void:
 ## 처음 불러올 때를 빼고, 옷이나 친구가 바뀌면 play_dressup_reaction() 으로 반짝 통통 반응한다.
 func apply_upgrades_and_costume() -> void:
 	var lv := {"harpoon": 1, "net": 1, "fins": 1}
-	var eq := {"hat": "none", "face": "none", "outfit": "none"}
+	var eq := {"hat": "none", "face": "none", "outfit": "none", "back": "none"}
 	var who := "cat"
 	if _save:
 		for k: String in lv:
@@ -738,11 +741,12 @@ func apply_upgrades_and_costume() -> void:
 		if id == "none":
 			layer.visible = false
 			continue
-		var key := "%s/%s" % [slot, id]
+		var key := "%s/%s/%s" % [slot, id, environment_mode]
 		if not _slot_tex.has(key):
-			_slot_tex[key] = _factory.create_slot_costume_texture(slot, id)
+			_slot_tex[key] = _factory.create_slot_costume_texture(slot, id, is_forest())
 		layer.texture = _slot_tex[key]
-		layer.visible = not (slot == "outfit" and is_forest())   # 옷 레이어는 수영 자세용 → 숲 직립 자세에선 숨김
+		# 옷 레이어는 수영 자세용 → 숲 직립 자세에선 숨김 (숲 전용 의상·장식은 직립 버전 텍스처로 표시)
+		layer.visible = not (slot == "outfit" and is_forest() and not _FOREST_OUTFITS.has(id))
 	_sync_layers()
 	if changed and _applied_once:
 		play_dressup_reaction()

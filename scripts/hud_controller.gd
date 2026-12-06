@@ -63,9 +63,9 @@ const COSTUME_CARD := Vector2(104, 120)
 # 인형놀이 쇼케이스 옷장 (상점·친구 탭)
 const SHOP_LEFT_W := 196
 const MANNEQUIN := 128
-const SHOP_CATS := ["친구", "머리", "얼굴", "의상", "장비"]
-const SHOP_CAT_SLOTS := ["", "hat", "face", "outfit", ""]
-const CAT_TAB := Vector2(64, 30)
+const SHOP_CATS := ["친구", "머리", "얼굴", "의상", "장식", "장비"]
+const SHOP_CAT_SLOTS := ["", "hat", "face", "outfit", "back", ""]
+const CAT_TAB := Vector2(52, 30)
 const CHAR_NAMES := {"cat": "고양이", "rabbit": "토끼", "otter": "수달", "koala": "코알라", "bear": "곰"}
 const EQUIP_INFO := [
 	# [type, 이름]
@@ -1090,7 +1090,7 @@ func _build_shop_page(page: Control) -> void:
 	_shop_scroll.add_child(box)
 	for i in SHOP_CATS.size():
 		var grid := GridContainer.new()
-		grid.columns = 2 if i == 4 else 3
+		grid.columns = 2 if i == SHOP_CATS.size() - 1 else 3
 		grid.add_theme_constant_override("h_separation", 6)
 		grid.add_theme_constant_override("v_separation", 6)
 		box.add_child(grid)
@@ -1138,7 +1138,7 @@ func _build_shop_page(page: Control) -> void:
 		var btn := _shop_button(Vector2(8, 78), Vector2(144, 28))
 		btn.pressed.connect(_on_upgrade_pressed.bind(type))
 		card.add_child(btn)
-		_cat_grids[4].add_child(card)
+		_cat_grids[SHOP_CATS.size() - 1].add_child(card)
 		_shop_equip[type] = {"card": card, "btn": btn, "btn_label": btn.get_child(0), "lv": lv, "desc": desc}
 	_set_shop_category(_shop_cat)
 
@@ -1195,6 +1195,10 @@ func _draw_stage(stage: Control) -> void:
 func _draw_mannequin() -> void:
 	var r := Rect2(Vector2.ZERO, Vector2(MANNEQUIN, MANNEQUIN))
 	var tanks := _diver.tank_count if _diver else 1
+	if _save:                                              # 장식(요정 날개)은 몸 뒤에
+		var back_id := str(_save.equipped_in("back"))
+		if back_id != "none" and _shop_tex.has(back_id):
+			_mannequin.draw_texture_rect(_shop_tex[back_id], r, false)
 	_mannequin.draw_texture_rect(_body_tex(_current_char(), tanks), r, false)
 	if _save:
 		for slot: String in ["outfit", "face", "hat"]:
@@ -1379,8 +1383,11 @@ func _draw_costume_card(card: Control, id: String) -> void:
 	_px(card, 1, h - 4, w - 2, 3, C_CARD_SHADE)
 	# 친구 + 이 아이템 미리보기 (64x64 그대로 겹쳐 입힌다)
 	var at := Vector2(roundf((w - 64) * 0.5), 2)
+	var behind: bool = SAVE_SCRIPT.slot_of(id) == "back"
+	if behind and _shop_tex.has(id):
+		card.draw_texture(_shop_tex[id], at)
 	card.draw_texture(_body_tex(_current_char(), 1), at)
-	if _shop_tex.has(id):
+	if not behind and _shop_tex.has(id):
 		card.draw_texture(_shop_tex[id], at)
 
 

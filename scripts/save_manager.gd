@@ -13,7 +13,7 @@ const MAX_UPGRADE_LEVEL := 3
 const UPGRADE_COSTS := {2: 3, 3: 6}
 ## 코스튬 카탈로그 (id → 부위·이름·가격). 3부위(hat/face/outfit)를 동시에 겹쳐 입는다.
 ## "none" = 아무것도 안 입음 (처음부터 보유, 상점에서는 "기본 헬멧"으로 보여 모두 벗기기에 쓴다)
-const SLOTS := ["hat", "face", "outfit"]
+const SLOTS := ["hat", "face", "outfit", "back"]
 const COSTUMES := {
 	"none": {"slot": "", "name": "기본 헬멧", "price": 0},
 	"crown": {"slot": "hat", "name": "황금 왕관", "price": 4},
@@ -36,11 +36,16 @@ const COSTUMES := {
 	"mage_cape": {"slot": "outfit", "name": "마도학자 별빛망토", "price": 4},
 	"snail_shell": {"slot": "outfit", "name": "달팽이 등껍질", "price": 3},
 	"gunner_goggles": {"slot": "face", "name": "거너 고글과 머플러", "price": 4},
+	# 숲 테마 오마주 (메이플스토리·던전앤파이터 풍). "back" = 장식(등 뒤 레이어)
+	"green_mushroom": {"slot": "hat", "name": "초록버섯 갓", "price": 3},
+	"slime_hat": {"slot": "hat", "name": "슬라임 모자", "price": 4},
+	"fairy_tunic": {"slot": "outfit", "name": "숲의 요정 튜닉", "price": 4},
+	"fairy_wings": {"slot": "back", "name": "요정 날개", "price": 5},
 }
 const COSTUME_ORDER := ["none", "crown", "explorer_hat", "gat", "goggles", "heart_glasses", "blush",
 	"scarf", "turtle_shell", "angel_wings", "hanbok_vest",
 	"orange_mushroom", "pink_bean", "yeti", "danjin_jar", "warrior_band", "mage_hat", "mage_cape",
-	"snail_shell", "gunner_goggles"]
+	"snail_shell", "gunner_goggles", "green_mushroom", "slime_hat", "fairy_tunic", "fairy_wings"]
 ## 테마 세트: 구성품을 모두 모으면(구매) 1회 한정 보너스 진주
 const SET_BONUS := 3
 const THEME_SETS := {
@@ -51,7 +56,7 @@ const THEME_SETS := {
 }
 const SET_ORDER := ["joseon_scholar", "ocean_hero", "royal_angel", "archmage"]
 const CHARACTERS := ["cat", "rabbit", "otter", "koala", "bear"]
-const DEFAULT_EQUIPPED := {"hat": "none", "face": "none", "outfit": "none"}
+const DEFAULT_EQUIPPED := {"hat": "none", "face": "none", "outfit": "none", "back": "none"}
 
 signal pearls_changed(total: int)
 signal words_changed(unlocked: Array[String])
