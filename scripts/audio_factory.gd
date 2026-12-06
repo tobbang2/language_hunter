@@ -88,44 +88,89 @@ func create_underwater_bgm() -> AudioStreamWAV:
 	return wav
 
 
-## 맑고 경쾌한 8초 숲속 아침 BGM 루프: 칼림바(뜯는 소리) 멜로디 + 플루트 장음 + 낮은 베이스. G 장조 펜타토닉. LOOP_FORWARD.
-## 넘친 꼬리는 처음으로 감아 이음새 없이 반복된다.
+## 숲 BGM 캐시 — 합성이 무거워(16초) 한 번만 만든다 (아이패드 사파리에서 테마 전환 때 멈칫하지 않게)
+static var _forest_bgm_cache: AudioStreamWAV
+
+
+## 몽환적인 16초 숲 BGM 루프 (서정적인 동화풍 숲 마을 느낌). 리듬·타악·고음 비트 없이
+## 하프/오르골 아르페지오(3/4 박자, 마이너→메이저 진행) 위로 부드러운 플루트 선율이 흐른다. LOOP_FORWARD.
+## 진행 (마디당 2초): Am – F – C – G – Dm – Am – F – E (E 장화음이 다시 Am 으로 자연스럽게 돌아간다)
+## 모든 음은 원형 버퍼에 더해 16초를 넘친 꼬리가 처음으로 감기고, 끝 64샘플을 시작 샘플에 이어지게 보정해 "틱" 없이 반복된다.
 func create_forest_bgm() -> AudioStreamWAV:
-	var rate := 22050
-	var total := rate * 8
+	if _forest_bgm_cache:
+		return _forest_bgm_cache
+	var rate := 16000                                  # 최고음 ~A5 + 배음 → 16kHz 로 충분 (합성 시간 절약)
+	var total := rate * 16
 	var buf := PackedFloat32Array()
 	buf.resize(total)
-	var scale := [392.0, 440.0, 493.88, 587.33, 659.25, 783.99, 880.0]   # G4 A4 B4 D5 E5 G5 A5
-	var melody := [3, 4, 5, 4, 3, 2, 3, -1, 5, 6, 5, 4, 3, 4, 2, -1]     # 0.5초 간격 16음
-	for i in melody.size():
-		if melody[i] < 0:
-			continue
-		var f: float = scale[melody[i]]
-		var start := int(i * 0.5 * rate)
-		for k in int(1.6 * rate):
-			var t := float(k) / rate
-			# 칼림바: 기본음 + 비정수배 금속성 배음(빠르게 사라짐)
-			var s := (sin(TAU * f * t) + 0.3 * sin(TAU * f * 5.4 * t) * exp(-t * 14.0)) * minf(1.0, t / 0.004) * exp(-t * 3.4) * 0.17
-			buf[(start + k) % total] += s
-	# 플루트: 숨소리 같은 느린 어택 + 비브라토 장음, 베이스: 낮은 사인
-	for n in [[0.0, 587.33, 98.0], [2.0, 659.25, 110.0], [4.0, 587.33, 98.0], [6.0, 493.88, 73.42]]:
-		var start := int(float(n[0]) * rate)
-		for k in int(2.3 * rate):
-			var t := float(k) / rate
-			var fl := minf(1.0, t / 0.14) * (1.0 - smoothstep(1.9, 2.3, t))
-			var vib := 1.0 + 0.004 * sin(TAU * 5.0 * t) * minf(1.0, t * 2.0)
-			var s := (sin(TAU * float(n[1]) * vib * t) + 0.12 * sin(TAU * float(n[1]) * 2.0 * t)) * fl * 0.07
-			s += sin(TAU * float(n[2]) * t) * fl * 0.08
-			buf[(start + k) % total] += s
+	var beat := 2.0 / 3.0                              # 3/4 박자, 마디 2초
+	var hz := func(m: int) -> float: return 440.0 * pow(2.0, (m - 69) / 12.0)
+	# [근음, 3음, 5음] MIDI (A3 = 57)
+	var chords := [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62],
+		[50, 53, 57], [57, 60, 64], [53, 57, 60], [52, 56, 59]]
+	# 1) 하프/오르골 아르페지오: 마디마다 근-5-8-10-8-5 를 반 박씩 (부드럽게 뜯고 길게 울림)
+	for bar in chords.size():
+		var c: Array = chords[bar]
+		var arp := [c[0], c[2], c[0] + 12, c[1] + 12, c[0] + 12, c[2]]
+		for i in arp.size():
+			_add_note(buf, rate, bar * 2.0 + i * beat * 0.5, hz.call(arp[i]), 1.3, 0.075, "harp")
+	# 2) 베이스 패드: 근음 한 옥타브 아래를 마디 내내 은은하게
+	for bar in chords.size():
+		_add_note(buf, rate, bar * 2.0, hz.call(int(chords[bar][0]) - 12), 2.3, 0.06, "pad")
+	# 3) 플루트 선율 [박, MIDI, 길이(박)] — A 마이너, 마지막 G#4 가 첫 A4 로 이어진다
+	var melody := [
+		[0, 69, 1], [1, 72, 1], [2, 76, 1],          # Am: A4 C5 E5
+		[3, 77, 2], [5, 76, 1],                      # F : F5 — E5
+		[6, 76, 1], [7, 74, 1], [8, 72, 1],          # C : E5 D5 C5
+		[9, 74, 3],                                  # G : D5 ———
+		[12, 77, 1], [13, 76, 1], [14, 74, 1],       # Dm: F5 E5 D5
+		[15, 72, 2], [17, 76, 1],                    # Am: C5 — E5
+		[18, 81, 1.5], [19.5, 79, 0.5], [20, 77, 1], # F : A5 G5 F5
+		[21, 76, 2], [23, 68, 1],                    # E : E5 — G#4
+	]
+	for n in melody:
+		_add_note(buf, rate, float(n[0]) * beat, hz.call(n[1]), float(n[2]) * beat + 0.25, 0.11, "flute")
+	# 봉우리 정규화 (최대 0.7) + 루프 이음새 보정: 끝 샘플들이 시작 샘플로 매끄럽게 이어지도록 오차를 나눠 흡수
+	var peak := 0.001
+	for v in buf:
+		peak = maxf(peak, absf(v))
+	var g := 0.7 / peak
+	var seam := 64
+	var err := buf[0] - (2.0 * buf[total - 1] - buf[total - 2])
+	for i in seam:
+		buf[total - seam + i] += err * float(i + 1) / seam * 0.5
 	var data := PackedByteArray()
 	data.resize(total * 2)
 	for i in total:
-		data.encode_s16(i * 2, int(clampf(buf[i], -1.0, 1.0) * 32767.0))
+		data.encode_s16(i * 2, int(clampf(buf[i] * g, -1.0, 1.0) * 32767.0))
 	var wav := _make_wav(data, rate)
 	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	wav.loop_begin = 0
 	wav.loop_end = total
+	_forest_bgm_cache = wav
 	return wav
+
+
+## 원형 버퍼에 음 하나를 더한다 (넘친 꼬리는 처음으로 감아 루프 이음새가 없다).
+## kind: "harp" 뜯는 소리 / "flute" 숨결 어택 + 비브라토 / "pad" 느린 사인 장음
+func _add_note(buf: PackedFloat32Array, rate: int, start: float, f: float, dur: float, vol: float, kind: String) -> void:
+	var total := buf.size()
+	var s0 := int(start * rate)
+	var n := int(dur * rate)
+	var w := TAU * f / rate
+	for k in n:
+		var t := float(k) / rate
+		var s: float
+		match kind:
+			"harp":
+				s = (sin(w * k) + 0.22 * sin(2.0 * w * k) * exp(-t * 6.0)) * minf(1.0, t / 0.004) * exp(-t * 2.6)
+			"flute":
+				var env := minf(1.0, t / 0.09) * (1.0 - smoothstep(dur - 0.3, dur, t))
+				var ph := w * k + 0.005 * f / 5.0 * sin(TAU * 5.0 * t) * minf(1.0, t * 1.5)   # 늦게 들어오는 비브라토
+				s = (sin(ph) + 0.1 * sin(3.0 * ph)) * env                                      # 사인 + 약한 홀수 배음(삼각파 느낌)
+			_:
+				s = sin(w * k) * minf(1.0, t / 0.4) * (1.0 - smoothstep(dur - 0.5, dur, t))
+		buf[(s0 + k) % total] += s * vol
 
 
 # ───────────────────────── 조명 텍스처 ─────────────────────────

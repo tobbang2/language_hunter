@@ -100,8 +100,10 @@ const FINISH_SIZE := Vector2(320, 80)
 const SECRET_TAPS := 5          # 진주 아이콘 연속 터치 횟수 → 테스트용 진주
 const SECRET_GAP := 0.6         # 연속으로 보는 최대 간격(초)
 const SECRET_PEARLS := 10
-const WORLD_CARD := Vector2(262, 78)     # 캠프 월드 선택 카드 (바다 / 숲)
-const WORLD_INFO := [["ocean", "푸른 바다 탐험", "바다 도감"], ["forest", "초록 숲 탐험", "숲 도감"]]
+const WORLD_CARD := Vector2(180, 78)     # 캠프 테마 선택 카드 (바다 / 숲) — 누르면 캠프 거점이 바로 바뀐다
+const WORLD_INFO := [["ocean", "푸른 바다", "바다 도감"], ["forest", "초록 숲", "숲 도감"]]
+const START_BTN := Vector2(164, 78)      # [탐험 출발!]
+const SOUND_BAR := Vector2(230, 52)      # BGM 볼륨 바 (음표 버튼을 누르면 열린다)
 const CARD_INFO := [
 	# [탱크 수, 이름, 설명]
 	[1, "싱글 탱크", "1단어 짧은 탐험"],
@@ -163,6 +165,13 @@ var _sfx_no: AudioStreamPlayer
 var _sfx_pop: AudioStreamPlayer
 var _bgm: AudioStreamPlayer             # 잔잔한 수중 BGM 루프 (-14dB)
 var _mute_btn: Button                   # 미니맵 옆 소리 켜기/끄기
+var _bgm_btn: Button                    # 음표 버튼 → BGM 볼륨 바 열기/닫기
+var _sound_bar: Control
+var _bgm_slider: HSlider
+var _bgm_pct: Label
+var _bgm_save_t := -1.0                 # 슬라이더를 놓고 이만큼 지나면 저장 (매 틱 쓰지 않게)
+var _sound_bar_t := 0.0                 # 손을 뗀 뒤 볼륨 바 자동 닫힘까지 남은 시간
+var _start_btn: Button
 var _sfx_happy: AudioStreamPlayer
 var _sfx_fanfare: AudioStreamPlayer
 var _shop_cat := 1                      # 옷장 카테고리 (기본 [머리])
@@ -225,6 +234,7 @@ func _ready() -> void:
 		_world.wrong_captured.connect(_on_wrong_captured)
 		_world.word_completed.connect(_on_word_completed)
 		_world.course_completed.connect(_on_course_completed)
+		_world.pal_tapped.connect(func(_id: String) -> void: _sfx_pop.play())
 		_world.treasure_found.connect(func(n: int) -> void:
 			_show_banner(("숲속 보물 발견! 진주 +%d" if OceanWorld.current_theme.theme_id == "forest" else "보물 발견! 진주 +%d") % n, FONT_L)
 			_refresh_word_panel())
@@ -247,6 +257,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	_update_sound_bar(delta)
 	if _diver == null:
 		return
 	var pos := _diver.global_position
@@ -265,6 +276,8 @@ func _process(delta: float) -> void:
 			card.queue_redraw()
 
 	if not _diving_ui:
+		if _start_btn:
+			_start_btn.queue_redraw()            # 반짝이는 테두리
 		_update_dex_flash(delta)
 		_update_shop_fx(delta)
 		return
@@ -383,8 +396,7 @@ func _build_minimap() -> void:
 	# 칸 중심 좌표의 바이옴 대표 물색 = 월드 배경과 같은 색
 	for gy in GRID:
 		for gx in GRID:
-			var b := OceanWorld.get_biome_at(Vector2((gx + 0.5) * CELL.x, (gy + 0.5) * CELL.y))
-			_map_colors.append(b.color)
+			_map_colors.append(OceanWorld.biome_of_cell(Vector2i(gx, gy)).color)
 
 
 ## 현재 코스의 활성 칸(OceanWorld.active_cols x active_rows)만 80x80 안에 꽉 차게 그린다.
@@ -439,7 +451,6 @@ func _draw_minimap() -> void:
 func _build_sound() -> void:
 	_bgm = AudioStreamPlayer.new()
 	_bgm.stream = _make_theme_bgm(OceanWorld.current_theme.bgm_type)
-	_bgm.volume_db = -14.0                     # 발음·효과음이 묻히지 않게 은은하게
 	add_child(_bgm)
 	if DisplayServer.get_name() != "headless":   # 헤드리스(소리 장치 없음)에선 틀지 않는다
 		_bgm.play()
@@ -448,6 +459,7 @@ func _build_sound() -> void:
 	_mute_btn.draw.connect(_draw_mute_button)
 	_mute_btn.pressed.connect(func() -> void: _set_muted(not _is_muted()))
 	_root.add_child(_mute_btn)
+	_build_sound_bar()
 	_set_muted(_is_muted())
 
 
@@ -475,6 +487,117 @@ func _set_muted(m: bool) -> void:
 	if _save and bool(_save.is_muted) != m:
 		_save.set_muted(m)
 	_mute_btn.queue_redraw()
+	_apply_bgm_volume()
+
+
+func _bgm_volume() -> float:
+	return float(_save.bgm_volume) if _save else 0.5
+
+
+## BGM 플레이어의 volume_db 만 바꾼다 (효과음·발음은 각자 플레이어/TTS 라 그대로).
+## 1.0 = -8dB (발음을 가리지 않는 최대), 0.5 = -14dB, 0.01 이하이거나 음소거면 꺼짐.
+func _apply_bgm_volume() -> void:
+	if _bgm == null:
+		return
+	var v := _bgm_volume()
+	_bgm.volume_db = -80.0 if (v <= 0.01 or _is_muted()) else linear_to_db(v) - 8.0
+
+
+## 소리 버튼 옆 음표 버튼 + 그 아래 열리는 굵은 BGM 볼륨 슬라이더 바 (캠프·탐험 공용)
+func _build_sound_bar() -> void:
+	_bgm_btn = _make_button(Vector2(34, 34))
+	_bgm_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	_bgm_btn.position = _mute_btn.position - Vector2(40, 0)
+	_bgm_btn.draw.connect(_draw_bgm_button)
+	_bgm_btn.pressed.connect(func() -> void:
+		_sound_bar.visible = not _sound_bar.visible
+		_sound_bar_t = 4.0
+		_bgm_btn.queue_redraw())
+	_root.add_child(_bgm_btn)
+	_sound_bar = Control.new()
+	_sound_bar.size = SOUND_BAR
+	_sound_bar.position = Vector2(_screen_size().x - MARGIN - SOUND_BAR.x, MARGIN + 40)
+	_sound_bar.mouse_filter = Control.MOUSE_FILTER_STOP      # 바 위 터치로 다이버가 헤엄치지 않게
+	_sound_bar.visible = false
+	_sound_bar.draw.connect(func() -> void:
+		_draw_wood_panel(_sound_bar, Rect2i(0, 0, int(SOUND_BAR.x), int(SOUND_BAR.y)))
+		_draw_note(_sound_bar, Vector2i(9, 15)))
+	_root.add_child(_sound_bar)
+	var sl := HSlider.new()
+	sl.min_value = 0
+	sl.max_value = 100
+	sl.step = 1
+	sl.focus_mode = Control.FOCUS_NONE
+	sl.position = Vector2(32, 10)
+	sl.size = Vector2(150, 32)
+	var track := StyleBoxFlat.new()
+	track.bg_color = C_WOOD_EDGE
+	track.content_margin_top = 6
+	track.content_margin_bottom = 6
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = C_GREEN_LIGHT
+	fill.content_margin_top = 6
+	fill.content_margin_bottom = 6
+	sl.add_theme_stylebox_override("slider", track)
+	sl.add_theme_stylebox_override("grabber_area", fill)
+	sl.add_theme_stylebox_override("grabber_area_highlight", fill)
+	var knob := Image.create(22, 28, false, Image.FORMAT_RGBA8)   # 손가락으로 잡기 쉬운 큼직한 금색 손잡이
+	knob.fill(C_WOOD_EDGE)
+	knob.fill_rect(Rect2i(2, 2, 18, 24), C_GOLD)
+	knob.fill_rect(Rect2i(2, 2, 18, 4), C_TANK_LIGHT)
+	for y in [11, 15, 19]:
+		knob.fill_rect(Rect2i(7, y, 8, 1), C_TANK_DARK)
+	var knob_tex := ImageTexture.create_from_image(knob)
+	sl.add_theme_icon_override("grabber", knob_tex)
+	sl.add_theme_icon_override("grabber_highlight", knob_tex)
+	sl.value = roundf(_bgm_volume() * 100.0)
+	sl.value_changed.connect(_on_bgm_slider)
+	_sound_bar.add_child(sl)
+	_bgm_slider = sl
+	_bgm_pct = _make_label("%d%%" % int(sl.value), FONT_S + 4, Color("fff3d6"), C_WOOD_EDGE, 4)
+	_bgm_pct.position = Vector2(184, 10)
+	_bgm_pct.size = Vector2(42, 32)
+	_sound_bar.add_child(_bgm_pct)
+
+
+## 슬라이더를 움직이는 즉시 BGM 볼륨 반영, 저장은 손을 멈추고 0.5초 뒤 한 번
+func _on_bgm_slider(v: float) -> void:
+	if _save:
+		_save.set_bgm_volume(v / 100.0, false)
+	_apply_bgm_volume()
+	_bgm_pct.text = "%d%%" % int(v)
+	_bgm_save_t = 0.5
+	_sound_bar_t = 4.0
+
+
+func _update_sound_bar(delta: float) -> void:
+	if _bgm_save_t >= 0.0:
+		_bgm_save_t -= delta
+		if _bgm_save_t < 0.0 and _save:
+			_save.save_data()
+	if _sound_bar and _sound_bar.visible and not (_bgm_slider.get_global_rect().has_point(_bgm_slider.get_global_mouse_position())
+			and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
+		_sound_bar_t -= delta
+		if _sound_bar_t <= 0.0:
+			_sound_bar.visible = false
+			_bgm_btn.queue_redraw()
+
+
+func _draw_bgm_button() -> void:
+	_draw_wood_panel(_bgm_btn, Rect2i(0, 0, 34, 34))
+	if _sound_bar and _sound_bar.visible:
+		_px(_bgm_btn, 0, 0, 34, 2, C_HILITE)
+	_draw_note(_bgm_btn, Vector2i(10, 8))
+
+
+## 8분음표 도트 (o = 왼쪽 위). 볼륨 0 이면 회색
+func _draw_note(ci: CanvasItem, o: Vector2i) -> void:
+	var c := Color("8a8f98") if _bgm_volume() <= 0.01 else Color("fff3d6")
+	_px(ci, o.x + 9, o.y, 2, 14, c)
+	_px(ci, o.x + 11, o.y, 5, 2, c)
+	_px(ci, o.x + 14, o.y + 2, 2, 3, c)
+	_px(ci, o.x + 3, o.y + 12, 7, 5, c)
+	_px(ci, o.x + 4, o.y + 11, 5, 1, c)
 
 
 ## 목재 버튼 위 도트 스피커 + 소리 물결(켜짐) / 빨간 X(꺼짐)
@@ -621,7 +744,7 @@ func _on_round_started(round_data: Dictionary, word_no: int, goal: int) -> void:
 ## 뱃지 글자는 바이옴마다 바뀌므로 24px 여유를 더 둔다.
 func _word_panel_gap() -> Vector2:
 	var left := _badge.position.x + maxf(_badge.size.x + 24.0, 170.0) + 6.0
-	var right := _mute_btn.position.x - 6.0
+	var right := (_bgm_btn.position.x if _bgm_btn else _mute_btn.position.x) - 6.0
 	return Vector2(left, right)
 
 
@@ -1042,27 +1165,38 @@ func _build_launch_page(page: Control) -> void:
 		_cards.append(card)
 
 	var wf := PixelArtFactory.new()
-	var wx0 := roundf((PANEL_SIZE.x - (WORLD_CARD.x * 2 + 12)) * 0.5)
+	var wx0 := roundf((PANEL_SIZE.x - (WORLD_CARD.x * 2 + START_BTN.x + 16)) * 0.5)
 	for i in WORLD_INFO.size():
 		var info: Array = WORLD_INFO[i]
 		var id: String = info[0]
 		_world_icons[id] = wf.create_world_icon_texture(id)
 		var wc := _make_button(WORLD_CARD)
 		wc.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-		wc.position = Vector2(wx0 + i * (WORLD_CARD.x + 12), page.size.y - WORLD_CARD.y - 8)
+		wc.position = Vector2(wx0 + i * (WORLD_CARD.x + 8), page.size.y - WORLD_CARD.y - 8)
 		wc.draw.connect(_draw_world_card.bind(wc, id))
 		wc.pressed.connect(_on_world_pressed.bind(id))
 		var tl := _make_label(info[1], 20, Color.WHITE, C_GREEN_EDGE if id == "forest" else Color("0f3a66"), 5)
 		tl.position = Vector2(70, 12)
 		tl.size = Vector2(WORLD_CARD.x - 76, 28)
 		wc.add_child(tl)
-		var sl := _make_label("", FONT_S + 2, Color("fff3d6"), C_WOOD_EDGE, 4)
+		var sl := _make_label("", FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
 		sl.position = Vector2(70, 44)
 		sl.size = Vector2(WORLD_CARD.x - 76, 22)
 		wc.add_child(sl)
 		_world_subs[id] = sl
 		page.add_child(wc)
 		_world_cards.append(wc)
+	# [탐험 출발!] — 고른 테마로 탐험 시작
+	_start_btn = _make_button(START_BTN)
+	_start_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	_start_btn.position = Vector2(wx0 + (WORLD_CARD.x + 8) * 2, page.size.y - START_BTN.y - 8)
+	_start_btn.draw.connect(_draw_start_button)
+	_start_btn.pressed.connect(_on_start_pressed)
+	var st := _make_label("탐험 출발!", 20, Color.WHITE, C_GREEN_EDGE, 5)
+	st.position = Vector2(46, 0)
+	st.size = Vector2(START_BTN.x - 50, START_BTN.y)
+	_start_btn.add_child(st)
+	page.add_child(_start_btn)
 	_refresh_world_cards()
 
 
@@ -1911,8 +2045,9 @@ func _draw_world_card(card: Button, id: String) -> void:
 	_px(card, 4, 4 + dy, w - 8, 2, Color(1, 1, 1, 0.35))
 	_px(card, 8, 8 + dy, 56, 56, Color(1, 1, 1, 0.28))   # 아이콘 받침
 	card.draw_texture_rect(_world_icons[id], Rect2(8, 8 + dy, 56, 56), false)
-	if OceanWorld.current_theme.theme_id == id and _diving_ui:
-		_px(card, 0, 0, w, 2, C_HILITE)
+	if OceanWorld.current_theme.theme_id == id:          # 지금 고른 캠프 테마: 금색 테두리
+		for r: Rect2i in [Rect2i(0, 0, w, 3), Rect2i(0, h - 3, w, 3), Rect2i(0, 0, 3, h), Rect2i(w - 3, 0, 3, h)]:
+			_px(card, r.position.x, r.position.y, r.size.x, r.size.y, C_GOLD)
 
 
 ## 도감 수집 현황 "바다 도감 X/Y" · "숲 도감 X/Y" (그 테마 + 공통 단어 기준)
@@ -1936,11 +2071,24 @@ func _on_card_pressed(n: int) -> void:
 		card.queue_redraw()
 
 
-## 잠수 시작: 고른 월드의 테마를 적용하고, 고른 단계(tier)와 탱크 수에 따른 목표 단어 수(싱글 1 / 더블 3)를 월드에 넘긴다.
+## 테마 카드: 캠프 거점(바다 보트 / 숲 캠핑 텐트)과 BGM 을 바로 바꾸고 고른 테마를 저장한다 (탐험 후에도 유지).
 func _on_world_pressed(id: String) -> void:
+	if _save:
+		_save.set_camp_theme(id)
+	if OceanWorld.current_theme.theme_id != id:
+		_apply_theme(_theme_for(id))
+		if _sfx_pop:
+			_sfx_pop.play()
+
+
+static func _theme_for(id: String) -> ThemeConfig:
+	return ThemeConfig.create_forest() if id == "forest" else ThemeConfig.create_ocean()
+
+
+## [탐험 출발!] 고른 단계(tier)와 탱크 수에 따른 목표 단어 수(싱글 1 / 더블 3)를 월드에 넘기고 지금 테마로 출발.
+func _on_start_pressed() -> void:
 	if _diver == null:
 		return
-	_apply_theme(ThemeConfig.create_forest() if id == "forest" else ThemeConfig.create_ocean())
 	if _world:
 		_world.configure_course(_tier, OceanWorld.goal_for_tanks(_diver.tank_count), _learning_lang())
 	_set_diving_ui(true)
@@ -1955,7 +2103,7 @@ func _apply_theme(theme: ThemeConfig) -> void:
 	else:
 		OceanWorld.current_theme = theme
 	if _bgm:
-		_bgm.stream = _make_theme_bgm(theme.bgm_type)        # 볼륨(-14dB)·음소거(Master 버스)는 그대로
+		_bgm.stream = _make_theme_bgm(theme.bgm_type)        # 볼륨(BGM 슬라이더)·음소거(Master 버스)는 그대로
 		if DisplayServer.get_name() != "headless":
 			_bgm.play()
 	_biome = -1                                              # 뱃지 이름 다시 쓰기
@@ -1970,8 +2118,11 @@ func _set_diving_ui(on: bool) -> void:
 	_return_btn.visible = on
 	_tool_badge.visible = on and _tool_kind != ""
 	_camp.visible = not on
-	if not on and OceanWorld.current_theme.theme_id != "ocean":
-		_apply_theme(ThemeConfig.create_ocean())             # 캠프는 늘 바다 보트 갑판
+	if _world:
+		_world.set_camp_mode(not on)
+	var camp_id := str(_save.camp_theme) if _save else "ocean"
+	if not on and OceanWorld.current_theme.theme_id != camp_id:
+		_apply_theme(_theme_for(camp_id))                     # 캠프 거점: 마지막으로 고른 테마 (보트 / 캠핑 텐트)
 	if not on:
 		_word_panel.visible = false
 		_finish_btn.visible = false
@@ -2018,3 +2169,23 @@ func _px(ci: CanvasItem, x: int, y: int, w: int, h: int, c: Color) -> void:
 
 func _screen_size() -> Vector2:
 	return get_viewport().get_visible_rect().size
+
+
+## 초록 버튼 + 도트 로켓 (눌리면 2px 내려간다)
+func _draw_start_button() -> void:
+	var w := int(START_BTN.x)
+	var h := int(START_BTN.y)
+	var dy := 2 if _start_btn.get_draw_mode() == BaseButton.DRAW_PRESSED else 0
+	var k := 0.5 + 0.5 * sin(_time * 4.0)
+	_px(_start_btn, -2, -2, w + 4, h + 4, C_GOLD.lerp(C_HILITE, k))
+	_px(_start_btn, 0, dy, w, h, C_GREEN_EDGE)
+	_px(_start_btn, 2, 2 + dy, w - 4, h - 4, C_GREEN)
+	_px(_start_btn, 2, 2 + dy, w - 4, 4, C_GREEN_LIGHT)
+	_px(_start_btn, 2, h - 8 + dy, w - 4, 6, C_GREEN_DARK)
+	var o := Vector2i(14, 22 + dy)                          # 로켓 (위로)
+	_px(_start_btn, o.x + 6, o.y, 6, 4, Color("ff5d73"))
+	_px(_start_btn, o.x + 4, o.y + 4, 10, 18, Color("f4f1ec"))
+	_px(_start_btn, o.x + 7, o.y + 8, 4, 4, Color("4a90d9"))
+	_px(_start_btn, o.x, o.y + 16, 4, 8, Color("ff5d73"))
+	_px(_start_btn, o.x + 14, o.y + 16, 4, 8, Color("ff5d73"))
+	_px(_start_btn, o.x + 6, o.y + 22, 6, 3 + int(k * 3.0), Color("ffc83a"))

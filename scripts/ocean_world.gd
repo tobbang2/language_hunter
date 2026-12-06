@@ -87,6 +87,12 @@ signal word_completed(word: String, word_no: int, goal: int)
 signal course_completed(reward: int, bonus: int)
 ## 보물상자를 열었다 (pearls = 이번 탐험에 더해진 진주)
 signal treasure_found(pearls: int)
+## 캠프에서 동물 친구를 톡 건드렸다 (HUD 가 "뿅" 소리를 낸다)
+signal pal_tapped(char_id: String)
+
+const SAVE_SCRIPT := preload("res://scripts/save_manager.gd")
+const CAMP_GROUND_Y := 148.0        # 숲 캠프 잔디 공터 지면 (CatDiver.CAMP_SPOT 의 발밑)
+const PAL_JUMP_TIME := 0.5
 
 @export var diver_path: NodePath = ^"../CatDiver"
 
@@ -108,7 +114,15 @@ static var deep_sea_expansion_unlocked: bool = false
 ## 현재 코스의 활성 영역 (카메라·다이버·생물·미니맵이 모두 이것을 기준으로 제한된다)
 static var active_cols := 3
 static var active_rows := 3
-static var active_bounds := Rect2(0, 0, CELL_W * 3, CELL_H * 3)
+static var active_bounds := Rect2(0, 0, CELL_W * 1.75, CELL_H * 1.55)
+## 작아진 활성 맵 안에 원래 난이도의 바이옴 배치(cols x rows 칸)를 그대로 압축해 넣는 배율 (가상 그리드 = 실제 * biome_scale)
+static var biome_scale := Vector2(3.0 / 1.75, 3.0 / 1.55)
+## 캠프(보트 / 캠핑 텐트) 화면인지 — HUD 가 바꾼다. true 면 동물 친구들을 그리고 숲은 텐트 공터를 그린다.
+var camp_mode := true
+var _pal_jump := {}                 # char_id → 남은 점프 시간
+var _pal_tex := {}                  # char_id → 64x64 직립 텍스처
+var _camp_tex := {}                 # "tent" / "fire0~2" / "log" / "lantern"
+var _gen_scale := Vector2.ZERO      # 지금 objects 를 만든 biome_scale (바뀌면 다시 만든다)
 
 var course_tier := 2
 var course_lang := "ko"            # 학습 언어: "ko" 한글 음절 / "en" 영어 알파벳 (SaveManager.learning_lang)
@@ -147,10 +161,8 @@ var _round_gen := 0               # 판이 바뀌면 증가 — 지난 판의 �
 func _ready() -> void:
 	_rng.seed = 20261202
 	_spawn_rng.randomize()
-	_build_water_texture()
-	_generate()
 	_save = get_node_or_null(^"/root/SaveManager")
-	apply_active_area(course_tier)
+	apply_active_area(course_tier)            # 배경 수색 텍스처·바닥 오브젝트도 이 크기에 맞춰 만든다
 	_creature_layer = Node2D.new()
 	_creature_layer.name = "Creatures"
 	add_child(_creature_layer)
@@ -175,6 +187,7 @@ func _process(delta: float) -> void:
 	_time += delta
 	_update_decor(delta)
 	_update_forest_life(delta)
+	_update_pals(delta)
 	_separate_creatures(delta)
 	_update_hint(delta)
 	queue_redraw()
@@ -231,9 +244,16 @@ func hint_target() -> LetterCreature:
 ## 월드 좌표 → 바이옴 정보. 바이옴 판정은 반드시 이 함수 하나로만 한다.
 ## 반환: {id: Biome, name: String, color: 대표 물색(미니맵 칸 색), grid: Vector2i(5x5 좌표)}
 static func get_biome_at(pos: Vector2) -> Dictionary:
-	var g := Vector2i(
-		clampi(floori(pos.x / CELL_W), 0, GRID - 1),
-		clampi(floori(pos.y / CELL_H), 0, GRID - 1))
+	return biome_of_cell(_cell_of(pos * biome_scale))
+
+
+## 가상 그리드 좌표(원래 5x5 월드 크기) → 칸
+static func _cell_of(v: Vector2) -> Vector2i:
+	return Vector2i(clampi(floori(v.x / CELL_W), 0, GRID - 1), clampi(floori(v.y / CELL_H), 0, GRID - 1))
+
+
+## 5x5 칸 → 바이옴 정보 (미니맵 칸 색·배경 수색용)
+static func biome_of_cell(g: Vector2i) -> Dictionary:
 	var id: int
 	if g.y >= 4:
 		id = Biome.TRENCH                                 # 맨 아래 행 전체
@@ -246,8 +266,8 @@ static func get_biome_at(pos: Vector2) -> Dictionary:
 
 ## 월드 좌표의 물색. 이웃한 네 칸 중심의 바이옴 물색을 칸 경계 근처에서만 부드럽게 섞는다.
 func water_color(p: Vector2) -> Color:
-	var u := p.x / CELL_W - 0.5
-	var v := p.y / CELL_H - 0.5
+	var u := p.x * biome_scale.x / CELL_W - 0.5
+	var v := p.y * biome_scale.y / CELL_H - 0.5
 	var gx0 := clampi(floori(u), 0, GRID - 1)
 	var gy0 := clampi(floori(v), 0, GRID - 1)
 	var gx1 := mini(gx0 + 1, GRID - 1)
@@ -267,8 +287,7 @@ func _build_water_texture() -> void:
 	_cell_water.clear()
 	for gy in GRID:
 		for gx in GRID:
-			var b := get_biome_at(Vector2((gx + 0.5) * CELL_W, (gy + 0.5) * CELL_H))
-			_cell_water.append(b.color)
+			_cell_water.append(biome_of_cell(Vector2i(gx, gy)).color)
 	var iw := ceili(WORLD_W / WATER_BLOCK.x)
 	var ih := ceili((WORLD_H - SURFACE_Y) / WATER_BLOCK.y)
 	var img := Image.create(iw, ih, false, Image.FORMAT_RGBA8)
@@ -288,14 +307,23 @@ func configure_course(tier: int, goal: int, lang: String = "ko") -> void:
 	course_lang = "en" if lang == "en" else "ko"
 
 
-## tier 에 맞춰 활성 맵 크기를 정한다: 1단계 2x2, 2단계 3x3, 3단계 5x4 (확장팩이면 5x5).
+## tier 에 맞춰 활성 맵 크기를 정한다: 테마의 tier_scale 배율(1단계 1.35x1.25 / 2단계 1.75x1.55 / 3단계 2.2x1.8 화면).
+## 바이옴 배치는 원래 칸 수(2x2 / 3x3 / 5x4)를 그 크기에 압축해 유지한다 (미니맵 칸도 그대로). 확장팩이면 3단계는 전체 5x5.
 func apply_active_area(tier: int) -> void:
-	var g: Vector2i = TIER_GRID.get(clampi(tier, 1, 3), Vector2i(3, 3))
+	tier = clampi(tier, 1, 3)
+	var g: Vector2i = TIER_GRID.get(tier, Vector2i(3, 3))
+	var sz: Vector2 = Vector2(CELL_W, CELL_H) * (current_theme.tier_scale.get(tier, Vector2(g)) as Vector2)
 	if g.y == 4 and deep_sea_expansion_unlocked:
 		g.y = GRID
+		sz = Vector2(WORLD_W, WORLD_H)
 	active_cols = g.x
 	active_rows = g.y
-	active_bounds = Rect2(0, 0, CELL_W * g.x, CELL_H * g.y)
+	active_bounds = Rect2(Vector2.ZERO, sz.round())
+	biome_scale = Vector2(CELL_W * g.x, CELL_H * g.y) / active_bounds.size
+	if not _gen_scale.is_equal_approx(biome_scale):
+		_gen_scale = biome_scale
+		_build_water_texture()
+		_generate()
 	active_area_changed.emit(active_bounds, active_cols, active_rows)
 
 
@@ -344,7 +372,7 @@ func _guide_dir(word_index: int, from: Vector2) -> Vector2:
 	if course_goal < 3 or word_index >= GUIDE_DEPTH_FRACS.size():
 		return Vector2.ZERO
 	var dy: float = GUIDE_DEPTH_FRACS[word_index] * active_bounds.end.y - from.y
-	if absf(dy) < 200.0:
+	if absf(dy) < minf(200.0, active_bounds.size.y * 0.2):
 		return Vector2.ZERO                          # 이미 그 깊이 근처면 사방으로
 	return Vector2(0, signf(dy))
 
@@ -483,7 +511,7 @@ func _on_returned_to_boat() -> void:
 func _spawn_decor() -> void:
 	_decor.clear()
 	var f := PixelArtFactory.new()
-	var n := clampi(6 + int(active_cols * active_rows / 2.0), 8, 14)
+	var n := _ambient_count()
 	var top := maxf(active_bounds.position.y + 45.0, SURFACE_Y + 45.0)    # 수면 아래로
 	var bottom := active_bounds.end.y - 45.0
 	for i in n:
@@ -503,6 +531,11 @@ func _spawn_decor() -> void:
 					if flip:
 						img.flip_x()
 					_decor_tex[key] = ImageTexture.create_from_image(img)
+
+
+## 배경 생물 수: 활성 맵 넓이(화면 장수)에 비례해 6~10마리
+func _ambient_count() -> int:
+	return clampi(roundi(2.0 + active_bounds.get_area() / (CELL_W * CELL_H) * 2.0), 6, 10)
 
 
 func _update_decor(delta: float) -> void:
@@ -552,8 +585,10 @@ func _spawn_chest() -> void:
 	_chest = Sprite2D.new()
 	_chest.name = "TreasureBasket" if is_forest() else "TreasureChest"
 	_chest.texture = _chest_tex[pre + "closed"]
-	_chest.position = Vector2(roundf(_spawn_rng.randf_range(120.0, active_bounds.end.x - 120.0)),
-			active_bounds.end.y - 32.0)
+	var cx := _spawn_rng.randf_range(120.0, active_bounds.end.x - 120.0)
+	if absf(cx - CatDiver.DIVE_SPOT.x) < 90.0:                 # 입수 지점 바로 밑은 피해 한쪽으로
+		cx = clampf(CatDiver.DIVE_SPOT.x + signf(cx - CatDiver.DIVE_SPOT.x + 0.1) * 160.0, 120.0, active_bounds.end.x - 120.0)
+	_chest.position = Vector2(roundf(cx), active_bounds.end.y - 32.0)
 	_chest.set_meta("opened", false)
 	_chest.add_to_group(CHEST_GROUP)
 	add_child(_chest)
@@ -682,9 +717,16 @@ func _rock_tops_near(center: Vector2, guide: Vector2 = Vector2.ZERO) -> Array[Ve
 ## p 가 center 둘레 스폰 링 안이고, 유도 방향이 있으면 그 원뿔(±GUIDE_CONE) 안인지
 func _in_spawn_zone(p: Vector2, center: Vector2, guide: Vector2) -> bool:
 	var d := p.distance_to(center)
+	var r := _spawn_radii()
 	if guide == Vector2.ZERO:
-		return d >= SPAWN_R_MIN and d <= SPAWN_R_MAX and p.y >= SPAWN_MIN_Y
-	return d >= SPAWN_R_MIN and d <= GUIDE_R_MAX and absf(guide.angle_to(p - center)) <= GUIDE_CONE
+		return d >= r.x and d <= r.y and p.y >= SPAWN_MIN_Y
+	return d >= r.x and d <= r.z and absf(guide.angle_to(p - center)) <= GUIDE_CONE
+
+
+## 맵 크기에 비례한 스폰 링 (x = 최소, y = 최대, z = 유도 최대). 작은 맵에서는 링을 좁혀 화면 1~1.5장 안에 모은다.
+func _spawn_radii() -> Vector3:
+	var r_max := clampf(minf(active_bounds.size.x, active_bounds.size.y) * 0.85, 380.0, SPAWN_R_MAX)
+	return Vector3(clampf(r_max * 0.34, 160.0, SPAWN_R_MIN), r_max, minf(GUIDE_R_MAX, r_max * 1.1))
 
 
 ## 생물이 머물 수 있는 사각형 (활성 영역 안쪽)
@@ -717,21 +759,24 @@ func _find_spawn_spot(center: Vector2, placed: Array[Vector2], rock_spots: Array
 			rock_spots.erase(s)
 			return sp
 	var gap := SPAWN_GAP
+	var radii := _spawn_radii()
 	for attempt in 600:
-		if attempt == 400:
-			gap *= 0.7                               # 자리가 모자라면 간격을 조금 줄인다
+		if attempt == 300:
+			gap *= 0.8                               # 자리가 모자라면 간격을 조금씩 줄인다
+		elif attempt == 450:
+			radii.x *= 0.7
 		var ang := _spawn_rng.randf() * TAU
-		var r_max := SPAWN_R_MAX
+		var r_max := radii.y
 		if guide != Vector2.ZERO:
 			ang = guide.angle() + _spawn_rng.randf_range(-GUIDE_CONE, GUIDE_CONE)
-			r_max = GUIDE_R_MAX
-		var r := sqrt(_spawn_rng.randf_range(SPAWN_R_MIN * SPAWN_R_MIN, r_max * r_max))
+			r_max = radii.z
+		var r := sqrt(_spawn_rng.randf_range(radii.x * radii.x, r_max * r_max))
 		var p := clamp_safe(center + Vector2.from_angle(ang) * r)
 		p.y = maxf(p.y, SPAWN_MIN_Y)
 		var d := p.distance_to(center)
-		if d >= SPAWN_R_MIN and d <= r_max and _far_from_all(p, placed, gap):
+		if d >= radii.x and d <= r_max and _far_from_all(p, placed, gap):
 			return p.round()
-	return clamp_safe(center + Vector2(SPAWN_R_MIN, 0).rotated(placed.size())).round()
+	return clamp_safe(center + Vector2(radii.x, 0).rotated(placed.size())).round()
 
 
 func _far_from_all(p: Vector2, placed: Array[Vector2], gap: float) -> bool:
@@ -757,27 +802,33 @@ func _rand_x() -> float:
 
 
 ## biome 구역 안에 오브젝트를 놓는다. 오브젝트 영역(rel) 네 귀퉁이가 모두 그 바이옴이어야 한다.
+## 위치는 원래 크기의 가상 월드에서 고른 뒤 biome_scale 로 나눠 실제(압축된) 활성 맵 좌표에 놓는다.
+## 맵이 작아진 만큼 일부만 놓아 바닥이 너무 빽빽하지 않게 한다.
 func _place(type: String, biome: int, rel: Rect2, extra: Dictionary = {},
 		y_min: float = SURFACE_Y + 60.0) -> void:
+	if _rng.randf() > clampf(1.8 / (biome_scale.x * biome_scale.y), 0.3, 1.0):
+		return
 	for attempt in 300:
 		var x := snappedf(_rand_x(), P)
 		var y := snappedf(_rng.randf_range(y_min, WORLD_H - 16.0), P)
 		var r := Rect2(rel.position + Vector2(x, y), rel.size)
 		if _rect_in_biome(r, biome):
-			_add(type, x, y, rel, extra)
+			_add(type, x / biome_scale.x, maxf(y / biome_scale.y, SURFACE_Y + 40.0), rel, extra)
 			return
 
 
 func _rect_in_biome(r: Rect2, biome: int) -> bool:
 	for corner in [r.position, Vector2(r.end.x - 1.0, r.position.y),
 			Vector2(r.position.x, r.end.y - 1.0), r.end - Vector2.ONE]:
-		var b := get_biome_at(corner)
+		var b := biome_of_cell(_cell_of(corner))
 		if b.id != biome:
 			return false
 	return true
 
 
 func _generate() -> void:
+	objects.clear()
+	_rng.seed = 20261202                        # 같은 크기면 늘 같은 바닷속
 	# 하늘: 구름
 	for i in 10:
 		var s := _rng.randi_range(1, 2)
@@ -993,7 +1044,7 @@ func _draw_forest_floor(view: Rect2) -> void:
 func _spawn_forest_life() -> void:
 	_ambient.clear()
 	var f := PixelArtFactory.new()
-	var n := clampi(6 + int(active_cols * active_rows / 2.0), 8, 14)
+	var n := _ambient_count()
 	var top := current_theme.top_boundary_y + 40.0
 	var floor_y := active_bounds.end.y
 	var max_k := maxi(int(active_bounds.end.x / FLOWER_GAP) - 2, 2)
@@ -1089,7 +1140,10 @@ func _draw_forest_life(view: Rect2) -> void:
 func _draw() -> void:
 	var view := _view_rect()
 	if is_forest():
-		_draw_forest(view)
+		if camp_mode:
+			_draw_forest_camp(view)
+		else:
+			_draw_forest(view)
 		return
 	_draw_background(view)
 	_draw_light_rays(view)
@@ -1101,6 +1155,9 @@ func _draw() -> void:
 	_draw_sand_floor(view)
 	_draw_surface(view)
 	_draw_boat(view)
+	if camp_mode:
+		var bob := Vector2(0, roundf(sin(_time * 1.6) * 1.5))          # 보트와 같은 박자로 출렁
+		_draw_pals(_pal_spots().map(func(v: Vector2) -> Vector2: return v + bob))
 
 
 ## 현재 카메라가 보는 영역(이 노드의 로컬 좌표) + 여유 마진
@@ -1497,3 +1554,115 @@ func _draw_boat(view: Rect2) -> void:
 	# 수면 아래 잠긴 부분에 물빛 덧칠
 	var under := SURFACE_Y + P
 	draw_rect(Rect2(b.x - 17.0 * P, under, 37.0 * P, b.y + 5.0 * P - under), Color(0.39, 0.84, 0.92, 0.4))
+
+
+# ───────────────────────── 캠프: 동물 친구들 · 숲 캠핑 텐트 ─────────────────────────
+
+func set_camp_mode(on: bool) -> void:
+	camp_mode = on
+	queue_redraw()
+
+
+## 캠프에 나와 있는 동물 친구들 = 지금 탐험하는 친구를 뺀 나머지 (최대 4)
+func _pal_ids() -> Array[String]:
+	var me := str(_save.selected_character) if _save else "cat"
+	var out: Array[String] = []
+	for id: String in SAVE_SCRIPT.CHARACTERS:
+		if id != me:
+			out.append(id)
+	return out.slice(0, 4)
+
+
+## spots[i] = i번째 친구 발밑. 숨쉬기(세로 살짝 늘었다 줄기) + 터치하면 폴짝. 다이버 쪽을 바라본다.
+func _draw_pals(spots: Array) -> void:
+	var ids := _pal_ids()
+	for i in mini(ids.size(), spots.size()):
+		var id := ids[i]
+		if not _pal_tex.has(id):
+			_pal_tex[id] = PixelArtFactory.new().create_diver_texture(id, 1, false)
+		var feet: Vector2 = spots[i]
+		var jt: float = _pal_jump.get(id, 0.0)
+		var jump := sin(PI * (1.0 - jt / PAL_JUMP_TIME)) * 18.0 if jt > 0.0 else 0.0
+		var breathe := 1.0 + 0.04 * sin(_time * 2.4 + i * 1.3)
+		var face := 1.0 if feet.x < CatDiver.BOAT_SPOT.x else -1.0
+		if is_forest():
+			draw_rect(Rect2(feet.x - 12.0, feet.y - 2.0, 24.0, 4.0), Color(0.1, 0.2, 0.05, 0.25))   # 그림자
+		draw_set_transform(Vector2(feet.x, feet.y - roundf(jump)), 0.0, Vector2(face, breathe))
+		draw_texture(_pal_tex[id], Vector2(-45, -63))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _pal_spots() -> Array:
+	if is_forest():
+		return [Vector2(184, CAMP_GROUND_Y + 4.0), Vector2(210, CAMP_GROUND_Y + 4.0),
+			Vector2(236, CAMP_GROUND_Y + 4.0), Vector2(262, CAMP_GROUND_Y + 4.0)]
+	return [Vector2(292, BOAT_POS.y - 16.0), Vector2(314, BOAT_POS.y - 16.0),
+		Vector2(368, BOAT_POS.y - 16.0), Vector2(392, BOAT_POS.y - 16.0)]
+
+
+## 캠프에서 친구를 터치하면 폴짝 뛴다 (다이버는 캠프에서 터치를 쓰지 않는다)
+func _unhandled_input(event: InputEvent) -> void:
+	var touch := event as InputEventScreenTouch
+	if not camp_mode or touch == null or not touch.pressed:
+		return
+	var wp := get_global_transform_with_canvas().affine_inverse() * touch.position
+	var ids := _pal_ids()
+	var spots := _pal_spots()
+	for i in mini(ids.size(), spots.size()):
+		var feet: Vector2 = spots[i]
+		if Rect2(feet + Vector2(-16, -52), Vector2(32, 56)).has_point(wp):
+			_pal_jump[ids[i]] = PAL_JUMP_TIME
+			pal_tapped.emit(ids[i])
+			get_viewport().set_input_as_handled()
+			return
+
+
+func _update_pals(delta: float) -> void:
+	for id in _pal_jump.keys():
+		_pal_jump[id] = maxf(0.0, float(_pal_jump[id]) - delta)
+
+
+## 숲 캠프: 하늘·먼 숲 능선 + 잔디 공터 + 랜턴 + 캠핑 텐트 + 통나무 의자 + 모닥불(불티) + 동물 친구들
+func _draw_forest_camp(view: Rect2) -> void:
+	if _camp_tex.is_empty():
+		var f := PixelArtFactory.new()
+		_camp_tex = {"tent": f.create_tent_texture(), "log": f.create_log_seat_texture(),
+			"lantern": f.create_lantern_texture()}
+		for k in 3:
+			_camp_tex["fire%d" % k] = f.create_campfire_texture(k)
+	_draw_forest_backdrop(view)
+	for o in objects:
+		if o.t == "cloud" and view.intersects(o.rect):
+			_draw_cloud(o)
+	var gy := CAMP_GROUND_Y
+	var x1 := view.end.x
+	for i in range(0, ceili(x1 / 36.0) + 1):                       # 먼 숲 능선 (두 겹)
+		var h := _hash(i * 17 + 5)
+		_pixel_disc(Vector2(i * 36.0 + float(h % 16), gy - 30.0 + float(h % 12)), 6 + h % 3, Color("5f9f55"))
+	for i in range(0, ceili(x1 / 44.0) + 1):
+		var h := _hash(i * 29 + 3)
+		_pixel_disc(Vector2(i * 44.0 + 20.0 + float(h % 14), gy - 16.0 + float(h % 8)), 5 + h % 3, Color("3f8a45"))
+	draw_rect(Rect2(0, gy - 8.0, x1, view.end.y - gy + 8.0), Color("7cc36a"))   # 잔디 공터
+	draw_rect(Rect2(0, gy - 8.0, x1, P), Color("9edc7f"))
+	var x := 0.0
+	while x < x1:                                                     # 풀잎
+		if int(x / P) % 7 == 3:
+			draw_rect(Rect2(x, gy - 8.0 - P, P, P), Color("5fae55"))
+		x += P
+	draw_rect(Rect2(268, gy - 2.0, 72, 10), Color("c9a86a"))          # 모닥불 둘레 흙바닥
+	draw_rect(Rect2(276, gy - 4.0, 56, 2), Color("c9a86a"))
+	var glow := 0.16 + 0.05 * sin(_time * 7.0) + 0.03 * sin(_time * 13.0)
+	_pixel_disc(Vector2(58, gy - 30.0), 5, Color(1.0, 0.85, 0.45, 0.10))   # 랜턴 빛
+	draw_texture(_camp_tex.lantern, Vector2(48, gy - 44.0))
+	draw_texture(_camp_tex.tent, Vector2(86, gy - 52.0))
+	draw_texture(_camp_tex.log, Vector2(166, gy - 6.0))
+	draw_texture(_camp_tex.log, Vector2(222, gy - 6.0))
+	_pixel_disc(Vector2(304, gy - 8.0), 7, Color(1.0, 0.6, 0.2, glow))       # 모닥불 빛
+	draw_texture(_camp_tex["fire%d" % (int(_time * 8.0) % 3)], Vector2(290, gy - 22.0))
+	for k in 9:                                                       # 불티: 흔들리며 올라가다 사라짐
+		var t := fmod(_time * 0.55 + k * 0.113, 1.0)
+		var ex := 304.0 + sin(_time * 2.0 + k * 2.3) * 7.0 * t + float(k % 3 - 1) * 3.0
+		var c := Color("ffe066").lerp(Color("ff5a2a"), t)
+		c.a = 1.0 - t
+		draw_rect(Rect2(roundf(ex), roundf(gy - 18.0 - t * 54.0), 2, 2), c)
+	_draw_pals(_pal_spots())

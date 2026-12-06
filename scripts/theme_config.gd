@@ -16,6 +16,8 @@ var lower_bg_color := Color.BLACK  # 탐험 영역 가장 깊은 곳(바다: 심
 var floor_color := Color.WHITE     # 활성 영역 바닥(바다: 모래)
 var top_boundary_y := 175.0        # 캐릭터가 올라갈 수 있는 최소 Y (바다: 수면 아래 / 숲: 숲길 상단)
 var bgm_type := "ocean"            # "ocean" / "forest"
+## 난이도별 활성 맵 크기 (기본 화면 683x512 배율). 만 4세가 빈 공간을 오래 헤매지 않도록 작게 잡는다.
+var tier_scale := {1: Vector2(1.35, 1.25), 2: Vector2(1.75, 1.55), 3: Vector2(2.20, 1.80)}
 
 
 static func create_ocean() -> ThemeConfig:

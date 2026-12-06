@@ -30,6 +30,7 @@ const DEADZONE := 20.0         # 목표 반경 이 안이면 방향·기울기�
 # 보트 대기·입수 위치 (보트는 OceanWorld.BOAT_POS 340,135 에서 sin(t*1.6)*1.5 로 출렁인다)
 const BOAT_SPOT := Vector2(340, 122)
 const DIVE_SPOT := Vector2(340, 240)
+const CAMP_SPOT := Vector2(352, 118)    # 숲 캠프: 모닥불 옆 잔디 공터에 선 자리 (발밑 = OceanWorld.CAMP_GROUND_Y)
 
 # 자동 도구
 # 장비 강화 단계별 성능 (Lv.1 / Lv.2 / Lv.3) — SaveManager.upgrade_levels 로 고른다
@@ -934,6 +935,12 @@ func _apply_walk_motion(_delta: float, move_override: float = -1.0) -> void:
 
 ## 보트 위 대기: 보트와 같은 박자로 출렁이며 제자리에 머문다.
 func _rest_on_boat(delta: float) -> void:
+	if is_forest():                               # 숲 캠프: 공터에 서서 숨 쉬듯 들썩인다
+		position = CAMP_SPOT
+		target = position
+		velocity = Vector2.ZERO
+		_apply_walk_motion(delta, 0.0)
+		return
 	position = BOAT_SPOT + Vector2(0, roundf(sin(_time * 1.6) * 1.5))
 	target = position
 	velocity = Vector2.ZERO

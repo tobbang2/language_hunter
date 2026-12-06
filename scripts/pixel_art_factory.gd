@@ -855,6 +855,83 @@ func create_basket_texture(opened: bool) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
+# ───────────────────────── 숲 캠핑 허브 소품 ─────────────────────────
+
+## 72x52 아늑한 A자 캠핑 텐트: 주황 천(오른쪽 그늘) + 따뜻한 불빛이 새는 입구 + 덧댄 천 조각 + 꼭대기 노란 깃발
+func create_tent_texture() -> ImageTexture:
+	var img := _blank(72, 52)
+	var canvas := Color("f28c38")
+	var shade := Color("c8602a")
+	for y in range(6, 50):
+		var half := int((y - 4) * 0.72)
+		_rect(img, 36 - half, y, half + 1, 1, canvas)
+		_rect(img, 37, y, half, 1, shade)
+		_px(img, 36 - half, y, Color("ffb562"))
+	_rect(img, 4, 49, 64, 1, Color("8a4a1e"))             # 밑단
+	for y in range(24, 50):                               # 열린 입구 (안쪽은 랜턴 불빛)
+		var dh := int((y - 22) * 0.45)
+		_rect(img, 36 - dh, y, dh * 2 + 1, 1, Color("5a2e1a"))
+		if y > 36 and dh > 2:
+			_rect(img, 38 - dh, y, dh * 2 - 3, 1, Color("ffcf6b"))
+	_rect(img, 22, 38, 6, 5, Color("e05a2a"))             # 덧댄 천 조각 + 바늘땀
+	for k in [22, 24, 26]:
+		_px(img, k, 38, Color("ffe2b8"))
+	_rect(img, 35, 0, 2, 8, Color("6b4423"))              # 기둥 + 깃발
+	_rect(img, 37, 0, 6, 3, Color("ffd23f"))
+	_px(img, 43, 1, Color("ffd23f"))
+	_outline(img, C_OUTLINE)
+	return ImageTexture.create_from_image(img)
+
+
+## 28x24 모닥불 (frame 0~2 불꽃이 일렁인다): 돌 테두리 + 엇갈린 장작 + 빨강·주황·노랑 3겹 불꽃
+func create_campfire_texture(frame: int) -> ImageTexture:
+	var img := _blank(28, 24)
+	var sway: int = [0, 1, -1][posmod(frame, 3)]
+	var tall: int = [0, 1, 0][posmod(frame, 3)]
+	_ellipse(img, 14 + sway, 11 - tall, 6, 8 + tall, Color("ff5a2a"), Color(0, 0, 0, 0))
+	_px(img, 14 + sway * 2, 2 - tall, Color("ff5a2a"))
+	_ellipse(img, 14 + sway, 13, 4, 6, Color("ff9a2a"), Color(0, 0, 0, 0))
+	_ellipse(img, 14, 15, 2, 4, Color("ffe066"), Color(0, 0, 0, 0))
+	for i in 18:                                           # 엇갈린 장작 두 개
+		_rect(img, 5 + i, 20 - int(i / 3.0), 1, 2, Color("7a4a22"))
+		_rect(img, 5 + i, 14 + int(i / 3.0), 1, 2, Color("8a5426"))
+	for sx in [2, 7, 12, 17, 22]:                          # 돌 테두리
+		_rect(img, sx, 21, 4, 3, Color("9aa3ad"))
+		_px(img, sx, 21, Color("c9d0d8"))
+	_outline(img, Color(0.12, 0.08, 0.06, 0.9))
+	return ImageTexture.create_from_image(img)
+
+
+## 64x10 통나무 의자: 껍질 결 + 양 끝 나이테
+func create_log_seat_texture() -> ImageTexture:
+	var img := _blank(64, 10)
+	_rect(img, 2, 1, 60, 8, Color("7a4a22"))
+	_rect(img, 2, 1, 60, 2, Color("a0652f"))
+	for x in range(6, 58, 7):
+		_rect(img, x, 4 + x % 3, 3, 1, Color("5e3b20"))
+	for ex in [2, 60]:
+		_ellipse(img, ex, 5, 2, 4, Color("e0b883"), Color("a0703f"))
+	_outline(img, C_OUTLINE)
+	return ImageTexture.create_from_image(img)
+
+
+## 20x44 나무 기둥에 매단 캠핑 랜턴 (노란 불빛 유리)
+func create_lantern_texture() -> ImageTexture:
+	var img := _blank(20, 44)
+	_rect(img, 3, 3, 3, 41, Color("7a4a22"))               # 기둥
+	_rect(img, 3, 3, 1, 41, Color("a0652f"))
+	_rect(img, 3, 3, 14, 2, Color("7a4a22"))               # 팔
+	_rect(img, 13, 5, 1, 3, C_METAL_DARK)                  # 고리
+	_rect(img, 10, 8, 8, 2, C_METAL_DARK)                  # 뚜껑
+	_rect(img, 10, 10, 8, 10, Color("ffe27a"))             # 유리
+	_rect(img, 12, 12, 4, 6, Color("fff6c2"))
+	_rect(img, 10, 10, 1, 10, C_METAL)
+	_rect(img, 17, 10, 1, 10, C_METAL)
+	_rect(img, 10, 20, 8, 2, C_METAL_DARK)                 # 받침
+	_outline(img, C_OUTLINE)
+	return ImageTexture.create_from_image(img)
+
+
 ## 20x16 글자 나비 — color: 0 노랑 / 1 분홍 / 2 하늘, up: 날개를 위로 편 프레임
 func create_butterfly_texture(color: int, up: bool) -> ImageTexture:
 	var img := _blank(20, 16)

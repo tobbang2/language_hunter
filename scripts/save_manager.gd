@@ -77,6 +77,8 @@ var unlocked_costumes: Array[String] = ["none"]
 var completed_sets: Array[String] = []        # 보너스를 받은 테마 세트
 var is_muted := false                         # 전체 소리 끔 (Master 버스)
 var learning_lang: String = "ko"              # 탐험 학습 언어: "ko" 한글 / "en" 영어 (도감 해금은 같은 단어 id)
+var bgm_volume: float = 0.5                   # BGM 전용 볼륨 0.0~1.0 (효과음·발음에는 영향 없음)
+var camp_theme := "ocean"                     # 캠프에서 마지막으로 고른 테마 ("ocean" 보트 / "forest" 캠핑 텐트)
 
 
 func _ready() -> void:
@@ -247,6 +249,20 @@ func set_muted(m: bool) -> void:
 	save_data()
 
 
+## BGM 볼륨 (0~1). save=false 면 값만 바꾸고 저장은 미룬다 (슬라이더를 끄는 동안 매 틱 쓰지 않게).
+func set_bgm_volume(v: float, save: bool = true) -> void:
+	bgm_volume = clampf(v, 0.0, 1.0)
+	if save:
+		save_data()
+
+
+func set_camp_theme(theme_id: String) -> void:
+	if theme_id not in ["ocean", "forest"] or theme_id == camp_theme:
+		return
+	camp_theme = theme_id
+	save_data()
+
+
 ## 학습 언어 전환 ("ko" / "en"). 바뀌면 즉시 저장.
 func set_learning_lang(lang: String) -> void:
 	if lang not in ["ko", "en"] or lang == learning_lang:
@@ -279,6 +295,8 @@ func save_data() -> bool:
 		"completed_sets": completed_sets,
 		"is_muted": is_muted,
 		"learning_lang": learning_lang,
+		"bgm_volume": bgm_volume,
+		"camp_theme": camp_theme,
 	}
 	var tmp := save_path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
@@ -324,6 +342,8 @@ func load_data() -> void:
 	# 테마 세트: 구버전 세이브에는 없다 → []. 모르는 세트 id 는 버린다.
 	is_muted = bool(d.get("is_muted", false))
 	learning_lang = "en" if str(d.get("learning_lang", "ko")) == "en" else "ko"
+	bgm_volume = clampf(float(d.get("bgm_volume", 0.5)), 0.0, 1.0)
+	camp_theme = "forest" if str(d.get("camp_theme", "ocean")) == "forest" else "ocean"
 	completed_sets.clear()
 	var sets: Variant = d.get("completed_sets", [])
 	if sets is Array:
