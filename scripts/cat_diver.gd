@@ -247,6 +247,7 @@ func _ready() -> void:
 		_save.upgrades_changed.connect(func(_l: Dictionary) -> void: apply_upgrades_and_costume())
 		_save.costume_changed.connect(func(_e: Dictionary, _u: Array[String]) -> void: apply_upgrades_and_costume())
 		_save.character_changed.connect(func(_c: String) -> void: apply_upgrades_and_costume())
+		tool_mode = str(_save.get_tool_mode(environment_mode))   # 저장된 활성 도구 모드로 시작
 	apply_upgrades_and_costume()
 	# 게임은 보트 위 대기 상태로 시작한다
 	position = BOAT_SPOT if not is_diving else _clamp_to_water(position)
@@ -267,6 +268,12 @@ func set_environment_mode(mode: String) -> void:
 	if mode == environment_mode and _sprite and _sprite.texture:
 		return
 	environment_mode = mode
+	var save := _save_mgr()
+	if save:
+		var m := str(save.get_tool_mode(mode))           # 테마마다 마지막으로 고른 도구 모드 복원
+		if m != tool_mode:
+			tool_mode = m
+			tool_mode_changed.emit(m)
 	_bubbles.clear()
 	_dust.clear()
 	_sweep.clear()
@@ -595,17 +602,41 @@ func clear_target() -> void:
 ## 활성 도구 모드를 바꾼다 ("ranged" / "melee"). 조준 중이면 다음 프레임부터 새 사거리로 다가가 쓴다.
 func set_tool_mode(mode: String) -> void:
 	mode = "melee" if mode == "melee" else "ranged"
+	var save := _save_mgr()
+	if save:
+		save.set_tool_mode(environment_mode, mode)       # 테마별로 기억 (다음 탐험·재접속에도 유지)
+	DebugInput.tool("set_tool_mode %s → %s (id=%s kind=%s theme=%s)" % [tool_mode, mode,
+		_tool_id_for(mode), tool_kind_for(mode), environment_mode])
 	if mode == tool_mode:
 		return
-	DebugInput.trace("tool_mode %s → %s (%s)" % [tool_mode, mode, tool_kind_for(mode)])
 	tool_mode = mode
+	if is_instance_valid(target_creature) and not is_attacking:
+		target = position                                  # 새 사거리로 다시 다가가게
 	tool_mode_changed.emit(mode)
 
 
-## 지금 테마에서 그 모드의 도구 ("" = 활성 모드): 바다 harpoon/net, 숲 bow/bugnet
+func _save_mgr() -> Node:
+	return get_node_or_null(^"/root/SaveManager")
+
+
+func _tool_id_for(mode: String) -> String:
+	var save := _save_mgr()
+	if save:
+		return str(save.tool_id_for(environment_mode, mode))
+	return ""
+
+
+## 지금 테마에서 그 모드의 도구 ("" = 활성 모드): 바다 harpoon/net, 숲 bow/bugnet.
+## SaveManager 의 테마별 장착 슬롯을 읽고, 없으면 기본 도구로 대신한다 (절대 빈 값이 아니다).
 func tool_kind_for(mode: String = "") -> String:
 	if mode == "":
 		mode = tool_mode
+	mode = "melee" if mode == "melee" else "ranged"
+	var save := _save_mgr()
+	if save:
+		var k := str(save.tool_kind_for(environment_mode, mode))
+		if k != "":
+			return k
 	if is_forest():
 		return "bow" if mode == "ranged" else "bugnet"
 	return "harpoon" if mode == "ranged" else "net"
@@ -658,6 +689,8 @@ func _update_targeting() -> void:
 func _fire_tool(c: LetterCreature) -> void:
 	if is_attacking:
 		return                                # 이미 발사 중 (중복 발사 잠금)
+	DebugInput.tool("attack: mode=%s id=%s kind=%s target='%s'" % [tool_mode, _tool_id_for(tool_mode),
+		tool_kind_for(), c.syllable])
 	if tool_kind_for() == "bow":
 		_fire_bow(c)                          # 숲 원거리: 요정 활
 		return

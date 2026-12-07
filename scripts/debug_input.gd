@@ -9,3 +9,9 @@ static var enabled := true
 static func trace(msg: String) -> void:
 	if enabled:
 		print("[DEBUG_INPUT] %.2f %s" % [Time.get_ticks_msec() / 1000.0, msg])
+
+
+## 도구 선택·발동 로그: "[DEBUG_TOOL] <초> <내용>" (버튼 클릭, 메뉴 표시, 선택된 도구 ID/타입, 공격 시 참조된 도구)
+static func tool(msg: String) -> void:
+	if enabled:
+		print("[DEBUG_TOOL] %.2f %s" % [Time.get_ticks_msec() / 1000.0, msg])

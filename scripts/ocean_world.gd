@@ -61,6 +61,13 @@ const GUIDE_R_MAX := 720.0      # 유도 스폰 최대 반경 (≈ 1~1.5 화면 
 const SAFE_SIDE := 70.0
 const SAFE_TOP := 185.0
 const FLOOR_MARGIN := 50.0
+## 음절 크리처 전용 플레이 영역(playable_rect): 화면 크기 비율만큼 활성 영역 안쪽으로 들인다.
+## 배경은 그대로 끝까지 채우고, 크리처만 좌우 15% · 상단 20%(목표 단어 HUD 아래) · 하단 24%(하단 HUD·제스처 영역) 안쪽에서 산다.
+const PLAY_SIDE_FRAC := 0.15
+const PLAY_TOP_FRAC := 0.20
+const PLAY_BOTTOM_FRAC := 0.24
+const PLAY_SOFT_BAND := 36.0        # 경계 안쪽 완충 구간: 여기 들어오면 중앙 쪽으로 부드럽게 선회
+const PLAY_STEER := 3.0             # 완충 구간 선회 세기 (1/초)
 # 난이도별 활성 맵 (5x5 그리드 중 왼쪽 위부터 cols x rows 칸)
 const TIER_GRID := {1: Vector2i(2, 2), 2: Vector2i(3, 3), 3: Vector2i(5, 4)}
 const DEEP_ROW_Y := 2048.0       # 5번째 행(심해 야광 해구) 시작 — 확장팩 전용
@@ -122,6 +129,8 @@ static var deep_sea_expansion_unlocked: bool = false
 static var active_cols := 3
 static var active_rows := 3
 static var active_bounds := Rect2(0, 0, CELL_W * 1.75, CELL_H * 1.55)
+## 지금 보이는 화면 크기 (canvas_items + expand 라 기기·사파리 툴바에 따라 바뀐다) — playable_rect 비율 계산용
+static var screen_size := Vector2(683, 512)
 ## 작아진 활성 맵 안에 원래 난이도의 바이옴 배치(cols x rows 칸)를 그대로 압축해 넣는 배율 (가상 그리드 = 실제 * biome_scale)
 static var biome_scale := Vector2(3.0 / 1.75, 3.0 / 1.55)
 ## 캠프(보트 / 캠핑 텐트) 화면인지 — HUD 가 바꾼다. true 면 동물 친구들을 그리고 숲은 텐트 공터를 그린다.
@@ -193,6 +202,7 @@ func apply_theme(theme: ThemeConfig) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	screen_size = get_viewport_rect().size
 	_update_decor(delta)
 	_update_forest_life(delta)
 	_update_pals(delta)
@@ -683,6 +693,7 @@ func open_chest(chest: Node2D) -> void:
 func spawn_word_creatures(word_data: Dictionary, center: Vector2 = CatDiver.DIVE_SPOT,
 		guide: Vector2 = Vector2.ZERO) -> Array[LetterCreature]:
 	clear_word_creatures()
+	screen_size = get_viewport_rect().size            # playable_rect 를 지금 화면 비율로
 	var round_data := word_data if word_data.has("choices") else WordDatabase.make_round(word_data)
 	current_round = round_data
 	slot_filled.clear()
@@ -779,11 +790,72 @@ func _spawn_radii() -> Vector3:
 	return Vector3(clampf(r_max * 0.34, 160.0, SPAWN_R_MIN), r_max, minf(GUIDE_R_MAX, r_max * 1.1))
 
 
-## 생물이 머물 수 있는 사각형 (활성 영역 안쪽)
-static func safe_rect() -> Rect2:
-	var lo := Vector2(active_bounds.position.x + SAFE_SIDE, SAFE_TOP)
-	var hi := Vector2(active_bounds.end.x - SAFE_SIDE, active_bounds.end.y - FLOOR_MARGIN)
+## 음절·알파벳 크리처가 존재할 수 있는 사각형 (스폰·배회·넉백 모두 여기 안에서만).
+## 활성 영역에서 화면 너비의 15%(좌우), 화면 높이의 20%(위, 수면 경계와 더 깊은 쪽), 24%(아래)를 뺀다.
+static func playable_rect() -> Rect2:
+	var b := active_bounds
+	var side := maxf(SAFE_SIDE, screen_size.x * PLAY_SIDE_FRAC)
+	var lo := Vector2(b.position.x + side, maxf(SAFE_TOP, b.position.y + screen_size.y * PLAY_TOP_FRAC))
+	var hi := Vector2(b.end.x - side, b.end.y - maxf(FLOOR_MARGIN, screen_size.y * PLAY_BOTTOM_FRAC))
+	hi = hi.max(lo + Vector2(96, 96))             # 아주 작은 화면에서도 영역이 뒤집히지 않게
 	return Rect2(lo, hi - lo)
+
+
+## 예전 이름 (다이버·숲 생물 코드 호환) — playable_rect 와 같다
+static func safe_rect() -> Rect2:
+	return playable_rect()
+
+
+## 완충 구간(PLAY_SOFT_BAND) 안에서 바깥으로 향하는 속도를 화면 중앙(영역 중심) 쪽으로 부드럽게 돌린다.
+static func steer_in_playable(p: Vector2, v: Vector2, delta: float) -> Vector2:
+	var r := playable_rect()
+	var push := Vector2.ZERO
+	var dl := p.x - r.position.x
+	var dr := r.end.x - p.x
+	var dt := p.y - r.position.y
+	var db := r.end.y - p.y
+	if dl < PLAY_SOFT_BAND:
+		push.x += 1.0 - maxf(dl, 0.0) / PLAY_SOFT_BAND
+	if dr < PLAY_SOFT_BAND:
+		push.x -= 1.0 - maxf(dr, 0.0) / PLAY_SOFT_BAND
+	if dt < PLAY_SOFT_BAND:
+		push.y += 1.0 - maxf(dt, 0.0) / PLAY_SOFT_BAND
+	if db < PLAY_SOFT_BAND:
+		push.y -= 1.0 - maxf(db, 0.0) / PLAY_SOFT_BAND
+	if push == Vector2.ZERO:
+		return v
+	var speed := maxf(v.length(), 1.0)
+	var to_center := (r.get_center() - p).normalized()
+	var want := (push.normalized() + to_center * 0.5).normalized() * speed
+	return v.lerp(want, clampf(PLAY_STEER * push.length() * delta, 0.0, 1.0))
+
+
+## 경계를 넘으면 그 축의 속도를 안쪽으로 반사하고 좌표를 영역 안으로 클램프한다. 반환: [위치, 속도]
+static func bounce_in_playable(p: Vector2, v: Vector2) -> Array:
+	var r := playable_rect()
+	if p.x < r.position.x:
+		v.x = absf(v.x)
+	elif p.x > r.end.x:
+		v.x = -absf(v.x)
+	if p.y < r.position.y:
+		v.y = absf(v.y)
+	elif p.y > r.end.y:
+		v.y = -absf(v.y)
+	return [p.clamp(r.position, r.end), v]
+
+
+## 넉백 목적지: 경계 밖으로 나가는 만큼 경계에서 거울처럼 되돌려(반사) 구석에 박히지 않게 한다.
+static func reflect_into_playable(p: Vector2) -> Vector2:
+	var r := playable_rect()
+	if p.x < r.position.x:
+		p.x = r.position.x + (r.position.x - p.x)
+	elif p.x > r.end.x:
+		p.x = r.end.x - (p.x - r.end.x)
+	if p.y < r.position.y:
+		p.y = r.position.y + (r.position.y - p.y)
+	elif p.y > r.end.y:
+		p.y = r.end.y - (p.y - r.end.y)
+	return p.clamp(r.position, r.end)
 
 
 static func _is_safe(p: Vector2) -> bool:
@@ -821,11 +893,17 @@ func _find_spawn_spot(center: Vector2, placed: Array[Vector2], rock_spots: Array
 			ang = guide.angle() + _spawn_rng.randf_range(-GUIDE_CONE, GUIDE_CONE)
 			r_max = radii.z
 		var r := sqrt(_spawn_rng.randf_range(radii.x * radii.x, r_max * r_max))
-		var p := clamp_safe(center + Vector2.from_angle(ang) * r)
-		p.y = maxf(p.y, SPAWN_MIN_Y)
+		var p := center + Vector2.from_angle(ang) * r
+		if p.y < SPAWN_MIN_Y or not _is_safe(p):
+			continue                                 # playable_rect 밖 좌표는 버린다 (경계에 몰리지 않게 클램프 대신 재추첨)
 		var d := p.distance_to(center)
 		if d >= radii.x and d <= r_max and _far_from_all(p, placed, gap):
 			return p.round()
+	var pr := playable_rect()                        # 링 안에 자리가 없으면 플레이 영역 안 아무 곳(간격 유지)
+	for attempt in 200:
+		var q := Vector2(_spawn_rng.randf_range(pr.position.x, pr.end.x), _spawn_rng.randf_range(pr.position.y, pr.end.y))
+		if _far_from_all(q, placed, SPAWN_GAP * (0.8 if attempt < 100 else 0.5)):
+			return q.round()
 	return clamp_safe(center + Vector2(radii.x, 0).rotated(placed.size())).round()
 
 

@@ -25,7 +25,8 @@ const CAPTURE_LIFT_TIME := 0.45
 const FOREST_SCALE := 1.5      # 20px 대 숲 생물을 해파리·조개 크기로
 const BUTTERFLY_SPEED := 26.0
 const SQUIRREL_SPEED := 70.0
-const SQUIRREL_CYCLE := 2.2    # 0.5초 통통 뛰기 + 나머지 멈춰 서서 도토리 들기
+const SQUIRREL_CYCLE := 2.2
+const DRIFT_SPEED := 9.0       # 해파리가 플레이 영역 안을 천천히 떠도는 속도 (px/초)    # 0.5초 통통 뛰기 + 나머지 멈춰 서서 도토리 들기
 
 @export_enum("floating", "bottom") var creature_type := "floating"
 @export var syllable := "가":
@@ -54,6 +55,7 @@ var _targeted := false
 var _t := 0.0
 var _phase := 0.0
 var _dir := 1.0                # 숲 생물 이동 방향
+var _drift := Vector2.ZERO     # 해파리 배회 속도 (playable_rect 안에서 선회·반사)
 var _wing := 0                 # 나비 날개 색 (0 노랑 / 1 분홍 / 2 하늘)
 
 
@@ -135,7 +137,9 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	# 튕김·밀려남·간격 조정 뒤에도 항상 수면 아래 바닷속 안전 경계 안에
+	if not forest and creature_type == "floating" and not captured:
+		_update_drift(delta)
+	# 튕김·밀려남·간격 조정 뒤에도 항상 플레이 영역(playable_rect) 안에
 	position = OceanWorld.clamp_safe(position)
 	if forest:
 		_update_forest_motion(delta)
@@ -149,6 +153,20 @@ func _process(delta: float) -> void:
 			roundf(sin(_t * FLOAT_SPEED + _phase) * FLOAT_AMP))
 	if _targeted or forest:
 		queue_redraw()
+
+
+## 해파리 배회: 완충 구간에선 중앙 쪽으로 부드럽게 선회(soft steering), 경계를 넘으면 반사 + 클램프(hard clamp).
+func _update_drift(delta: float) -> void:
+	if _drift == Vector2.ZERO:
+		_drift = Vector2.from_angle(randf() * TAU) * DRIFT_SPEED
+	if _push and _push.is_running():
+		return                                   # 넉백 트윈 중엔 트윈이 위치를 정한다
+	_drift = _drift.rotated(sin(_t * 0.4 + _phase) * 0.25 * delta)   # 살짝 구불구불
+	_drift = OceanWorld.steer_in_playable(position, _drift, delta)
+	_drift = _drift.normalized() * DRIFT_SPEED
+	var res := OceanWorld.bounce_in_playable(position + _drift * delta, _drift)
+	position = res[0]
+	_drift = res[1]
 
 
 ## 나비: 가로로 천천히 날며 사인파로 오르내리고 날개를 팔랑인다.
@@ -175,8 +193,11 @@ func _update_forest_motion(delta: float) -> void:
 		_visual.position = Vector2(roundf(sin(_t * 0.9 + _phase) * 4.0),
 				roundf(sin(_t * 1.8 + _phase) * 12.0))
 		_body.texture = _tex["fly%d%s" % [_wing, fmod(_t * 7.0 + _phase, 2.0) < 1.0]]
-	if (position.x <= r.position.x + 2.0 and _dir < 0.0) or (position.x >= r.end.x - 2.0 and _dir > 0.0):
+	# 완충 구간(경계 안쪽 PLAY_SOFT_BAND)에서 바깥쪽으로 가고 있으면 미리 중앙 쪽으로 돌아선다
+	var band := OceanWorld.PLAY_SOFT_BAND * (0.5 + 0.5 * fmod(_phase, 1.0))
+	if (position.x <= r.position.x + band and _dir < 0.0) or (position.x >= r.end.x - band and _dir > 0.0):
 		_dir = -_dir
+	position = position.clamp(r.position, r.end)    # 하드 클램프
 
 
 # ───────────────────────── 판정 ─────────────────────────
@@ -273,7 +294,14 @@ func push_away(from: Vector2) -> void:
 	if _push:
 		_push.kill()
 	_push = create_tween()
-	_push.tween_property(self, "position", OceanWorld.clamp_safe(position + dir * dist).round(), 0.35) \
+	# 경계 밖으로 밀려나면 경계에서 반사된 지점으로 (구석에 갇히지 않게) — 배회 방향도 튕겨 나간 쪽으로
+	var dest := OceanWorld.reflect_into_playable(position + dir * dist)
+	if creature_type == "bottom":
+		dest.y = position.y
+	if dir != Vector2.ZERO:
+		_drift = (dest - position).normalized() * DRIFT_SPEED if dest != position else -dir * DRIFT_SPEED
+		_dir = 1.0 if dest.x >= position.x else -1.0
+	_push.tween_property(self, "position", dest.round(), 0.35) \
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 

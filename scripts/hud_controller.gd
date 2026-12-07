@@ -53,6 +53,8 @@ const BGM_GROUP := &"bgm_player"
 const RETURN_SIZE := Vector2(90, 30)
 const TOOL_SIZE := Vector2(176, 44)       # 우측 하단 도구 버튼 (누르면 원거리/근거리 선택 메뉴)
 const TOOL_OPT := Vector2(204, 60)        # 도구 선택 메뉴의 한 칸 (아이패드 손가락으로 넉넉하게)
+const TOOL_INSET := Vector2(14, 18)       # 우측 하단 도구 UI 안쪽 여백 (아이패드 하단 제스처 영역 피하기)
+const TOOL_Z := 100                       # 도구 버튼·메뉴는 다른 HUD 보다 항상 위에 그린다
 const DEBUG_CORNER := 64.0                # 좌측 상단 구석: 빠르게 5번 → 디버그 오버레이
 const DEBUG_SIZE := Vector2(340, 250)
 const PANEL_SIZE := Vector2(560, 340)
@@ -320,6 +322,7 @@ func _ready() -> void:
 	_build_finish_button()
 	_build_camp()
 	_build_debug_overlay()
+	_raise_tool_ui()                                         # 나중에 만든 단어판·팁 등이 도구 버튼 터치를 가리지 않게
 	if _diver:
 		_diver.tool_used.connect(_on_tool_used)
 		_diver.tool_mode_changed.connect(func(_m: String) -> void: _sync_tool_kind())
@@ -348,6 +351,7 @@ func _ready() -> void:
 	_refresh_dex()
 	_refresh_shop()
 	_root.move_child(_banner, -1)             # 축하 배너는 캠프 패널보다 위에
+	_raise_tool_ui()                          # 도구 버튼·메뉴는 그보다 더 위 (입력 순서 = 그림 순서)
 	if _save:
 		_save.check_and_award_sets.call_deferred()   # 예전 세이브로 이미 모은 세트가 있으면 지금 축하
 	_set_diving_ui(false)
@@ -830,13 +834,17 @@ func _build_tool_badge() -> void:
 	_tool_shield.mouse_filter = Control.MOUSE_FILTER_STOP
 	_tool_shield.visible = false
 	_tool_shield.gui_input.connect(_on_tool_shield_input)
+	_tool_shield.z_index = TOOL_Z - 2
 	_root.add_child(_tool_shield)
 	# 우측 하단 메인 도구 버튼 (지금 활성 도구 아이콘 + 이름)
 	_tool_badge = _make_button(TOOL_SIZE)
 	_tool_badge.name = "ToolButton"
 	_tool_badge.pivot_offset = TOOL_SIZE * 0.5
-	_tool_badge.position = Vector2(s.x - MARGIN - TOOL_SIZE.x, s.y - MARGIN - TOOL_SIZE.y)
+	# 우측 하단 앵커: canvas_items + expand 로 뷰포트 크기가 나중에 바뀌어도(사파리 툴바·회전) 항상 우측 하단에 붙는다
+	_anchor_bottom_right(_tool_badge, TOOL_SIZE, TOOL_INSET)
+	_tool_badge.z_index = TOOL_Z
 	(_tool_badge as Button).action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	_tool_badge.gui_input.connect(_consume_tool_touch.bind(_tool_badge))
 	_tool_badge.draw.connect(_draw_tool_badge)
 	(_tool_badge as Button).pressed.connect(_toggle_tool_menu)
 	_tool_label = _make_label("", FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
@@ -847,15 +855,17 @@ func _build_tool_badge() -> void:
 	# 선택 팝업: [원거리 도구] / [근거리 도구] 두 칸
 	_tool_menu = Control.new()
 	_tool_menu.name = "ToolMenu"
-	_tool_menu.size = Vector2(TOOL_OPT.x + 12, 26 + TOOL_OPT.y * 2 + 10)
-	_tool_menu.position = Vector2(s.x - MARGIN - _tool_menu.size.x, _tool_badge.position.y - 6 - _tool_menu.size.y)
+	var menu_size := Vector2(TOOL_OPT.x + 12, 26 + TOOL_OPT.y * 2 + 10)
+	_anchor_bottom_right(_tool_menu, menu_size, TOOL_INSET + Vector2(0, TOOL_SIZE.y + 6))   # 메인 버튼 바로 위
+	_tool_menu.z_index = TOOL_Z - 1
 	_tool_menu.mouse_filter = Control.MOUSE_FILTER_STOP
+	_tool_menu.gui_input.connect(_consume_tool_touch.bind(_tool_menu))
 	_tool_menu.visible = false
 	_tool_menu.draw.connect(func() -> void:
 		_draw_wood_panel(_tool_menu, Rect2i(Vector2i.ZERO, Vector2i(_tool_menu.size))))
 	var title := _make_label("", FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
 	title.position = Vector2(0, 3)
-	title.size = Vector2(_tool_menu.size.x, 20)
+	title.size = Vector2(menu_size.x, 20)
 	_tool_menu.add_child(_loc(title, "tool.pick"))
 	for i in 2:
 		var mode: String = ["ranged", "melee"][i]
@@ -865,6 +875,7 @@ func _build_tool_badge() -> void:
 		b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 		b.draw.connect(_draw_tool_option.bind(b, mode))
 		b.pressed.connect(_on_tool_option.bind(mode))
+		b.gui_input.connect(_consume_tool_touch.bind(b))
 		var nm := _make_label("", FONT_S + 2, C_TEXT_DARK, Color(1, 1, 1, 0), 0)
 		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		nm.position = Vector2(62, 8)
@@ -878,6 +889,39 @@ func _build_tool_badge() -> void:
 		_tool_opts[mode] = {"btn": b, "name": nm, "tag": tag}
 	_root.add_child(_tool_menu)
 	_root.add_child(_tool_badge)
+	DebugInput.tool("tool UI built: badge=%s menu=%s screen=%s" % [_tool_badge.get_rect(), _tool_menu.get_rect(), s])
+
+
+## 컨트롤을 부모(전체 화면 루트)의 우측 하단에 앵커로 붙인다: anchor 1,1 + 음수 오프셋 (inset = 안쪽 여백).
+func _anchor_bottom_right(c: Control, sz: Vector2, inset: Vector2) -> void:
+	c.anchor_left = 1.0
+	c.anchor_top = 1.0
+	c.anchor_right = 1.0
+	c.anchor_bottom = 1.0
+	c.offset_left = -inset.x - sz.x
+	c.offset_top = -inset.y - sz.y
+	c.offset_right = -inset.x
+	c.offset_bottom = -inset.y
+	c.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	c.grow_vertical = Control.GROW_DIRECTION_BEGIN
+
+
+## 도구 버튼·메뉴 위의 터치(ScreenTouch/Drag)는 여기서 소비해 다이버 이동(_unhandled_input)으로 새지 않게 한다.
+## 마우스 버튼 이벤트는 건드리지 않는다 — Button 이 pressed 를 내야 하므로 (pressed 핸들러에서 따로 소비).
+func _consume_tool_touch(ev: InputEvent, c: Control) -> void:
+	if ev is InputEventScreenTouch or ev is InputEventScreenDrag:
+		c.accept_event()
+
+
+## 도구 UI(방패 → 메뉴 → 버튼)를 HUD 트리 맨 위로 — 입력 순서도 그림 순서(z_index)와 같게 맞춘다.
+func _raise_tool_ui() -> void:
+	if _tool_badge == null:
+		return
+	_root.move_child(_tool_shield, -1)
+	_root.move_child(_tool_menu, -1)
+	_root.move_child(_tool_badge, -1)
+	if _debug_panel:
+		_root.move_child(_debug_panel, -1)
 
 
 func _refresh_tool_label() -> void:
@@ -948,19 +992,21 @@ func _refresh_tool_menu() -> void:
 
 
 func _toggle_tool_menu() -> void:
+	get_viewport().set_input_as_handled()                  # 이 탭은 도구 버튼 몫 — 다이버 이동으로 넘기지 않는다
+	DebugInput.tool("ToolButton pressed (menu_visible=%s diving_ui=%s diver=%s)" % [
+		_tool_menu.visible, _diving_ui, _diver != null])
 	if _tool_menu.visible:
 		_close_tool_menu()
 		return
 	if _diver == null or not _diving_ui:
+		DebugInput.tool("menu not opened: not diving")
 		return
 	_refresh_tool_menu()
 	_tool_shield.visible = true
 	_tool_menu.visible = true
-	_root.move_child(_tool_shield, -1)                     # 방패 → 메뉴 → 버튼 순으로 맨 위에 (단어판 등보다 위)
-	_root.move_child(_tool_menu, -1)
-	_root.move_child(_tool_badge, -1)
-	if _debug_panel:
-		_root.move_child(_debug_panel, -1)
+	_raise_tool_ui()                                       # 방패 → 메뉴 → 버튼 순으로 맨 위에 (단어판 등보다 위)
+	DebugInput.tool("ToolMenu visible=%s rect=%s screen=%s" % [_tool_menu.visible,
+		_tool_menu.get_global_rect(), _screen_size()])
 	_diver.release_touch()                                 # 메뉴를 여는 터치가 유영 입력으로 이어지지 않게
 	if _sfx_pop:
 		_sfx_pop.play()
@@ -975,6 +1021,7 @@ func _close_tool_menu() -> void:
 	_tool_shield.visible = false
 	_tool_badge.queue_redraw()
 	DebugInput.trace("tool menu closed")
+	DebugInput.tool("ToolMenu visible=false")
 
 
 ## 메뉴 바깥 터치: 메뉴만 닫고 그 터치는 여기서 소비한다 (다이버가 헤엄치거나 조준하지 않게)
@@ -988,8 +1035,10 @@ func _on_tool_shield_input(ev: InputEvent) -> void:
 
 
 func _on_tool_option(mode: String) -> void:
+	get_viewport().set_input_as_handled()
 	if _diver == null:
 		return
+	DebugInput.tool("ToolOption_%s pressed → kind=%s" % [mode, _diver.tool_kind_for(mode)])
 	_diver.set_tool_mode(mode)                             # 즉시 활성 도구 모드 전환
 	_close_tool_menu()
 	_sync_tool_kind()                                      # 메인 버튼 아이콘·이름 갱신

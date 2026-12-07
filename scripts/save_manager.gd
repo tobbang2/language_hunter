@@ -83,6 +83,13 @@ const EQUIPMENT := {
 	"forest_net": {"theme": "forest", "kind": "melee"},
 	"forest_shoes": {"theme": "forest", "kind": "move"},
 }
+## 테마별 기본 채집 도구: 원거리 1종 + 근거리 1종이 처음부터 해금·장착되어 있다 (어느 슬롯도 비지 않는다).
+const DEFAULT_TOOLS := {
+	"sea": {"ranged": "harpoon", "melee": "net"},
+	"forest": {"ranged": "forest_bow", "melee": "forest_net"},
+}
+## 장비 id → 다이버가 쓰는 도구 종류 (발사/휘두르기 연출 키)
+const TOOL_KIND := {"harpoon": "harpoon", "net": "net", "forest_bow": "bow", "forest_net": "bugnet"}
 const CHARACTERS := ["cat", "rabbit", "otter", "koala", "bear"]
 const DEFAULT_EQUIPPED := {"hat": "none", "face": "none", "outfit": "none", "back": "none"}
 
@@ -113,13 +120,63 @@ var is_muted := false                         # 전체 소리 끔 (Master 버스
 var learning_lang: String = "ko"              # 탐험 학습 언어: "ko" 한글 / "en" 영어 (도감 해금은 같은 단어 id)
 var bgm_volume: float = 0.5                   # BGM 전용 볼륨 0.0~1.0 (효과음·발음에는 영향 없음)
 var camp_theme := "ocean"                     # 캠프에서 마지막으로 고른 테마 ("ocean" 보트 / "forest" 캠핑 텐트)
+var equipped_tools: Dictionary = {}           # {"sea": {"ranged": id, "melee": id}, "forest": {...}} — ensure_default_tools() 가 채운다
+var active_tool_mode: Dictionary = {"sea": "ranged", "forest": "ranged"}   # 테마별 마지막으로 고른 도구 모드
 
 
 func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--save-path="):
 			save_path = arg.trim_prefix("--save-path=")
+	ensure_default_tools()
 	load_data()
+
+
+# ───────────────────────── 채집 도구 (원거리/근거리) ─────────────────────────
+
+## 바다·숲 각각 원거리/근거리 슬롯이 비었거나(null·"") 다른 테마·종류의 도구면 기본 도구로 채운다.
+func ensure_default_tools() -> void:
+	for theme: String in DEFAULT_TOOLS:
+		var cur: Variant = equipped_tools.get(theme)
+		var slots: Dictionary = cur if cur is Dictionary else {}
+		for mode: String in ["ranged", "melee"]:
+			var id := str(slots.get(mode, "")) if slots.get(mode) != null else ""
+			var spec: Dictionary = EQUIPMENT.get(id, {})
+			if spec.is_empty() or spec.theme != theme or spec.kind != mode:
+				slots[mode] = DEFAULT_TOOLS[theme][mode]
+		equipped_tools[theme] = slots
+		var m := str(active_tool_mode.get(theme, "ranged"))
+		active_tool_mode[theme] = "melee" if m == "melee" else "ranged"
+
+
+## 그 테마·모드에 장착된 도구 id (항상 유효한 값)
+func tool_id_for(theme: String, mode: String) -> String:
+	theme = "forest" if theme_key_of(theme) == "forest" else "sea"
+	mode = "melee" if mode == "melee" else "ranged"
+	var slots: Variant = equipped_tools.get(theme)
+	if slots is Dictionary and EQUIPMENT.has(str((slots as Dictionary).get(mode, ""))):
+		return str(slots[mode])
+	ensure_default_tools()
+	return str(DEFAULT_TOOLS[theme][mode])
+
+
+## 그 테마·모드의 도구 종류 (harpoon / net / bow / bugnet)
+func tool_kind_for(theme: String, mode: String) -> String:
+	return str(TOOL_KIND.get(tool_id_for(theme, mode), "harpoon"))
+
+
+func get_tool_mode(theme: String) -> String:
+	theme = "forest" if theme_key_of(theme) == "forest" else "sea"
+	return "melee" if str(active_tool_mode.get(theme, "ranged")) == "melee" else "ranged"
+
+
+func set_tool_mode(theme: String, mode: String) -> void:
+	theme = "forest" if theme_key_of(theme) == "forest" else "sea"
+	mode = "melee" if mode == "melee" else "ranged"
+	if active_tool_mode.get(theme) == mode:
+		return
+	active_tool_mode[theme] = mode
+	save_data()
 
 
 # ───────────────────────── 진행 API ─────────────────────────
@@ -413,6 +470,8 @@ func save_data() -> bool:
 		"learning_lang": learning_lang,
 		"bgm_volume": bgm_volume,
 		"camp_theme": camp_theme,
+		"equipped_tools": equipped_tools,
+		"active_tool_mode": active_tool_mode,
 	}
 	var tmp := save_path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
@@ -463,6 +522,11 @@ func load_data() -> void:
 	learning_lang = "en" if str(d.get("learning_lang", "ko")) == "en" else "ko"
 	bgm_volume = clampf(float(d.get("bgm_volume", 0.5)), 0.0, 1.0)
 	camp_theme = "forest" if str(d.get("camp_theme", "ocean")) == "forest" else "ocean"
+	var et: Variant = d.get("equipped_tools", {})
+	equipped_tools = (et as Dictionary).duplicate(true) if et is Dictionary else {}
+	var am: Variant = d.get("active_tool_mode", {})
+	active_tool_mode = (am as Dictionary).duplicate() if am is Dictionary else {}
+	ensure_default_tools()                     # 구버전·깨진 세이브여도 바다/숲 원거리·근거리 슬롯을 모두 채운다
 	completed_sets.clear()
 	var sets: Variant = d.get("completed_sets", [])
 	if sets is Array:
