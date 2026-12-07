@@ -1,6 +1,6 @@
 class_name WordDatabase
 extends RefCounted
-## 유아용 한/영 학습 단어 76개 (3단계 난이도). 단어 id = "word"(한글) — 한/영 어느 모드로 완성해도 같은 도감 카드.
+## 유아용 한/영 학습 단어 (3단계 난이도). 단어 id = "word"(한글) — 한/영 어느 모드로 완성해도 같은 도감 카드.
 ## 각 항목: {word, syllables(정답 음절 순서), distractors?(방해 음절, 없으면 자동), tier, theme("ocean"/"forest"/"all"),
 ##          en(영어 표기), en_syllables(영어 탐험용 대문자 철자)}
 ## 한 판(라운드)에 나오는 생물은 ROUND_SIZE 마리 = 정답 음절 + 부족한 만큼의 방해 음절.
@@ -9,12 +9,18 @@ const ROUND_SIZE := 6
 
 const WORDS: Array[Dictionary] = [
 	# ── 1단계: 단일 음절 (방해 음절 5개) ──
-	{"word": "가", "syllables": ["가"], "distractors": ["나", "다", "카", "마", "자"], "tier": 1, "theme": "all", "en": "Shore", "en_syllables": ["S", "H", "O", "R", "E"]},
-	{"word": "나", "syllables": ["나"], "distractors": ["가", "다", "라", "마", "너"], "tier": 1, "theme": "all", "en": "Me", "en_syllables": ["M", "E"]},
-	{"word": "다", "syllables": ["다"], "distractors": ["가", "나", "타", "라", "더"], "tier": 1, "theme": "all", "en": "All", "en_syllables": ["A", "L", "L"]},
 	{"word": "소", "syllables": ["소"], "distractors": ["수", "조", "고", "보", "오"], "tier": 1, "theme": "forest", "en": "Cow", "en_syllables": ["C", "O", "W"]},
-	{"word": "물", "syllables": ["물"], "distractors": ["불", "풀", "말", "문", "술"], "tier": 1, "theme": "all", "en": "Water", "en_syllables": ["W", "A", "T", "E", "R"]},
+	{"word": "물", "syllables": ["물"], "distractors": ["불", "풀", "말", "문", "술"], "tier": 1, "theme": "ocean", "en": "Water", "en_syllables": ["W", "A", "T", "E", "R"]},
 	{"word": "배", "syllables": ["배"], "distractors": ["베", "대", "매", "개", "바"], "tier": 1, "theme": "ocean", "en": "Boat", "en_syllables": ["B", "O", "A", "T"]},
+	{"word": "게", "syllables": ["게"], "tier": 1, "theme": "ocean", "en": "Crab", "en_syllables": ["C", "R", "A", "B"]},
+	{"word": "해", "syllables": ["해"], "tier": 1, "theme": "forest", "en": "Sun", "en_syllables": ["S", "U", "N"]},
+	{"word": "달", "syllables": ["달"], "tier": 1, "theme": "forest", "en": "Moon", "en_syllables": ["M", "O", "O", "N"]},
+	{"word": "별", "syllables": ["별"], "tier": 1, "theme": "forest", "en": "Star", "en_syllables": ["S", "T", "A", "R"]},
+	{"word": "새", "syllables": ["새"], "tier": 1, "theme": "forest", "en": "Bird", "en_syllables": ["B", "I", "R", "D"]},
+	{"word": "벌", "syllables": ["벌"], "tier": 1, "theme": "forest", "en": "Bee", "en_syllables": ["B", "E", "E"]},
+	{"word": "눈", "syllables": ["눈"], "tier": 1, "theme": "forest", "en": "Snow", "en_syllables": ["S", "N", "O", "W"]},
+	{"word": "책", "syllables": ["책"], "tier": 1, "theme": "all", "en": "Book", "en_syllables": ["B", "O", "O", "K"]},
+	{"word": "집", "syllables": ["집"], "tier": 1, "theme": "all", "en": "House", "en_syllables": ["H", "O", "U", "S", "E"]},
 	# ── 2단계: 2음절 낱말 (방해 음절 4개) ──
 	{"word": "바다", "syllables": ["바", "다"], "distractors": ["소", "물", "리", "고"], "tier": 2, "theme": "ocean", "en": "Sea", "en_syllables": ["S", "E", "A"]},
 	{"word": "고래", "syllables": ["고", "래"], "distractors": ["거", "대", "구", "라"], "tier": 2, "theme": "ocean", "en": "Whale", "en_syllables": ["W", "H", "A", "L", "E"]},

@@ -64,8 +64,9 @@ const HOP_FREQ := 11.0         # 총총 걸음 바운스 속도
 const HOP_HEIGHT := 3.0        # 바운스 높이(px)
 const DUST_INTERVAL := 0.12
 const DUST_LIFE := 0.6
-const FOOT := Vector2(10, 31)  # 스프라이트 중심 기준 발밑 (숲 직립 자세, 오른쪽을 볼 때)
-const FOREST_HAND := Vector2(23, 14)   # 숲 직립 자세의 앞발
+const FOOT := Vector2(-3, 31)  # 스프라이트 중심 기준 발밑 (숲 직립 자세, 오른쪽을 볼 때)
+const FOREST_SHIFT := 13.0   # 숲 직립 스프라이트(몸통 중심 x=45)를 노드 원점(32)으로 당기는 거리 — 좌우 반전에도 제자리
+const FOREST_HAND := Vector2(10, 14)   # 숲 직립 자세의 앞발 (몸통 정중앙 기준)
 const DUST_COLORS: Array[Color] = [Color("7bd67a"), Color("4caf50"), Color("c9a86a"), Color("fff27a")]
 const FOREST_RANGE := 95.0     # 숲: 잠자리채 포획·보물 바구니 열기 사거리
 const TRAIL_START := Vector2(96, 240)   # 숲길 입구 (OceanWorld 가 입구 아치를 그린다)
@@ -864,6 +865,8 @@ func play_dressup_reaction() -> void:
 
 ## 코스튬 레이어를 본체와 같은 방향으로 (기울기·위치는 자식이라 자동)
 func _sync_layers() -> void:
+	# 숲: 몸통이 노드 정중앙에 오도록 스프라이트(와 자식 코스튬)를 옮긴다. 반전 시엔 반대로 옮겨 제자리 반전.
+	_sprite.position.x = 0.0 if not is_forest() else (FOREST_SHIFT if _sprite.flip_h else -FOREST_SHIFT)
 	for slot: String in COSTUME_SLOTS:
 		(_slot_sprites[slot] as Sprite2D).flip_h = _sprite.flip_h
 

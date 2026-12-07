@@ -1668,6 +1668,11 @@ func _current_char() -> String:
 	return str(_save.selected_character) if _save else "cat"
 
 
+## 숲 직립 탐험가는 64x64 텍스처에서 몸통 중심이 x=45 (캔버스 중심 32 보다 오른쪽) → 미리보기에서 왼쪽으로 당긴다
+func _body_dx() -> float:
+	return -13.0 if _is_forest_theme() else 0.0
+
+
 ## 친구·탱크별 64x64 다이버 텍스처 (캐시)
 func _body_tex(ch: String, tanks: int) -> Texture2D:
 	var gear := not _is_forest_theme()                     # 숲 = 헬멧·산소통 없는 탐험가
@@ -1708,7 +1713,7 @@ func _draw_stage(stage: Control) -> void:
 
 ## 128x128 마네킹: 친구 + 탱크 + outfit → face → hat 를 64x64 그대로 2배(Nearest) 겹친다.
 func _draw_mannequin() -> void:
-	var r := Rect2(Vector2.ZERO, Vector2(MANNEQUIN, MANNEQUIN))
+	var r := Rect2(Vector2(_body_dx() * 2.0, 0.0), Vector2(MANNEQUIN, MANNEQUIN))
 	var tanks := _diver.tank_count if _diver else 1
 	if _save:                                              # 장식(요정 날개)은 몸 뒤에
 		var back_id := str(_save.equipped_in("back"))
@@ -1777,7 +1782,7 @@ func _draw_char_card(card: Control, ch: String) -> void:
 	_px(card, 0, 0, w, h, C_WOOD_EDGE)
 	_px(card, 1, 1, w - 2, h - 2, Color("d6f2ff") if on else C_CARD)
 	_px(card, 1, h - 4, w - 2, 3, C_CARD_SHADE)
-	card.draw_texture(_body_tex(ch, 1), Vector2(roundf((w - 64) * 0.5), 2))
+	card.draw_texture(_body_tex(ch, 1), Vector2(roundf((w - 64) * 0.5 + _body_dx()), 2))
 
 
 func _on_char_pressed(ch: String) -> void:
@@ -1905,7 +1910,7 @@ func _draw_costume_card(card: Control, id: String) -> void:
 	_px(card, 1, 1, w - 2, h - 2, Color("d6f2ff") if equipped else C_CARD)
 	_px(card, 1, h - 4, w - 2, 3, C_CARD_SHADE)
 	# 친구 + 이 아이템 미리보기 (64x64 그대로 겹쳐 입힌다)
-	var at := Vector2(roundf((w - 64) * 0.5), 2)
+	var at := Vector2(roundf((w - 64) * 0.5 + _body_dx()), 2)
 	var behind: bool = SAVE_SCRIPT.slot_of(id) == "back"
 	if behind and _shop_tex.has(id):
 		card.draw_texture(_costume_tex(id), at)
