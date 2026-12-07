@@ -248,6 +248,7 @@ var _undress_btn: Button
 var _title_plate: Control               # 게임 타이틀 목재 명판 (글자 길이에 맞춰 폭 조절)
 var _title_label: Label
 var _mannequin: Button
+var _stage: Control                       # 옷장 미리보기 배경 (테마 연동)
 var _mq_flash := 0.0
 var _shop_chars := {}                   # char_id → {card, btn}
 var _set_badges := {}                   # set_id → {ctrl, label}
@@ -1494,6 +1495,7 @@ func _build_shop_page(page: Control) -> void:
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.draw.connect(_draw_stage.bind(stage))
 	page.add_child(stage)
+	_stage = stage
 	_mannequin = _make_button(Vector2(MANNEQUIN, MANNEQUIN))
 	_mannequin.position = Vector2(roundf((SHOP_LEFT_W - MANNEQUIN) * 0.5), 6)
 	_mannequin.pivot_offset = Vector2(MANNEQUIN, MANNEQUIN) * 0.5
@@ -1668,19 +1670,34 @@ func _current_char() -> String:
 
 ## 친구·탱크별 64x64 다이버 텍스처 (캐시)
 func _body_tex(ch: String, tanks: int) -> Texture2D:
-	var key := "body/%s/%d" % [ch, tanks]
+	var gear := not _is_forest_theme()                     # 숲 = 헬멧·산소통 없는 탐험가
+	var key := "body/%s/%d/%s" % [ch, tanks, gear]
 	if not _shop_tex.has(key):
-		_shop_tex[key] = PixelArtFactory.new().create_diver_texture(ch, tanks)
+		_shop_tex[key] = PixelArtFactory.new().create_diver_texture(ch, tanks, gear)
 	return _shop_tex[key]
 
 
-## 마네킹 무대: 밝은 바다빛 무대 + 조명 원 + 작은 물방울
+## 옷장 의상 텍스처: 바다 = 수영 자세, 숲 = 직립 자세 (CatDiver 와 같은 규칙)
+func _costume_tex(id: String) -> Texture2D:
+	if not _is_forest_theme():
+		return _shop_tex.get(id)
+	var key := "up/" + id
+	if not _shop_tex.has(key):
+		_shop_tex[key] = PixelArtFactory.new().create_slot_costume_texture(SAVE_SCRIPT.slot_of(id), id, true)
+	return _shop_tex[key]
+
+
+## 마네킹 무대: 바다 = 밝은 바다빛, 숲 = 따뜻한 초록 캠핑 배경 + 조명 원 + 작은 반짝임
 func _draw_stage(stage: Control) -> void:
 	var w := int(stage.size.x)
 	var h := int(stage.size.y)
+	var forest := _is_forest_theme()
 	_px(stage, 0, 0, w, h, C_WOOD_EDGE)
-	_px(stage, 2, 2, w - 4, h - 4, Color("bfe9f7"))
-	_px(stage, 2, 2, w - 4, 3, Color("e6f8ff"))
+	_px(stage, 2, 2, w - 4, h - 4, Color("b9dd8f") if forest else Color("bfe9f7"))
+	_px(stage, 2, 2, w - 4, 3, Color("e4f5c4") if forest else Color("e6f8ff"))
+	if forest:
+		_px(stage, 2, h - 22, w - 4, 20, Color("8a6a3c"))     # 흙바닥
+		_px(stage, 2, h - 22, w - 4, 3, Color("6fa84f"))      # 풀 라인
 	var cx := w >> 1
 	for dy in range(-6, 7):                                # 마네킹 발밑 조명 원
 		var half := int(sqrt(maxf(0.0, 36.0 - dy * dy)) * 9.0)
@@ -1696,13 +1713,16 @@ func _draw_mannequin() -> void:
 	if _save:                                              # 장식(요정 날개)은 몸 뒤에
 		var back_id := str(_save.equipped_in("back"))
 		if back_id != "none" and _shop_tex.has(back_id):
-			_mannequin.draw_texture_rect(_shop_tex[back_id], r, false)
+			_mannequin.draw_texture_rect(_costume_tex(back_id), r, false)
 	_mannequin.draw_texture_rect(_body_tex(_current_char(), tanks), r, false)
 	if _save:
 		for slot: String in ["outfit", "face", "hat"]:
 			var id := str(_save.equipped_in(slot))
-			if id != "none" and _shop_tex.has(id):
-				_mannequin.draw_texture_rect(_shop_tex[id], r, false)
+			if id == "none" or not _shop_tex.has(id):
+				continue
+			if slot == "outfit" and _is_forest_theme() and not CatDiver._FOREST_OUTFITS.has(id):
+				continue                                   # 수영복 계열 의상은 숲 직립 자세에선 숨김
+			_mannequin.draw_texture_rect(_costume_tex(id), r, false)
 	if _mq_flash > 0.0:                                    # 기쁨의 반짝임
 		for i in 6:
 			if fmod(_time * 10.0 + i, 2.0) < 1.2:
@@ -1888,10 +1908,10 @@ func _draw_costume_card(card: Control, id: String) -> void:
 	var at := Vector2(roundf((w - 64) * 0.5), 2)
 	var behind: bool = SAVE_SCRIPT.slot_of(id) == "back"
 	if behind and _shop_tex.has(id):
-		card.draw_texture(_shop_tex[id], at)
+		card.draw_texture(_costume_tex(id), at)
 	card.draw_texture(_body_tex(_current_char(), 1), at)
 	if not behind and _shop_tex.has(id):
-		card.draw_texture(_shop_tex[id], at)
+		card.draw_texture(_costume_tex(id), at)
 
 
 func _refresh_shop() -> void:
@@ -1942,6 +1962,8 @@ func _refresh_shop() -> void:
 		(_set_badges[set_id].ctrl as Control).queue_redraw()
 	if _undress_btn:
 		_set_shop_button(_undress_btn, tr_ui("btn.undress"), "blue", false)
+	if _stage:
+		_stage.queue_redraw()                              # 테마별 배경
 	if _mannequin:
 		_mannequin.queue_redraw()
 	_refresh_tool_label()
