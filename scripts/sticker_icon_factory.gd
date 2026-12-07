@@ -92,31 +92,6 @@ func create_word_icon(word_key: String) -> ImageTexture:
 			_rect(img, 25, 3, 1, 5, Color("ffb89a"))
 			_rect(img, 17, 9, 6, 1, Color("d9552a"))
 			_rect(img, 17, 14, 6, 1, Color("d9552a"))
-		"게살":                               # 게(살): 빨간 꽃게
-			_disc(img, 14, 17, 9, Color("e0402f"))
-			_rect(img, 5, 17, 18, 6, Color("e0402f"))
-			_rect(img, 3, 6, 6, 6, Color("ff6a50"))
-			_rect(img, 19, 6, 6, 6, Color("ff6a50"))
-			_rect(img, 5, 11, 2, 6, Color("e0402f"))
-			_rect(img, 21, 11, 2, 6, Color("e0402f"))
-			_rect(img, 5, 6, 2, 3, Color("16324a"))
-			_rect(img, 21, 6, 2, 3, Color("16324a"))
-			_rect(img, 10, 11, 3, 4, Color.WHITE)
-			_rect(img, 16, 11, 3, 4, Color.WHITE)
-			_rect(img, 11, 12, 2, 3, C_EYE)
-			_rect(img, 17, 12, 2, 3, C_EYE)
-			_rect(img, 3, 24, 4, 2, Color("e0402f"))
-			_rect(img, 21, 24, 4, 2, Color("e0402f"))
-		"거북":                               # 거북이
-			_dome(img, 14, 20, 10, 12, Color("4a9e3a"))
-			_rect(img, 4, 19, 20, 3, Color("7a5a2a"))
-			for p: Array in [[10, 13], [17, 13], [13, 9]]:
-				_rect(img, p[0], p[1], 3, 3, Color("8fd07a"))
-			_rect(img, 22, 14, 5, 5, Color("a8d96a"))
-			_px(img, 25, 15, C_EYE)
-			_rect(img, 5, 22, 5, 4, Color("a8d96a"))
-			_rect(img, 18, 22, 5, 4, Color("a8d96a"))
-			_rect(img, 1, 20, 3, 2, Color("a8d96a"))
 		"가오리":                             # 가오리: 마름모 몸 + 긴 꼬리
 			for dy in range(-8, 9):
 				var half := int((1.0 - absf(dy) / 9.0) * 12.0)
@@ -165,18 +140,6 @@ func create_word_icon(word_key: String) -> ImageTexture:
 			_ring(img, 11, 13, 5, Color("7a4a1e"))
 			_ring(img, 11, 13, 2, Color("7a4a1e"))
 			_rect(img, 6, 7, 4, 1, Color("e0a86a"))
-		"복어찜":                             # 복어찜: 접시 위 복어 + 김
-			_rect(img, 3, 21, 22, 3, Color("f4f1ec"))
-			_rect(img, 5, 24, 18, 1, Color("c9d3e0"))
-			_disc(img, 14, 14, 7, Color("f2c94c"))
-			_rect(img, 10, 18, 9, 3, Color("fff3a8"))
-			for p: Array in [[14, 5], [7, 8], [21, 8], [4, 14], [24, 14]]:
-				_rect(img, p[0], p[1], 1, 2, Color("c9961a"))
-			_rect(img, 10, 11, 3, 3, Color.WHITE)
-			_rect(img, 16, 11, 3, 3, Color.WHITE)
-			_rect(img, 11, 12, 2, 2, C_EYE)
-			_rect(img, 17, 12, 2, 2, C_EYE)
-			_rect(img, 13, 17, 3, 1, Color("c2331a"))
 		"사자":                               # 사자: 갈기
 			_disc(img, 14, 14, 13, Color("c97a1e"))
 			_disc(img, 14, 15, 9, Color("f2b84a"))
@@ -240,13 +203,6 @@ func create_word_icon(word_key: String) -> ImageTexture:
 				_rect(img, x, 17, 2, 2, C_EYE)
 			_disc(img, 8, 22, 3, Color("23232b"))
 			_disc(img, 20, 22, 3, Color("23232b"))
-		"보트":                               # 보트: 빨간 모터보트
-			_rect(img, 3, 14, 22, 2, Color.WHITE)
-			_rect(img, 10, 7, 8, 7, Color("f4f1ec"))
-			_rect(img, 12, 9, 4, 3, Color("a8e8ff"))
-			_rect(img, 2, 16, 24, 5, Color("d9342b"))
-			_rect(img, 4, 21, 20, 2, Color("a01e1a"))
-			_rect(img, 2, 24, 24, 2, Color("3ab4e0"))
 		"기차":                               # 기차: 증기기관차
 			_rect(img, 3, 11, 14, 9, Color("3d7bd6"))
 			_rect(img, 16, 6, 9, 14, Color("d9342b"))
@@ -770,7 +726,7 @@ func _draw_daily_icon(img: Image, key: String) -> bool:
 
 # ───────────────────────── 신규 24종: 바다 12 + 숲 12 보조 함수 ─────────────────────────
 
-## 바다 신규: 불가사리·오징어·복어·잠수함·닻·껍질·섬·모래·갈매기·물고기·해초·고둥
+## 바다 신규: 불가사리·오징어·복어·잠수함·닻·소라·섬·모래·갈매기·물고기·해초
 func _draw_sea_more_icon(img: Image, key: String) -> bool:
 	match key:
 		"불가사리":                           # 주황 오각별 + 밝은 돌기 점
@@ -830,16 +786,6 @@ func _draw_sea_more_icon(img: Image, key: String) -> bool:
 			_rect(img, 3, 17, 4, 3, Color("9aa7b8"))
 			_rect(img, 21, 17, 4, 3, Color("9aa7b8"))
 			_rect(img, 14, 8, 1, 14, Color("c9d3e0"))
-		"껍질":                               # 부채꼴 가리비 껍질: 분홍 줄무늬 + 밑동 귀
-			for i in 9:
-				var a := PI + (float(i) / 8.0) * PI
-				var col := Color("ffb3c6") if i % 2 == 0 else Color("ff8fae")
-				for r in 14:
-					_px(img, 14 + roundi(cos(a) * r), 22 + roundi(sin(a) * r), col)
-					_px(img, 14 + roundi(cos(a + 0.07) * r), 22 + roundi(sin(a + 0.07) * r), col)
-					_px(img, 14 + roundi(cos(a - 0.07) * r), 22 + roundi(sin(a - 0.07) * r), col)
-			_rect(img, 9, 22, 11, 3, Color("ffe2b8"))
-			_rect(img, 11, 25, 7, 1, Color("d9a46a"))
 		"섬":                                 # 야자수 섬: 모래 언덕 + 야자수 + 파도
 			_rect(img, 0, 20, 28, 8, Color("3ab4e0"))
 			_dome(img, 14, 22, 11, 7, Color("f2d58a"))
@@ -889,7 +835,7 @@ func _draw_sea_more_icon(img: Image, key: String) -> bool:
 					var sx: int = p[0] + roundi(sin(float(i) * 0.5) * 2.5)
 					_rect(img, sx, p[1] - i, 3, 2, Color("2f9f5a") if i % 5 != 0 else Color("6cd47a"))
 			_rect(img, 0, 25, 28, 3, Color("d9b45a"))
-		"고둥":                               # 소라 고둥: 나선 껍질 + 뾰족한 꼭대기 + 입구
+		"소라":                               # 소라: 나선 껍질 + 뾰족한 꼭대기 + 분홍 입구
 			_disc(img, 13, 17, 9, Color("f5d9b0"))
 			for i in 6:
 				_rect(img, 20 - i * 2, 10 - i, 3 + i, 2, Color("f5d9b0"))
@@ -1058,22 +1004,9 @@ func _draw_wild_more_icon(img: Image, key: String) -> bool:
 	return true
 
 
-## 유아 낱말카드 1음절 구체 명사 (게·해·달·별·새·벌·눈·책·집)
+## 유아 낱말카드 1음절 구체 명사 (해·달·별·새·눈·책·집)
 func _draw_basic_icon(img: Image, key: String) -> bool:
 	match key:
-		"게":                                 # 빨간 게: 둥근 등딱지 + 집게 + 눈자루
-			_ellipse(img, 14, 17, 9, 6, Color("e8453c"), Color("a82a24"))
-			for sgn in [0, 1]:
-				var cx := 4 if sgn == 0 else 24
-				_disc(img, cx, 9, 3, Color("ff6a50"))
-				_rect(img, cx - 1, 11, 2, 5, Color("e8453c"))
-				var lx := 6 if sgn == 0 else 20
-				for i in 3:
-					_rect(img, lx, 21 + i * 2 - 2, 2, 1, Color("a82a24"))
-				_rect(img, 10 if sgn == 0 else 17, 8, 1, 4, Color("e8453c"))
-				_rect(img, 9 if sgn == 0 else 17, 6, 3, 3, Color.WHITE)
-				_px(img, 10 if sgn == 0 else 18, 7, C_EYE)
-			_rect(img, 12, 19, 4, 1, Color("a82a24"))
 		"해":                                 # 해: 노란 둥근 해 + 광선
 			for i in 8:
 				var d := Vector2.from_angle(TAU * i / 8.0)
@@ -1115,15 +1048,6 @@ func _draw_basic_icon(img: Image, key: String) -> bool:
 			_rect(img, 20, 8, 2, 2, C_EYE)
 			_rect(img, 12, 24, 1, 3, Color("ff9f1c"))
 			_rect(img, 16, 24, 1, 3, Color("ff9f1c"))
-		"벌":                                 # 꿀벌: 노랑·검정 줄무늬 몸 + 투명 날개
-			_ellipse(img, 8, 8, 4, 5, Color("d6f2ff"), Color("8fc8e8"))
-			_ellipse(img, 17, 7, 4, 5, Color("d6f2ff"), Color("8fc8e8"))
-			_ellipse(img, 14, 17, 9, 7, Color("ffd23f"), Color("c98a12"))
-			for x in [10, 15, 20]:
-				_rect(img, x, 11, 2, 12, C_EYE)
-			_disc(img, 5, 16, 3, Color("3a3f4a"))
-			_px(img, 4, 15, Color.WHITE)
-			_rect(img, 23, 16, 4, 2, C_EYE)
 		"눈":                                 # 눈송이: 여섯 갈래 결정
 			var c := Color("d6f2ff")
 			_rect(img, 13, 2, 2, 24, c)
