@@ -15,60 +15,74 @@ const UPGRADE_COSTS := {2: 3, 3: 6}
 const FOREST_GEAR := ["forest_net", "forest_bow", "forest_shoes"]
 ## 테마 → 재화 종류 (바다 = 진주, 숲 = 도토리)
 const CURRENCY := {"ocean": "pearls", "forest": "acorns"}
-## 코스튬 카탈로그 (id → 부위·이름·가격). 3부위(hat/face/outfit)를 동시에 겹쳐 입는다.
+## 코스튬 카탈로그 (id → 부위·이름·가격·소속 테마). 4부위(hat/face/outfit/back)를 동시에 겹쳐 입는다.
+## "theme": "sea"(바다 전용, 진주로 구매) / "forest"(숲 전용, 도토리로 구매). 옷장은 지금 테마 아이템만 보여 주고,
+## 착용 상태도 테마별(equipped_sea / equipped_forest)로 따로 저장해 서로 섞이지 않는다.
 ## "none" = 아무것도 안 입음 (처음부터 보유, 상점에서는 "기본 헬멧"으로 보여 모두 벗기기에 쓴다)
 const SLOTS := ["hat", "face", "outfit", "back"]
 const COSTUMES := {
 	"none": {"slot": "", "name": "기본 헬멧", "price": 0},
-	"crown": {"slot": "hat", "name": "황금 왕관", "price": 4},
-	"explorer_hat": {"slot": "hat", "name": "탐험가 모자", "price": 4},
-	"gat": {"slot": "hat", "name": "전통 갓", "price": 5},
-	"goggles": {"slot": "face", "name": "별빛 수경", "price": 3},
-	"heart_glasses": {"slot": "face", "name": "하트 선글라스", "price": 4},
-	"blush": {"slot": "face", "name": "반짝이 볼터치", "price": 2},
-	"scarf": {"slot": "outfit", "name": "히어로 머플러", "price": 3},
-	"turtle_shell": {"slot": "outfit", "name": "거북이 등껍질", "price": 5},
-	"angel_wings": {"slot": "outfit", "name": "천사 날개", "price": 6},
-	"hanbok_vest": {"slot": "outfit", "name": "전통 쾌자", "price": 5},
+	"crown": {"slot": "hat", "name": "황금 왕관", "price": 4, "theme": "sea"},
+	"explorer_hat": {"slot": "hat", "name": "탐험가 모자", "price": 4, "theme": "forest"},
+	"gat": {"slot": "hat", "name": "전통 갓", "price": 5, "theme": "sea"},
+	"goggles": {"slot": "face", "name": "별빛 수경", "price": 3, "theme": "sea"},
+	"heart_glasses": {"slot": "face", "name": "하트 선글라스", "price": 4, "theme": "sea"},
+	"blush": {"slot": "face", "name": "반짝이 볼터치", "price": 2, "theme": "forest"},
+	"scarf": {"slot": "outfit", "name": "히어로 머플러", "price": 3, "theme": "sea"},
+	"turtle_shell": {"slot": "outfit", "name": "거북이 등껍질", "price": 5, "theme": "sea"},
+	"angel_wings": {"slot": "outfit", "name": "천사 날개", "price": 6, "theme": "sea"},
+	"hanbok_vest": {"slot": "outfit", "name": "전통 쾌자", "price": 5, "theme": "sea"},
 	# 오마주 스페셜 (장식은 기존 3부위 중 등·얼굴 칸에 걸친다)
-	"orange_mushroom": {"slot": "hat", "name": "주황버섯 갓", "price": 3},
-	"pink_bean": {"slot": "hat", "name": "핑크빈 후드", "price": 4},
-	"yeti": {"slot": "hat", "name": "예티 인형탈", "price": 4},
-	"danjin_jar": {"slot": "hat", "name": "단진 항아리", "price": 5},
-	"warrior_band": {"slot": "hat", "name": "무사 머리띠", "price": 3},
-	"mage_hat": {"slot": "hat", "name": "마도학자 마녀모자", "price": 4},
-	"mage_cape": {"slot": "outfit", "name": "마도학자 별빛망토", "price": 4},
-	"snail_shell": {"slot": "outfit", "name": "달팽이 등껍질", "price": 3},
-	"gunner_goggles": {"slot": "face", "name": "거너 고글과 머플러", "price": 4},
+	"orange_mushroom": {"slot": "hat", "name": "주황버섯 갓", "price": 3, "theme": "forest"},
+	"pink_bean": {"slot": "hat", "name": "핑크빈 후드", "price": 4, "theme": "sea"},
+	"yeti": {"slot": "hat", "name": "예티 인형탈", "price": 4, "theme": "sea"},
+	"danjin_jar": {"slot": "hat", "name": "단진 항아리", "price": 5, "theme": "sea"},
+	"warrior_band": {"slot": "hat", "name": "무사 머리띠", "price": 3, "theme": "sea"},
+	"mage_hat": {"slot": "hat", "name": "마도학자 마녀모자", "price": 4, "theme": "sea"},
+	"mage_cape": {"slot": "outfit", "name": "마도학자 별빛망토", "price": 4, "theme": "sea"},
+	"snail_shell": {"slot": "outfit", "name": "달팽이 등껍질", "price": 3, "theme": "sea"},
+	"gunner_goggles": {"slot": "face", "name": "거너 고글과 머플러", "price": 4, "theme": "sea"},
 	# 숲 테마 오마주 (메이플스토리·던전앤파이터 풍). "back" = 장식(등 뒤 레이어)
-	"green_mushroom": {"slot": "hat", "name": "초록버섯 갓", "price": 3},
-	"slime_hat": {"slot": "hat", "name": "슬라임 모자", "price": 4},
-	"fairy_tunic": {"slot": "outfit", "name": "숲의 요정 튜닉", "price": 4},
-	"fairy_wings": {"slot": "back", "name": "요정 날개", "price": 5},
-	# 재화 고정 오마주 8종 ("cur" = 이 코스튬을 사는 재화의 테마: ocean 진주 / forest 도토리). 한 번 사면 어디서나 입는다.
-	"pirate_hat": {"slot": "hat", "name": "해적 선장 모자", "price": 4, "cur": "ocean"},
-	"aqua_crown": {"slot": "hat", "name": "물방울 왕관", "price": 5, "cur": "ocean"},
-	"mermaid_suit": {"slot": "outfit", "name": "인어 비늘 의상", "price": 5, "cur": "ocean"},
-	"sea_turtle_shell": {"slot": "back", "name": "바다거북 등껍질", "price": 4, "cur": "ocean"},
-	"horned_cap": {"slot": "hat", "name": "뿔버섯 갓", "price": 3, "cur": "forest"},
-	"pepe_hood": {"slot": "hat", "name": "페페 펭귄 후드", "price": 4, "cur": "forest"},
-	"archer_tunic": {"slot": "outfit", "name": "숲의 궁수 튜닉", "price": 4, "cur": "forest"},
-	"acorn_pack": {"slot": "back", "name": "왕도토리 배낭", "price": 5, "cur": "forest"},
+	"green_mushroom": {"slot": "hat", "name": "초록버섯 갓", "price": 3, "theme": "forest"},
+	"slime_hat": {"slot": "hat", "name": "슬라임 모자", "price": 4, "theme": "forest"},
+	"fairy_tunic": {"slot": "outfit", "name": "숲의 요정 튜닉", "price": 4, "theme": "forest"},
+	"fairy_wings": {"slot": "back", "name": "요정 날개", "price": 5, "theme": "forest"},
+	# 테마 전용 오마주 8종 (바다 4 / 숲 4)
+	"pirate_hat": {"slot": "hat", "name": "해적 선장 모자", "price": 4, "theme": "sea"},
+	"aqua_crown": {"slot": "hat", "name": "물방울 왕관", "price": 5, "theme": "sea"},
+	"mermaid_suit": {"slot": "outfit", "name": "인어 비늘 의상", "price": 5, "theme": "sea"},
+	"sea_turtle_shell": {"slot": "back", "name": "바다거북 등껍질", "price": 4, "theme": "sea"},
+	"horned_cap": {"slot": "hat", "name": "뿔버섯 갓", "price": 3, "theme": "forest"},
+	"pepe_hood": {"slot": "hat", "name": "페페 펭귄 후드", "price": 4, "theme": "forest"},
+	"archer_tunic": {"slot": "outfit", "name": "숲의 궁수 튜닉", "price": 4, "theme": "forest"},
+	"acorn_pack": {"slot": "back", "name": "왕도토리 배낭", "price": 5, "theme": "forest"},
 }
 const COSTUME_ORDER := ["none", "crown", "explorer_hat", "gat", "goggles", "heart_glasses", "blush",
 	"scarf", "turtle_shell", "angel_wings", "hanbok_vest",
 	"orange_mushroom", "pink_bean", "yeti", "danjin_jar", "warrior_band", "mage_hat", "mage_cape",
 	"snail_shell", "gunner_goggles", "green_mushroom", "slime_hat", "fairy_tunic", "fairy_wings",
 	"pirate_hat", "aqua_crown", "mermaid_suit", "sea_turtle_shell", "horned_cap", "pepe_hood", "archer_tunic", "acorn_pack"]
-## 테마 세트: 구성품을 모두 모으면(구매) 1회 한정 보너스 진주
+## 테마 세트: 구성품을 모두 모으면(구매) 1회 한정 보너스 (세트 테마의 재화로 지급)
 const SET_BONUS := 3
 const THEME_SETS := {
-	"joseon_scholar": {"name": "조선 선비", "items": ["gat", "hanbok_vest"]},
-	"ocean_hero": {"name": "바다 히어로", "items": ["goggles", "scarf"]},
-	"royal_angel": {"name": "왕실 천사", "items": ["crown", "heart_glasses", "angel_wings"]},
-	"archmage": {"name": "마도학자", "items": ["mage_hat", "mage_cape"]},
+	"joseon_scholar": {"name": "조선 선비", "items": ["gat", "hanbok_vest"], "theme": "sea"},
+	"ocean_hero": {"name": "바다 히어로", "items": ["goggles", "scarf"], "theme": "sea"},
+	"royal_angel": {"name": "왕실 천사", "items": ["crown", "heart_glasses", "angel_wings"], "theme": "sea"},
+	"archmage": {"name": "마도학자", "items": ["mage_hat", "mage_cape"], "theme": "sea"},
+	"forest_fairy": {"name": "숲의 요정", "items": ["fairy_tunic", "fairy_wings"], "theme": "forest"},
+	"forest_archer": {"name": "숲의 궁수", "items": ["archer_tunic", "acorn_pack", "explorer_hat"], "theme": "forest"},
 }
-const SET_ORDER := ["joseon_scholar", "ocean_hero", "royal_angel", "archmage"]
+const SET_ORDER := ["joseon_scholar", "ocean_hero", "royal_angel", "archmage", "forest_fairy", "forest_archer"]
+## 도구(장비) 카탈로그: 소속 테마 + 종류 (ranged = 원거리 발사 / melee = 근거리 채집 / move = 이동)
+## HUD 도구 선택 메뉴는 지금 테마의 ranged·melee 도구만 보여 준다.
+const EQUIPMENT := {
+	"harpoon": {"theme": "sea", "kind": "ranged"},
+	"net": {"theme": "sea", "kind": "melee"},
+	"fins": {"theme": "sea", "kind": "move"},
+	"forest_bow": {"theme": "forest", "kind": "ranged"},
+	"forest_net": {"theme": "forest", "kind": "melee"},
+	"forest_shoes": {"theme": "forest", "kind": "move"},
+}
 const CHARACTERS := ["cat", "rabbit", "otter", "koala", "bear"]
 const DEFAULT_EQUIPPED := {"hat": "none", "face": "none", "outfit": "none", "back": "none"}
 
@@ -89,7 +103,8 @@ var forest_net_level := 1                     # 숲 장비 레벨 1~3 (바다 up
 var forest_bow_level := 1
 var forest_shoes_level := 1
 var unlocked_words: Array[String] = []        # 완성한 단어 (WordDatabase 에 있는 것만)
-var equipped_costumes: Dictionary = DEFAULT_EQUIPPED.duplicate()   # 부위 → 아이템 id ("none" = 비움)
+var equipped_sea: Dictionary = DEFAULT_EQUIPPED.duplicate()       # 바다 테마 착용: 부위 → 아이템 id ("none" = 비움)
+var equipped_forest: Dictionary = DEFAULT_EQUIPPED.duplicate()    # 숲 테마 착용 (바다와 완전히 분리)
 var selected_character := "cat"               # CHARACTERS 중 하나
 var upgrade_levels: Dictionary = DEFAULT_UPGRADES.duplicate()
 var unlocked_costumes: Array[String] = ["none"]
@@ -207,7 +222,7 @@ func has_costume(id: String) -> bool:
 	return unlocked_costumes.has(id)
 
 
-## 코스튬을 산다 — 지금 캠프 테마의 재화(바다 진주 / 숲 도토리)로 (이미 있으면 true, 모자라면 false).
+## 코스튬을 산다 — 그 아이템 소속 테마의 재화(바다 진주 / 숲 도토리)로 (이미 있으면 true, 모자라면 false).
 func unlock_costume(id: String) -> bool:
 	if not COSTUMES.has(id):
 		return false
@@ -217,7 +232,7 @@ func unlock_costume(id: String) -> bool:
 		return false
 	unlocked_costumes.append(id)
 	save_data()
-	costume_changed.emit(equipped_costumes, unlocked_costumes)
+	costume_changed.emit(equipped_for(), unlocked_costumes)
 	check_and_award_sets()
 	return true
 
@@ -234,7 +249,8 @@ func check_and_award_sets() -> Array[String]:
 			done.append(set_id)
 	if done.is_empty():
 		return done
-	add_currency(camp_theme, SET_BONUS * done.size())    # 지금 테마의 재화로 보너스
+	for set_id in done:
+		add_currency(theme_id_of_key(str(THEME_SETS[set_id].get("theme", "sea"))), SET_BONUS)   # 세트 테마의 재화로 보너스
 	sets_completed.emit(done)
 	return done
 
@@ -248,53 +264,86 @@ func set_progress(set_id: String) -> int:
 	return n
 
 
-## 코스튬을 사는 재화의 테마 ("cur" 가 있으면 그것, 없으면 지금 캠프 테마)
+## 코스튬을 사는 재화의 테마 id ("ocean" 진주 / "forest" 도토리) = 아이템 소속 테마
 func currency_theme_of(id: String) -> String:
-	return str(COSTUMES.get(id, {}).get("cur", camp_theme))
+	return theme_id_of_key(theme_of(id)) if COSTUMES.get(id, {}).has("theme") else camp_theme
+
+
+## 아이템 소속 테마 키 ("sea" / "forest", "none" 등 공용은 "")
+static func theme_of(id: String) -> String:
+	return str(COSTUMES.get(id, {}).get("theme", ""))
+
+
+## 테마 id("ocean"/"forest") → 아이템 테마 키("sea"/"forest")
+static func theme_key_of(theme_id: String) -> String:
+	return "forest" if theme_id == "forest" else "sea"
+
+
+## 아이템 테마 키("sea"/"forest") → 테마 id("ocean"/"forest")
+static func theme_id_of_key(key: String) -> String:
+	return "forest" if key == "forest" else "ocean"
+
+
+## 이 테마(id 또는 키, "" = 지금 캠프 테마)의 아이템인가 (공용 "none" 은 어디서나 true)
+static func item_in_theme(id: String, theme: String) -> bool:
+	var t := theme_of(id)
+	return t == "" or t == theme_key_of(theme)
+
+
+## 테마별 착용 사전 (theme: "ocean"/"forest"/"sea", "" = 지금 캠프 테마). 돌려준 사전을 고치면 그 테마 착용이 바뀐다.
+func equipped_for(theme: String = "") -> Dictionary:
+	if theme == "":
+		theme = camp_theme
+	return equipped_forest if theme == "forest" else equipped_sea
 
 
 static func slot_of(id: String) -> String:
 	return str(COSTUMES[id].slot) if COSTUMES.has(id) else ""
 
 
-func equipped_in(slot: String) -> String:
-	return str(equipped_costumes.get(slot, "none"))
+## 그 부위에 입은 아이템 (theme "" = 지금 캠프 테마). 다른 테마 아이템이 섞여 있으면 "none" 으로 본다.
+func equipped_in(slot: String, theme: String = "") -> String:
+	var id := str(equipped_for(theme).get(slot, "none"))
+	return id if item_in_theme(id, theme if theme != "" else camp_theme) else "none"
 
 
-func is_equipped(id: String) -> bool:
+func is_equipped(id: String, theme: String = "") -> bool:
 	var slot := slot_of(id)
-	return slot != "" and equipped_in(slot) == id
+	return slot != "" and equipped_in(slot, theme) == id
 
 
-## 가진 아이템을 그 부위에 입힌다 (다른 부위는 그대로). 부위가 안 맞거나 없는 아이템이면 false.
+## 가진 아이템을 지금 테마의 그 부위에 입힌다 (다른 부위는 그대로).
+## 부위가 안 맞거나, 없는 아이템이거나, 다른 테마 아이템이면 false.
 func equip_slot_item(slot: String, item_id: String) -> bool:
 	if not SLOTS.has(slot):
 		return false
 	if item_id == "none":
 		return unequip_slot(slot)
-	if slot_of(item_id) != slot or not has_costume(item_id):
+	if slot_of(item_id) != slot or not has_costume(item_id) or not item_in_theme(item_id, camp_theme):
 		return false
-	equipped_costumes[slot] = item_id
+	equipped_for()[slot] = item_id
 	save_data()
-	costume_changed.emit(equipped_costumes, unlocked_costumes)
+	costume_changed.emit(equipped_for(), unlocked_costumes)
 	return true
 
 
-## 그 부위를 비운다.
+## 지금 테마의 그 부위를 비운다.
 func unequip_slot(slot: String) -> bool:
 	if not SLOTS.has(slot):
 		return false
-	equipped_costumes[slot] = "none"
+	equipped_for()[slot] = "none"
 	save_data()
-	costume_changed.emit(equipped_costumes, unlocked_costumes)
+	costume_changed.emit(equipped_for(), unlocked_costumes)
 	return true
 
 
-## 세 부위를 모두 비운다.
+## 지금 테마의 모든 부위를 비운다 (다른 테마 착용은 그대로).
 func unequip_all() -> void:
-	equipped_costumes = DEFAULT_EQUIPPED.duplicate()
+	var eq := equipped_for()
+	for slot: String in SLOTS:
+		eq[slot] = "none"
 	save_data()
-	costume_changed.emit(equipped_costumes, unlocked_costumes)
+	costume_changed.emit(equipped_for(), unlocked_costumes)
 
 
 ## (호환용) 아이템 id 만으로 입기 — 자기 부위에 입힌다. "none" 이면 모두 벗기.
@@ -322,6 +371,7 @@ func set_camp_theme(theme_id: String) -> void:
 		return
 	camp_theme = theme_id
 	save_data()
+	costume_changed.emit(equipped_for(), unlocked_costumes)    # 테마별 착용으로 마네킹·다이버 외형을 다시 그린다
 
 
 ## 학습 언어 전환 ("ko" / "en"). 바뀌면 즉시 저장.
@@ -353,7 +403,8 @@ func save_data() -> bool:
 		"forest_bow_level": forest_bow_level,
 		"forest_shoes_level": forest_shoes_level,
 		"unlocked_words": unlocked_words,
-		"equipped_costumes": equipped_costumes,
+		"equipped_sea": equipped_sea,
+		"equipped_forest": equipped_forest,
 		"selected_character": selected_character,
 		"upgrade_levels": upgrade_levels,
 		"unlocked_costumes": unlocked_costumes,
@@ -418,19 +469,29 @@ func load_data() -> void:
 		for sid: Variant in sets:
 			if sid is String and THEME_SETS.has(sid) and not completed_sets.has(sid):
 				completed_sets.append(sid)
-	# 착용: 새 형식 equipped_costumes {부위: id}. 구버전의 단일 equipped_costume 은 그 부위로 옮긴다.
-	# 갖고 있지 않거나 부위가 맞지 않는 값은 버리고 "none".
-	equipped_costumes = DEFAULT_EQUIPPED.duplicate()
-	var eq: Variant = d.get("equipped_costumes", {})
-	if eq is Dictionary:
+	# 착용: 테마별 equipped_sea / equipped_forest {부위: id}. 갖고 있지 않거나, 부위·테마가 맞지 않는 값은 "none".
+	# 구버전(공용 equipped_costumes / 단일 equipped_costume)은 아이템 소속 테마의 사전으로 나눠 옮긴다.
+	equipped_sea = DEFAULT_EQUIPPED.duplicate()
+	equipped_forest = DEFAULT_EQUIPPED.duplicate()
+	var sources: Array = [[d.get("equipped_sea", {}), "sea"], [d.get("equipped_forest", {}), "forest"]]
+	if not d.has("equipped_sea") and not d.has("equipped_forest"):
+		sources = [[d.get("equipped_costumes", {}), ""]]
+		var legacy := str(d.get("equipped_costume", "none"))
+		if slot_of(legacy) != "":
+			sources.append([{slot_of(legacy): legacy}, ""])
+	for src: Array in sources:
+		if not (src[0] is Dictionary):
+			continue
 		for slot: String in SLOTS:
-			var id := str((eq as Dictionary).get(slot, "none"))
-			if id != "none" and slot_of(id) == slot and unlocked_costumes.has(id):
-				equipped_costumes[slot] = id
-	var legacy := str(d.get("equipped_costume", "none"))
-	var legacy_slot := slot_of(legacy)
-	if legacy_slot != "" and unlocked_costumes.has(legacy) and equipped_costumes[legacy_slot] == "none":
-		equipped_costumes[legacy_slot] = legacy
+			var id := str((src[0] as Dictionary).get(slot, "none"))
+			var key := theme_of(id)
+			if id == "none" or slot_of(id) != slot or not unlocked_costumes.has(id) or key == "":
+				continue
+			if src[1] != "" and src[1] != key:
+				continue                                   # 다른 테마 사전에 잘못 들어간 아이템은 버린다
+			var dst := equipped_forest if key == "forest" else equipped_sea
+			if str(dst[slot]) == "none":
+				dst[slot] = id
 	selected_character = str(d.get("selected_character", "cat"))
 	if not CHARACTERS.has(selected_character):
 		selected_character = "cat"

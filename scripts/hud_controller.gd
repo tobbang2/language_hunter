@@ -51,7 +51,10 @@ const FONT_S := 12
 const FONT_L := 24
 const BGM_GROUP := &"bgm_player"
 const RETURN_SIZE := Vector2(90, 30)
-const TOOL_SIZE := Vector2(160, 32)
+const TOOL_SIZE := Vector2(176, 44)       # 우측 하단 도구 버튼 (누르면 원거리/근거리 선택 메뉴)
+const TOOL_OPT := Vector2(204, 60)        # 도구 선택 메뉴의 한 칸 (아이패드 손가락으로 넉넉하게)
+const DEBUG_CORNER := 64.0                # 좌측 상단 구석: 빠르게 5번 → 디버그 오버레이
+const DEBUG_SIZE := Vector2(340, 250)
 const PANEL_SIZE := Vector2(560, 340)
 const TAB_SIZE := Vector2(132, 36)
 const TAB_COUNT := 3                       # [출항 준비] [단어 도감] [상점·친구]
@@ -59,7 +62,11 @@ const PAGE_Y := 54                         # 탭 아래 내용 영역 시작
 const DEX_CARD := Vector2(124, 100)
 # 상점
 const EQUIP_CARD := Vector2(160, 112)
-const COSTUME_CARD := Vector2(104, 120)
+const COSTUME_CARD := Vector2(104, 132)
+const CARD_PREVIEW_H := 66                 # 카드 위쪽 캐릭터 미리보기 칸 (이름·버튼은 그 아래에만)
+const CARD_NAME_Y := 68
+const CARD_BTN_Y := 102
+const MQ_AREA_H := 136                     # 옷장 왼쪽 마네킹 전용 칸 높이 (버튼·세트 뱃지는 그 아래 VBox 에)
 # 인형놀이 쇼케이스 옷장 (상점·친구 탭)
 const SHOP_LEFT_W := 196
 const MANNEQUIN := 128
@@ -88,7 +95,8 @@ const COSTUME_EN := {
 	"sea_turtle_shell": "Sea Turtle Shell", "horned_cap": "Horned Cap", "pepe_hood": "Pepe Hood",
 	"archer_tunic": "Archer Tunic", "acorn_pack": "Acorn Pack",
 }
-const SET_EN := {"joseon_scholar": "Joseon Scholar", "ocean_hero": "Ocean Hero", "royal_angel": "Royal Angel", "archmage": "Archmage"}
+const SET_EN := {"joseon_scholar": "Joseon Scholar", "ocean_hero": "Ocean Hero", "royal_angel": "Royal Angel", "archmage": "Archmage",
+	"forest_fairy": "Forest Fairy", "forest_archer": "Forest Archer"}
 ## UI 문구 사전: key → [한국어, English]. 캠프의 [한국어]/[English] 스위치(학습 언어)를 따라 즉시 바뀐다.
 ## 영어는 미국 어린이 게임 말투로 짧고 신나게.
 const UI_TEXT := {
@@ -103,6 +111,7 @@ const UI_TEXT := {
 	"equip.fins": ["터보 오리발", "Turbo Flippers"],
 	"tool.harpoon": ["버블 작살", "Harpoon"], "tool.net": ["무지개 뜰채", "Net"],
 	"tool.bugnet": ["잠자리채", "Bug Net"], "tool.bow": ["요정 활", "Fairy Bow"],
+	"tool.ranged": ["원거리", "Ranged"], "tool.melee": ["근거리", "Melee"], "tool.pick": ["도구 고르기", "Pick a Tool"],
 	"desc.harpoon": ["해파리 사거리 %d", "Jelly Range %d"], "desc.net": ["조개 사거리 %d", "Clam Range %d"],
 	"desc.fins": ["헤엄 속도 ×%.1f", "Swim ×%.1f"], "desc.forest_net": ["포획 반경 %d", "Net Reach %d"],
 	"desc.forest_bow": ["활 사거리 %d", "Bow Range %d"], "desc.forest_shoes": ["걷기 속도 ×%.1f", "Walk ×%.1f"],
@@ -198,6 +207,15 @@ var _tool_label: Label
 var _tool_icons := {}                   # "harpoon"/"net" → ImageTexture
 var _tool_kind := ""                    # 마지막으로 쓴 도구 ("" = 아직 없음)
 var _tool_pop: Tween
+var _tool_menu: Control                 # 도구 선택 팝업 (원거리 / 근거리)
+var _tool_shield: Control               # 메뉴가 열린 동안 바깥 터치를 받아 메뉴만 닫는 투명 방패
+var _tool_opts := {}                    # mode → {btn, name, tag}
+var _panel_forward_t := -10.0           # 단어판 아래 생물로 터치를 넘긴 시각 (그 터치의 다시 듣기 무시)
+var _debug_panel: Control               # 입력 디버그 오버레이 (좌측 상단 5연타 / F3)
+var _debug_label: Label
+var _dbg_taps := 0
+var _dbg_last := -10.0
+var _last_touch_ui := "-"               # 마지막 터치를 가로챈 UI 노드 이름 ("(world)" = 게임 화면)
 var _tier := 2                          # 출항 때 고른 학습 단계 (기본 2단계)
 var _tier_btns: Array[Button] = []
 var _diff_icons := {}                   # "ocean1".."forest3" → 16x16 난이도 아이콘 (탱크 / 가방)
@@ -301,8 +319,10 @@ func _ready() -> void:
 	_build_tip()
 	_build_finish_button()
 	_build_camp()
+	_build_debug_overlay()
 	if _diver:
 		_diver.tool_used.connect(_on_tool_used)
+		_diver.tool_mode_changed.connect(func(_m: String) -> void: _sync_tool_kind())
 	if _world:
 		_world.round_started.connect(_on_round_started)
 		_world.syllable_captured.connect(_on_syllable_captured)
@@ -336,6 +356,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	_update_sound_bar(delta)
+	if _debug_panel and _debug_panel.visible:
+		_update_debug_overlay()
 	if _diver == null:
 		return
 	var pos := _diver.global_position
@@ -605,6 +627,7 @@ func _fade_in_bgm() -> void:
 ## 웹(아이패드 사파리 등): 첫 터치/클릭에서 오디오 컨텍스트가 깨어날 때 한 번만 처리한다.
 ## 이미 재생 중이면 그대로 두고, 멈춰 있을 때만 지금 곡을 다시 튼다 (중복 트리거 잠금).
 func _input(event: InputEvent) -> void:
+	_debug_input_event(event)
 	if _audio_unlocked:
 		return
 	if not ((event is InputEventScreenTouch or event is InputEventMouseButton) and event.is_pressed()):
@@ -800,17 +823,60 @@ func _build_tool_badge() -> void:
 	_tool_icons = {"harpoon": f.create_harpoon_texture(), "net": f.create_net_texture(),
 		"bugnet": f.create_butterfly_net_texture(), "bow": f.create_forest_gear_texture("bow", 3)}
 	var s := _screen_size()
-	_tool_badge = Control.new()
-	_tool_badge.size = TOOL_SIZE
+	# 메뉴 바깥 터치 방패: 메뉴가 열린 동안만 화면 전체를 덮어 터치를 먹고 메뉴를 닫는다 (다이버 이동과 중복 처리 방지)
+	_tool_shield = Control.new()
+	_tool_shield.name = "ToolMenuShield"
+	_tool_shield.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_tool_shield.mouse_filter = Control.MOUSE_FILTER_STOP
+	_tool_shield.visible = false
+	_tool_shield.gui_input.connect(_on_tool_shield_input)
+	_root.add_child(_tool_shield)
+	# 우측 하단 메인 도구 버튼 (지금 활성 도구 아이콘 + 이름)
+	_tool_badge = _make_button(TOOL_SIZE)
+	_tool_badge.name = "ToolButton"
 	_tool_badge.pivot_offset = TOOL_SIZE * 0.5
 	_tool_badge.position = Vector2(s.x - MARGIN - TOOL_SIZE.x, s.y - MARGIN - TOOL_SIZE.y)
-	_tool_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	(_tool_badge as Button).action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	_tool_badge.draw.connect(_draw_tool_badge)
+	(_tool_badge as Button).pressed.connect(_toggle_tool_menu)
 	_tool_label = _make_label("", FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
 	_tool_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_tool_label.position = Vector2(40, 0)
-	_tool_label.size = Vector2(TOOL_SIZE.x - 44, TOOL_SIZE.y)
+	_tool_label.position = Vector2(46, 0)
+	_tool_label.size = Vector2(TOOL_SIZE.x - 64, TOOL_SIZE.y)
 	_tool_badge.add_child(_tool_label)
+	# 선택 팝업: [원거리 도구] / [근거리 도구] 두 칸
+	_tool_menu = Control.new()
+	_tool_menu.name = "ToolMenu"
+	_tool_menu.size = Vector2(TOOL_OPT.x + 12, 26 + TOOL_OPT.y * 2 + 10)
+	_tool_menu.position = Vector2(s.x - MARGIN - _tool_menu.size.x, _tool_badge.position.y - 6 - _tool_menu.size.y)
+	_tool_menu.mouse_filter = Control.MOUSE_FILTER_STOP
+	_tool_menu.visible = false
+	_tool_menu.draw.connect(func() -> void:
+		_draw_wood_panel(_tool_menu, Rect2i(Vector2i.ZERO, Vector2i(_tool_menu.size))))
+	var title := _make_label("", FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
+	title.position = Vector2(0, 3)
+	title.size = Vector2(_tool_menu.size.x, 20)
+	_tool_menu.add_child(_loc(title, "tool.pick"))
+	for i in 2:
+		var mode: String = ["ranged", "melee"][i]
+		var b := _make_button(TOOL_OPT)
+		b.name = "ToolOption_" + mode
+		b.position = Vector2(6, 26 + i * (TOOL_OPT.y + 4))
+		b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+		b.draw.connect(_draw_tool_option.bind(b, mode))
+		b.pressed.connect(_on_tool_option.bind(mode))
+		var nm := _make_label("", FONT_S + 2, C_TEXT_DARK, Color(1, 1, 1, 0), 0)
+		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		nm.position = Vector2(62, 8)
+		nm.size = Vector2(TOOL_OPT.x - 68, 24)
+		b.add_child(nm)
+		var tag := _make_label("", FONT_S, Color.WHITE, Color(0, 0, 0, 0.5), 3)
+		tag.position = Vector2(62, 34)
+		tag.size = Vector2(64, 18)
+		b.add_child(tag)
+		_tool_menu.add_child(b)
+		_tool_opts[mode] = {"btn": b, "name": nm, "tag": tag}
+	_root.add_child(_tool_menu)
 	_root.add_child(_tool_badge)
 
 
@@ -819,15 +885,117 @@ func _refresh_tool_label() -> void:
 		return
 	var lv := _diver.tool_level(_tool_kind) if _diver else 1
 	_tool_label.text = "%s Lv.%d" % [tr_ui("tool." + _tool_kind), lv]
+	if _tool_menu and _tool_menu.visible:
+		_refresh_tool_menu()
+
+
+## 메인 도구 버튼을 다이버의 활성 도구(테마 + 원거리/근거리 모드)에 맞춘다.
+func _sync_tool_kind() -> void:
+	if _diver == null:
+		return
+	_tool_kind = _diver.tool_kind_for()
+	_refresh_tool_label()
+	_tool_badge.queue_redraw()
 
 
 func _draw_tool_badge() -> void:
-	_draw_wood_panel(_tool_badge, Rect2i(Vector2i.ZERO, Vector2i(TOOL_SIZE)))
+	var r := Rect2i(Vector2i.ZERO, Vector2i(TOOL_SIZE))
+	_draw_wood_panel(_tool_badge, r)
+	if (_tool_badge as Button).get_draw_mode() == BaseButton.DRAW_PRESSED or (_tool_menu and _tool_menu.visible):
+		_px(_tool_badge, 1, 1, r.size.x - 2, r.size.y - 2, Color(0, 0, 0, 0.2))
 	var tex: Texture2D = _tool_icons.get(_tool_kind)
 	if tex:
 		var ts := tex.get_size()
-		var at := (Vector2(22, TOOL_SIZE.y * 0.5) - ts * 0.5).round()
+		var at := (Vector2(24, TOOL_SIZE.y * 0.5) - ts * 0.5).round()
 		_tool_badge.draw_texture(tex, at)
+	# 메뉴가 열린다는 표시: 오른쪽 작은 위쪽 삼각형
+	var tx := int(TOOL_SIZE.x) - 16
+	var ty := int(TOOL_SIZE.y * 0.5) - 3
+	for i in 5:
+		_px(_tool_badge, tx + 4 - i, ty + i, 1 + i * 2, 1, Color("fff3d6"))
+
+
+## 메뉴 한 칸: 아이콘(크게) + 이름·레벨 + [원거리]/[근거리] 꼬리표. 지금 쓰는 도구는 금색 테두리.
+func _draw_tool_option(b: Button, mode: String) -> void:
+	var w := int(TOOL_OPT.x)
+	var h := int(TOOL_OPT.y)
+	var on := _diver != null and _diver.tool_mode == mode
+	_px(b, 0, 0, w, h, C_GOLD if on else C_WOOD_EDGE)
+	_px(b, 2, 2, w - 4, h - 4, C_CARD_ON if on else C_CARD)
+	if b.get_draw_mode() == BaseButton.DRAW_PRESSED:
+		_px(b, 2, 2, w - 4, h - 4, Color(0, 0, 0, 0.12))
+	_px(b, 6, 6, 48, 48, Color("d6f2ff") if mode == "ranged" else Color("dff5c8"))
+	var kind := _diver.tool_kind_for(mode) if _diver else ""
+	var tex: Texture2D = _tool_icons.get(kind)
+	if tex:
+		var ts := tex.get_size()
+		var k := maxf(1.0, floorf(44.0 / maxf(ts.x, ts.y) * 2.0) / 2.0)
+		var sz := ts * k
+		b.draw_texture_rect(tex, Rect2((Vector2(30, 30) - sz * 0.5).round(), sz), false)
+	var tag_c := Color("4a90d9") if mode == "ranged" else C_GREEN
+	_px(b, 62, 34, 64, 18, C_WOOD_EDGE)
+	_px(b, 63, 35, 62, 16, tag_c)
+
+
+func _refresh_tool_menu() -> void:
+	for mode: String in _tool_opts:
+		var o: Dictionary = _tool_opts[mode]
+		var kind := _diver.tool_kind_for(mode) if _diver else ""
+		var lv := _diver.tool_level(kind) if _diver else 1
+		(o.name as Label).text = "%s Lv.%d" % [tr_ui("tool." + kind), lv]
+		(o.tag as Label).text = tr_ui("tool." + mode)
+		(o.btn as Button).queue_redraw()
+
+
+func _toggle_tool_menu() -> void:
+	if _tool_menu.visible:
+		_close_tool_menu()
+		return
+	if _diver == null or not _diving_ui:
+		return
+	_refresh_tool_menu()
+	_tool_shield.visible = true
+	_tool_menu.visible = true
+	_root.move_child(_tool_shield, -1)                     # 방패 → 메뉴 → 버튼 순으로 맨 위에 (단어판 등보다 위)
+	_root.move_child(_tool_menu, -1)
+	_root.move_child(_tool_badge, -1)
+	if _debug_panel:
+		_root.move_child(_debug_panel, -1)
+	_diver.release_touch()                                 # 메뉴를 여는 터치가 유영 입력으로 이어지지 않게
+	if _sfx_pop:
+		_sfx_pop.play()
+	_tool_badge.queue_redraw()
+	DebugInput.trace("tool menu opened (mode=%s)" % _diver.tool_mode)
+
+
+func _close_tool_menu() -> void:
+	if _tool_menu == null or not _tool_menu.visible:
+		return
+	_tool_menu.visible = false
+	_tool_shield.visible = false
+	_tool_badge.queue_redraw()
+	DebugInput.trace("tool menu closed")
+
+
+## 메뉴 바깥 터치: 메뉴만 닫고 그 터치는 여기서 소비한다 (다이버가 헤엄치거나 조준하지 않게)
+func _on_tool_shield_input(ev: InputEvent) -> void:
+	var pressed := (ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed) \
+			or (ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed)
+	if pressed:
+		DebugInput.trace("outside tap → close tool menu (consumed)")
+		_close_tool_menu()
+	_tool_shield.accept_event()
+
+
+func _on_tool_option(mode: String) -> void:
+	if _diver == null:
+		return
+	_diver.set_tool_mode(mode)                             # 즉시 활성 도구 모드 전환
+	_close_tool_menu()
+	_sync_tool_kind()                                      # 메인 버튼 아이콘·이름 갱신
+	_on_tool_used(_tool_kind)                              # 통! 반응
+	if _sfx_pop:
+		_sfx_pop.play()
 
 
 func _on_tool_used(kind: String) -> void:
@@ -844,12 +1012,147 @@ func _on_tool_used(kind: String) -> void:
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
+# ───────────────────────── 입력 디버그 오버레이 ─────────────────────────
+
+## 좌측 상단 구석 빠른 5연타 / F3 로 여닫는다. 단어 진행·입력 잠금·트윈 수를 실시간으로 보여 주고
+## [Reset Input Lock] 으로 다이버의 모든 입력 잠금을 강제로 푼다.
+func _build_debug_overlay() -> void:
+	_debug_panel = Control.new()
+	_debug_panel.name = "DebugOverlay"
+	_debug_panel.position = Vector2(8, 40)
+	_debug_panel.size = DEBUG_SIZE
+	_debug_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_debug_panel.visible = false
+	_debug_panel.draw.connect(func() -> void:
+		_px(_debug_panel, 0, 0, int(DEBUG_SIZE.x), int(DEBUG_SIZE.y), Color("fff27a"))
+		_px(_debug_panel, 2, 2, int(DEBUG_SIZE.x) - 4, int(DEBUG_SIZE.y) - 4, Color(0.05, 0.07, 0.1, 0.9)))
+	_debug_label = _make_label("", FONT_S, Color.WHITE, Color.BLACK, 0)
+	_debug_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_debug_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_debug_label.position = Vector2(8, 6)
+	_debug_label.size = Vector2(DEBUG_SIZE.x - 16, DEBUG_SIZE.y - 54)
+	_debug_panel.add_child(_debug_label)
+	var reset := _debug_button("Reset Input Lock", Vector2(8, DEBUG_SIZE.y - 44), Vector2(180, 36), C_GREEN)
+	reset.pressed.connect(_on_debug_reset)
+	var close := _debug_button("Close", Vector2(DEBUG_SIZE.x - 108, DEBUG_SIZE.y - 44), Vector2(100, 36), C_BTN_GRAY)
+	close.pressed.connect(_toggle_debug_overlay)
+	_root.add_child(_debug_panel)
+
+
+func _debug_button(text: String, pos: Vector2, sz: Vector2, c: Color) -> Button:
+	var b := _make_button(sz)
+	b.position = pos
+	b.draw.connect(func() -> void:
+		_px(b, 0, 0, int(sz.x), int(sz.y), Color.BLACK)
+		_px(b, 2, 2, int(sz.x) - 4, int(sz.y) - 4, c.darkened(0.25) if b.get_draw_mode() == BaseButton.DRAW_PRESSED else c))
+	var lb := _make_label(text, FONT_S, Color.WHITE, Color.BLACK, 3)
+	lb.size = sz
+	b.add_child(lb)
+	_debug_panel.add_child(b)
+	return b
+
+
+func _toggle_debug_overlay() -> void:
+	_debug_panel.visible = not _debug_panel.visible
+	DebugInput.trace("debug overlay %s" % ("opened" if _debug_panel.visible else "closed"))
+	if _debug_panel.visible:
+		_root.move_child(_debug_panel, -1)
+		_audit_mouse_filters()
+		_update_debug_overlay()
+
+
+func _on_debug_reset() -> void:
+	if _diver:
+		_diver.force_reset_input()
+	_close_tool_menu()
+	if _sound_bar:
+		_sound_bar.visible = false
+	_tip.visible = false
+	DebugInput.trace("Reset Input Lock pressed")
+	_update_debug_overlay()
+
+
+func _update_debug_overlay() -> void:
+	var lines: PackedStringArray = []
+	if _world:
+		var r: Dictionary = _world.current_round
+		lines.append("word: %s (%s) lang=%s" % [r.get("display", "-"), r.get("word", "-"), r.get("lang", "-")])
+		lines.append("slots: %s" % _world.debug_slots())
+		if _world.time_left >= 0.0:
+			lines.append("time_left: %.1f" % _world.time_left)
+	if _diver:
+		var d: Dictionary = _diver.debug_state()
+		lines.append("is_diving=%s  entering=%s" % [d.is_diving, d.entering])
+		lines.append("input_locked(is_attacking)=%s  %.2fs" % [d.is_attacking, d.attack_t])
+		lines.append("touch_held=%s idx=%d  chest_target=%s" % [d.touch_held, d.held_index, d.chest_target])
+		lines.append("target=%s  tool=%s (%s)" % [d.target, d.tool_kind, d.tool_mode])
+	lines.append("active tweens=%d  tool_menu=%s" % [get_tree().get_processed_tweens().size(),
+		_tool_menu != null and _tool_menu.visible])
+	lines.append("last touch UI: %s" % _last_touch_ui)
+	_debug_label.text = "\n".join(lines)
+
+
+## 터치 로그 + 좌측 상단 5연타 / F3 감지 (GUI 보다 먼저 보고, 이벤트는 소비하지 않는다)
+func _debug_input_event(event: InputEvent) -> void:
+	var k := event as InputEventKey
+	if k and k.pressed and not k.echo and k.keycode == KEY_F3:
+		_toggle_debug_overlay()
+		return
+	var t := event as InputEventScreenTouch
+	if t == null or not t.pressed:
+		return
+	var ui := _control_at(t.position)
+	_last_touch_ui = str(ui.name) if ui else "(world)"
+	DebugInput.trace("touch idx=%d pos=%s → %s" % [t.index, t.position.round(),
+		str(_root.get_path_to(ui)) if ui else "(world: no UI intercept)"])
+	if t.position.x <= DEBUG_CORNER and t.position.y <= DEBUG_CORNER:
+		_dbg_taps = _dbg_taps + 1 if _time - _dbg_last <= SECRET_GAP else 1
+		_dbg_last = _time
+		if _dbg_taps >= SECRET_TAPS:
+			_dbg_taps = 0
+			_toggle_debug_overlay.call_deferred()
+
+
+## pos 에서 터치를 가로챌(mouse_filter 가 IGNORE 가 아닌) 가장 위의 HUD 컨트롤 (없으면 null)
+func _control_at(pos: Vector2) -> Control:
+	return _find_control_at(_root, pos)
+
+
+func _find_control_at(n: Node, pos: Vector2) -> Control:
+	for i in range(n.get_child_count() - 1, -1, -1):
+		var c := n.get_child(i) as Control
+		if c == null or not c.is_visible_in_tree():
+			continue
+		var hit := _find_control_at(c, pos)
+		if hit:
+			return hit
+		if c.mouse_filter != Control.MOUSE_FILTER_IGNORE and c.get_global_rect().has_point(pos):
+			return c
+	return null
+
+
+## 지금 보이는 HUD 중 터치를 받는(STOP/PASS) 컨트롤 전수 목록을 로그로 남긴다 (알림·팝업이 터치를 가로채는지 점검).
+func _audit_mouse_filters() -> void:
+	var found: PackedStringArray = []
+	var stack: Array[Node] = [_root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for ch in n.get_children():
+			stack.append(ch)
+		var c := n as Control
+		if c and c != _root and c.is_visible_in_tree() and c.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+			found.append("%s%s" % [_root.get_path_to(c), c.get_global_rect()])
+	DebugInput.trace("mouse_filter audit (visible, not IGNORE): %d → %s" % [found.size(), ", ".join(found)])
+
+
 # ───────────────────────── 단어 조립 패널 (상단 중앙) ─────────────────────────
 
 func _build_word_panel() -> void:
 	_word_panel = _make_button(Vector2(200, WORD_PANEL_H))
+	_word_panel.name = "WordPanel"
 	_word_panel.draw.connect(_draw_word_panel)
 	_word_panel.pressed.connect(_on_word_panel_pressed)
+	_word_panel.gui_input.connect(_on_word_panel_gui_input)
 	_progress_label = _make_label("", FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
 	_progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_progress_label.position = Vector2(WORD_PAD, 4)
@@ -967,6 +1270,28 @@ func _draw_word_panel() -> void:
 func _on_word_panel_pressed() -> void:
 	if _world == null or _diver == null or _world.current_round.is_empty():
 		return
+	if _time - _panel_forward_t < 0.4:
+		return                                             # 이 터치는 단어판 아래 생물 조준으로 넘겼다
+
+
+## 단어판(상단) 바로 아래로 날아든 글자 생물(숲 나비 등)은 단어판에 가려 터치가 안 먹던 문제:
+## 누른 곳 아래에 생물이 있으면 다시 듣기 대신 그 생물을 조준한다.
+func _on_word_panel_gui_input(ev: InputEvent) -> void:
+	var pressed := (ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed) \
+			or (ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed
+				and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT)
+	if not pressed or _diver == null or not _diver.is_diving:
+		return
+	var screen: Vector2 = _word_panel.get_global_transform() * (ev.get("position") as Vector2)
+	var c := _diver.creature_at(_diver.get_canvas_transform().affine_inverse() * screen)
+	if c == null:
+		return
+	_word_panel.accept_event()
+	if _time - _panel_forward_t < 0.1:
+		return                                             # 터치·마우스 에뮬레이션 이중 이벤트
+	_panel_forward_t = _time
+	DebugInput.trace("word panel tap forwarded to creature '%s' under panel" % c.syllable)
+	_diver.set_target_creature(c)
 	var word: String = _world.current_round.word
 	if str(_world.current_round.get("lang", "ko")) == "en":
 		_diver.speak_syllable(WordDatabase.english_for(word), "en")
@@ -1558,6 +1883,8 @@ func _build_shop_page(page: Control) -> void:
 	_sfx_fanfare = _hud_player(audio.create_fanfare_sound(), -2.0)
 
 	# ── 왼쪽: 마네킹 스테이지 ──
+	# 세로 VBox 로 [마네킹 전용 칸(clip)] → [모두 벗기] → [세트 뱃지] 를 겹치지 않게 쌓는다.
+	# 마네킹(통통 반응 포함)은 전용 칸 밖으로 그려지지 않으므로 아래 글자·버튼을 절대 가리지 않는다.
 	var stage := Control.new()
 	stage.position = Vector2(8, 0)
 	stage.size = Vector2(SHOP_LEFT_W, page.size.y - 8)
@@ -1565,28 +1892,47 @@ func _build_shop_page(page: Control) -> void:
 	stage.draw.connect(_draw_stage.bind(stage))
 	page.add_child(stage)
 	_stage = stage
+	var col := VBoxContainer.new()
+	col.name = "StageColumn"
+	col.position = Vector2(0, 2)
+	col.size = Vector2(SHOP_LEFT_W, stage.size.y - 2)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_theme_constant_override("separation", 4)
+	stage.add_child(col)
+	var mq_area := Control.new()
+	mq_area.name = "MannequinArea"
+	mq_area.custom_minimum_size = Vector2(SHOP_LEFT_W, MQ_AREA_H)
+	mq_area.clip_contents = true
+	mq_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(mq_area)
 	_mannequin = _make_button(Vector2(MANNEQUIN, MANNEQUIN))
-	_mannequin.position = Vector2(roundf((SHOP_LEFT_W - MANNEQUIN) * 0.5), 6)
+	_mannequin.position = Vector2(roundf((SHOP_LEFT_W - MANNEQUIN) * 0.5), 4)
 	_mannequin.pivot_offset = Vector2(MANNEQUIN, MANNEQUIN) * 0.5
 	_mannequin.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	_mannequin.draw.connect(_draw_mannequin)
 	_mannequin.pressed.connect(_on_mannequin_pressed)
-	stage.add_child(_mannequin)
-	var undress := _shop_button(Vector2(roundf((SHOP_LEFT_W - 120) * 0.5), 140), Vector2(120, 26))
+	mq_area.add_child(_mannequin)
+	var undress := _shop_button(Vector2.ZERO, Vector2(120, 26))
+	undress.custom_minimum_size = Vector2(120, 26)
+	undress.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	undress.pressed.connect(_on_undress_pressed)
-	stage.add_child(undress)
+	col.add_child(undress)
 	undress.set_meta("undress", true)                       # 문구는 _refresh_shop 이 언어에 맞춰 쓴다
+	var badge_box := VBoxContainer.new()
+	badge_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge_box.add_theme_constant_override("separation", 2)
+	badge_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	col.add_child(badge_box)
 	for i in SAVE_SCRIPT.SET_ORDER.size():
 		var set_id: String = SAVE_SCRIPT.SET_ORDER[i]
 		var badge := Control.new()
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		badge.position = Vector2(roundf((SHOP_LEFT_W - 180) * 0.5), 170 + i * 26)
-		badge.size = Vector2(180, 24)
+		badge.custom_minimum_size = Vector2(180, 24)
 		badge.draw.connect(_draw_set_badge.bind(badge, set_id))
 		var lb := _shop_label("", FONT_S, C_TEXT_DARK, Vector2(26, 0), Vector2(150, 24), HORIZONTAL_ALIGNMENT_LEFT)
 		lb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		badge.add_child(lb)
-		stage.add_child(badge)
+		badge_box.add_child(badge)
 		_set_badges[set_id] = {"ctrl": badge, "label": lb}
 
 	# ── 오른쪽: 카테고리 탭 + 아이템 그리드 ──
@@ -1621,13 +1967,15 @@ func _build_shop_page(page: Control) -> void:
 	for ch: String in SAVE_SCRIPT.CHARACTERS:
 		var card := _shop_card(COSTUME_CARD)
 		card.draw.connect(_draw_char_card.bind(card, ch))
+		var pv := _card_preview(card)
+		pv.draw.connect(_draw_char_preview.bind(pv, ch))
 		card.add_child(_loc(_shop_label("", FONT_S, C_TEXT_DARK,
-				Vector2(0, 68), Vector2(COSTUME_CARD.x, 18), HORIZONTAL_ALIGNMENT_CENTER), "char." + ch))
-		var btn := _shop_button(Vector2(8, 90), Vector2(88, 24))
+				Vector2(0, CARD_NAME_Y), Vector2(COSTUME_CARD.x, 18), HORIZONTAL_ALIGNMENT_CENTER), "char." + ch))
+		var btn := _shop_button(Vector2(8, CARD_BTN_Y), Vector2(88, 24))
 		btn.pressed.connect(_on_char_pressed.bind(ch))
 		card.add_child(btn)
 		_cat_grids[0].add_child(card)
-		_shop_chars[ch] = {"card": card, "btn": btn}
+		_shop_chars[ch] = {"card": card, "btn": btn, "preview": pv}
 	# [머리] [얼굴] [의상]
 	for id: String in SAVE_SCRIPT.COSTUME_ORDER:
 		var slot: String = SAVE_SCRIPT.slot_of(id)
@@ -1636,14 +1984,16 @@ func _build_shop_page(page: Control) -> void:
 			continue
 		var card := _shop_card(COSTUME_CARD)
 		card.draw.connect(_draw_costume_card.bind(card, id))
-		var name_lb := _shop_label("", FONT_S, C_TEXT_DARK, Vector2(0, 68),
+		var pv := _card_preview(card)
+		pv.draw.connect(_draw_costume_preview.bind(pv, id))
+		var name_lb := _shop_label("", FONT_S, C_TEXT_DARK, Vector2(0, CARD_NAME_Y),
 				Vector2(COSTUME_CARD.x, 18), HORIZONTAL_ALIGNMENT_CENTER)
 		card.add_child(name_lb)
-		var btn := _shop_button(Vector2(8, 90), Vector2(88, 24))
+		var btn := _shop_button(Vector2(8, CARD_BTN_Y), Vector2(88, 24))
 		btn.pressed.connect(_on_costume_pressed.bind(id))
 		card.add_child(btn)
 		_cat_grids[cat].add_child(card)
-		_shop_costume[id] = {"card": card, "btn": btn, "btn_label": btn.get_child(0), "name": name_lb}
+		_shop_costume[id] = {"card": card, "btn": btn, "btn_label": btn.get_child(0), "name": name_lb, "preview": pv}
 		_set_costume_name(id)
 	# [장비]
 	for type: String in EQUIP_TYPES:
@@ -1671,7 +2021,7 @@ func _set_costume_name(id: String) -> void:
 	var nm := _wrap_name(_costume_name(id))
 	var two := nm.contains("\n")
 	lb.text = nm
-	lb.position = Vector2(0, 57 if two else 68)
+	lb.position = Vector2(0, CARD_NAME_Y)                 # 두 줄이어도 미리보기 칸(위)을 침범하지 않고 아래로만 늘어난다
 	lb.size = Vector2(COSTUME_CARD.x, 32 if two else 18)
 
 
@@ -1738,10 +2088,6 @@ func _current_char() -> String:
 
 
 ## 숲 직립 탐험가는 64x64 텍스처에서 몸통 중심이 x=45 (캔버스 중심 32 보다 오른쪽) → 미리보기에서 왼쪽으로 당긴다
-func _body_dx() -> float:
-	return -13.0 if _is_forest_theme() else 0.0
-
-
 ## 친구·탱크별 64x64 다이버 텍스처 (캐시)
 func _body_tex(ch: String, tanks: int) -> Texture2D:
 	var gear := not _is_forest_theme()                     # 숲 = 헬멧·산소통 없는 탐험가
@@ -1782,21 +2128,23 @@ func _draw_stage(stage: Control) -> void:
 
 ## 128x128 마네킹: 친구 + 탱크 + outfit → face → hat 를 64x64 그대로 2배(Nearest) 겹친다.
 func _draw_mannequin() -> void:
-	var r := Rect2(Vector2(_body_dx() * 2.0, 0.0), Vector2(MANNEQUIN, MANNEQUIN))
 	var tanks := _diver.tank_count if _diver else 1
+	var layers: Array[Texture2D] = []
+	var theme := _theme_id()
 	if _save:                                              # 장식(요정 날개)은 몸 뒤에
-		var back_id := str(_save.equipped_in("back"))
+		var back_id := str(_save.equipped_in("back", theme))
 		if back_id != "none" and _shop_tex.has(back_id):
-			_mannequin.draw_texture_rect(_costume_tex(back_id), r, false)
-	_mannequin.draw_texture_rect(_body_tex(_current_char(), tanks), r, false)
+			layers.append(_costume_tex(back_id))
+	layers.append(_body_tex(_current_char(), tanks))
 	if _save:
 		for slot: String in ["outfit", "face", "hat"]:
-			var id := str(_save.equipped_in(slot))
+			var id := str(_save.equipped_in(slot, theme))
 			if id == "none" or not _shop_tex.has(id):
 				continue
 			if slot == "outfit" and _is_forest_theme() and not CatDiver._FOREST_OUTFITS.has(id):
 				continue                                   # 수영복 계열 의상은 숲 직립 자세에선 숨김
-			_mannequin.draw_texture_rect(_costume_tex(id), r, false)
+			layers.append(_costume_tex(id))
+	_draw_fitted(_mannequin, Rect2(0, 0, MANNEQUIN, MANNEQUIN), layers, 2.0)
 	if _mq_flash > 0.0:                                    # 기쁨의 반짝임
 		for i in 6:
 			if fmod(_time * 10.0 + i, 2.0) < 1.2:
@@ -1851,7 +2199,11 @@ func _draw_char_card(card: Control, ch: String) -> void:
 	_px(card, 0, 0, w, h, C_WOOD_EDGE)
 	_px(card, 1, 1, w - 2, h - 2, Color("d6f2ff") if on else C_CARD)
 	_px(card, 1, h - 4, w - 2, 3, C_CARD_SHADE)
-	card.draw_texture(_body_tex(ch, 1), Vector2(roundf((w - 64) * 0.5 + _body_dx()), 2))
+
+
+func _draw_char_preview(pv: Control, ch: String) -> void:
+	var layers: Array[Texture2D] = [_body_tex(ch, 1)]
+	_draw_fitted(pv, Rect2(Vector2(0, 2), pv.size - Vector2(0, 2)), layers, 1.0)
 
 
 func _on_char_pressed(ch: String) -> void:
@@ -1978,14 +2330,66 @@ func _draw_costume_card(card: Control, id: String) -> void:
 	_px(card, 0, 0, w, h, C_WOOD_EDGE)
 	_px(card, 1, 1, w - 2, h - 2, Color("d6f2ff") if equipped else C_CARD)
 	_px(card, 1, h - 4, w - 2, 3, C_CARD_SHADE)
-	# 친구 + 이 아이템 미리보기 (64x64 그대로 겹쳐 입힌다)
-	var at := Vector2(roundf((w - 64) * 0.5 + _body_dx()), 2)
+
+
+## 카드 미리보기 칸: 친구 + 이 아이템 (64x64 를 겹쳐 입힌다)
+func _draw_costume_preview(pv: Control, id: String) -> void:
+	var layers: Array[Texture2D] = []
 	var behind: bool = SAVE_SCRIPT.slot_of(id) == "back"
 	if behind and _shop_tex.has(id):
-		card.draw_texture(_costume_tex(id), at)
-	card.draw_texture(_body_tex(_current_char(), 1), at)
+		layers.append(_costume_tex(id))
+	layers.append(_body_tex(_current_char(), 1))
 	if not behind and _shop_tex.has(id):
-		card.draw_texture(_costume_tex(id), at)
+		layers.append(_costume_tex(id))
+	_draw_fitted(pv, Rect2(Vector2(0, 2), pv.size - Vector2(0, 2)), layers, 1.0)
+
+
+## 카드 위쪽 미리보기 전용 칸 (clip) — 캐릭터는 이 안에만 그려지고, 이름·버튼은 그 아래에 둔다.
+func _card_preview(card: Control) -> Control:
+	var pv := Control.new()
+	pv.name = "Preview"
+	pv.position = Vector2.ZERO
+	pv.size = Vector2(COSTUME_CARD.x, CARD_PREVIEW_H)
+	pv.clip_contents = true
+	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(pv)
+	return pv
+
+
+## 64x64 레이어들의 실제 픽셀 영역(합집합) — 숲 직립 자세(세로로 길고 머리 장식이 높다)를 칸에 맞추는 데 쓴다.
+var _used_rect_cache := {}
+func _layers_used_rect(layers: Array[Texture2D]) -> Rect2:
+	var u := Rect2()
+	for t in layers:
+		var key := t.get_instance_id()
+		if not _used_rect_cache.has(key):
+			var img := t.get_image()
+			_used_rect_cache[key] = Rect2(img.get_used_rect()) if img else Rect2(Vector2.ZERO, t.get_size())
+		var r: Rect2 = _used_rect_cache[key]
+		if r.size == Vector2.ZERO:
+			continue
+		u = r if u.size == Vector2.ZERO else u.merge(r)
+	return u if u.size != Vector2.ZERO else Rect2(0, 0, 64, 64)
+
+
+## 레이어들을 area 안에 그린다.
+## 바다(수평 자세): 기존처럼 max_scale 배로 칸 위쪽 가운데에.
+## 숲(수직 자세): 실제 픽셀 영역 기준으로 머리 장식~발끝이 칸 안에 다 들어가도록 스케일을 낮추고(최대 max_scale),
+## 가로 가운데 + 발끝을 칸 바닥에 맞추는 전용 오프셋을 쓴다.
+func _draw_fitted(ci: CanvasItem, area: Rect2, layers: Array[Texture2D], max_scale: float) -> void:
+	if layers.is_empty():
+		return
+	var s := max_scale
+	var pos := area.position + Vector2(roundf((area.size.x - 64.0 * s) * 0.5), 0)
+	if _is_forest_theme():
+		var u := _layers_used_rect(layers)
+		s = minf(max_scale, minf((area.size.y - 2.0) / u.size.y, area.size.x / u.size.x))
+		if s >= 1.0:
+			s = floorf(s * 2.0) / 2.0                        # 1, 1.5, 2 배 — 도트가 덜 뭉개지게
+		pos = Vector2(roundf(area.position.x + area.size.x * 0.5 - u.get_center().x * s),
+				roundf(area.end.y - 1.0 - u.end.y * s))
+	for t in layers:
+		ci.draw_texture_rect(t, Rect2(pos, Vector2(64, 64) * s), false)
 
 
 func _refresh_shop() -> void:
@@ -2011,6 +2415,10 @@ func _refresh_shop() -> void:
 		(e.card as Control).queue_redraw()
 	for id: String in _shop_costume:
 		var c: Dictionary = _shop_costume[id]
+		var in_theme: bool = SAVE_SCRIPT.item_in_theme(id, _theme_id())
+		(c.card as Control).visible = in_theme                  # 지금 테마(바다/숲) 전용 아이템만 보여 준다
+		if c.has("preview"):
+			(c.preview as Control).queue_redraw()
 		var btn: Button = c.btn
 		if id == "none":
 			_set_shop_button(btn, tr_ui("btn.equipped") if _costume_worn(id) else tr_ui("btn.undress"), "gold" if _costume_worn(id) else "blue", false)
@@ -2027,10 +2435,13 @@ func _refresh_shop() -> void:
 		var on := _current_char() == ch
 		_set_shop_button(_shop_chars[ch].btn, tr_ui("btn.buddy_on") if on else tr_ui("btn.buddy"), "gold" if on else "blue", false)
 		(_shop_chars[ch].card as Control).queue_redraw()
+		(_shop_chars[ch].preview as Control).queue_redraw()
 	for set_id: String in _set_badges:
 		var items: Array = SAVE_SCRIPT.THEME_SETS[set_id].items
 		var done := (_save.completed_sets as Array).has(set_id)
 		var lb: Label = _set_badges[set_id].label
+		(_set_badges[set_id].ctrl as Control).visible = \
+				str(SAVE_SCRIPT.THEME_SETS[set_id].get("theme", "sea")) == SAVE_SCRIPT.theme_key_of(_theme_id())
 		lb.text = "%s  %s" % [_set_name(set_id),
 				tr_ui("set.done") if done else "%d/%d" % [int(_save.set_progress(set_id)), items.size()]]
 		(_set_badges[set_id].ctrl as Control).queue_redraw()
@@ -2049,10 +2460,10 @@ func _costume_worn(id: String) -> bool:
 		return id == "none"
 	if id == "none":
 		for slot: String in SAVE_SCRIPT.SLOTS:
-			if str(_save.equipped_in(slot)) != "none":
+			if str(_save.equipped_in(slot, _theme_id())) != "none":
 				return false
 		return true
-	return bool(_save.is_equipped(id))
+	return bool(_save.is_equipped(id, _theme_id()))
 
 
 func _set_shop_button(btn: Button, text: String, tone: String, pearl: bool, cur: String = "") -> void:
@@ -2477,6 +2888,7 @@ func _apply_theme(theme: ThemeConfig) -> void:
 	_refresh_pearl_label()                                   # 재화 표시·상점 장비를 테마에 맞게
 	_refresh_shop()
 	_refresh_diff_buttons()                                  # 난이도 버튼: 탱크 ↔ 가방
+	_sync_tool_kind()                                        # 테마별 도구 (작살·뜰채 ↔ 요정 활·잠자리채)
 	for card in _world_cards:
 		card.queue_redraw()
 	for card in _cards:
@@ -2488,7 +2900,9 @@ func _set_diving_ui(on: bool) -> void:
 	_diving_ui = on
 	_minimap.visible = on
 	_return_btn.visible = on
-	_tool_badge.visible = on and _tool_kind != ""
+	_close_tool_menu()
+	_sync_tool_kind()
+	_tool_badge.visible = on                                 # 탐험 중엔 항상 보이는 도구 선택 버튼
 	_camp.visible = not on
 	if _world:
 		_world.set_camp_mode(not on)

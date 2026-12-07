@@ -71,12 +71,17 @@ const DUST_COLORS: Array[Color] = [Color("7bd67a"), Color("4caf50"), Color("c9a8
 const FOREST_RANGE := 95.0     # 숲: 잠자리채 포획·보물 바구니 열기 사거리
 const TRAIL_START := Vector2(96, 240)   # 숲길 입구 (OceanWorld 가 입구 아치를 그린다)
 const TRAIL_WALK_TIME := 1.1
+## 입력 잠금 안전장치: 도구 사용(is_attacking)이 이 시간을 넘기면 강제로 풀고, 입수·숲길 입장 연출이 이 시간을 넘기면 조작을 켠다
+const ATTACK_FAILSAFE := 1.5
+const ENTER_FAILSAFE := 3.0
 
 ## 입수를 시작할 때 / 보트로 돌아왔을 때 (OceanWorld 가 글자 생물 스폰·정리에 쓴다)
 signal dive_started
 signal returned_to_boat
 ## 자동 도구를 쓰기 시작할 때 ("harpoon" / "net") — HUD 도구 뱃지용
 signal tool_used(tool: String)
+## 활성 도구 모드가 바뀜 ("ranged" 원거리 / "melee" 근거리)
+signal tool_mode_changed(mode: String)
 ## 도구가 생물에 닿았을 때 — OceanWorld 가 정답/오답을 판정한다
 signal tool_hit(creature: LetterCreature, tool: String)
 ## 보물상자 75px 안에 들어옴 — OceanWorld 가 상자를 연다
@@ -103,7 +108,11 @@ var _bubble_timer := 0.0
 var _time := 0.0
 ## 손가락 홀드 유영: 빈 바다를 누르고 있는 동안 true. 누른 화면 좌표(held_screen_pos)를
 ## 매 물리 프레임 월드 좌표로 바꿔 목표로 삼으므로, 카메라가 따라 움직여도 그 방향으로 계속 헤엄친다.
-var is_touch_held := false
+var is_touch_held := false:
+	set(v):
+		if v != is_touch_held:
+			DebugInput.trace("touch_held %s → %s (idx %d)" % [is_touch_held, v, _held_index])
+		is_touch_held = v
 var held_screen_pos := Vector2.ZERO
 var _held_index := -1           # 홀드를 시작한 손가락 번호 (다른 손가락은 무시)
 var _held_world := Vector2.ZERO # 지금 손가락이 가리키는 월드 위치 (유도 링 그리기용)
@@ -118,7 +127,17 @@ var _chime_sfx: AudioStreamPlayer
 ## 터치로 지정한 글자 생물 (null = 타겟 없음)
 var target_creature: LetterCreature
 ## 작살·뜰채가 날아가는 중 — 이 동안은 새 조준·중복 발사를 막는다
-var is_attacking := false
+var is_attacking := false:
+	set(v):
+		if v != is_attacking:
+			DebugInput.trace("input_locked(is_attacking) %s → %s kind=%s" % [is_attacking, v, _tool_kind])
+		is_attacking = v
+		_attack_t = 0.0
+var _attack_t := 0.0                   # is_attacking 이 켜진 뒤 흐른 시간 (안전장치)
+var _entering_t := 0.0                 # 입수 연출 경과 시간 (안전장치)
+## 활성 도구 모드: "ranged" = 원거리 발사(바다 버블 작살 / 숲 요정 활), "melee" = 근거리 채집(바다 뜰채 / 숲 잠자리채)
+## HUD 우측 하단 도구 버튼의 선택 메뉴로 바꾼다.
+var tool_mode := "ranged"
 ## 입력 없이 가만히 있은 시간 (OceanWorld 가 5초 넘으면 길잡이 황금 기포를 띄운다)
 var idle_time := 0.0
 var _hints: Array[Dictionary] = []     # 길잡이 황금 기포 {pos, vel, t, delay}
@@ -273,6 +292,26 @@ func set_tank_count(count: int) -> void:
 		_sprite.texture = _textures[key]
 
 
+## 손 떼기는 GUI 보다 먼저 받는다: 떼는 위치가 HUD 버튼 위여도(또는 사파리 touchcancel 이어도)
+## 홀드 유영 상태가 고착되지 않게 한다.
+func _input(event: InputEvent) -> void:
+	var touch := event as InputEventScreenTouch
+	if touch == null or touch.pressed:
+		return
+	if is_touch_held and (touch.index == _held_index or touch.canceled):
+		DebugInput.trace("touch release idx=%d canceled=%s → release hold" % [touch.index, touch.canceled])
+		release_touch()
+
+
+## 포커스 이탈(탭 전환·홈 화면·멀티태스킹)이나 포인터가 창 밖으로 나가면 손가락 상태를 초기화한다.
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT,
+			NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_MOUSE_EXIT]:
+		if is_touch_held:
+			DebugInput.trace("focus/pointer lost (notification %d) → release hold" % what)
+			release_touch()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	# 테스트용 임시 단축키: 1 = 싱글 탱크, 2 = 더블 탱크
 	var key_event := event as InputEventKey
@@ -288,14 +327,19 @@ func _unhandled_input(event: InputEvent) -> void:
 	var touch := event as InputEventScreenTouch
 	if touch and is_diving:
 		if not touch.pressed:
-			if touch.index == _held_index:
-				release_touch()               # 손을 떼면 마지막 목표까지 헤엄쳐 가서 멈춘다
-			return
+			return                            # 손 떼기는 _input 에서 처리 (GUI 에 먹혀도 풀리게)
 		get_viewport().set_input_as_handled()
 		idle_time = 0.0
-		if is_attacking or is_touch_held:
+		if is_touch_held:
+			# 이전 손가락의 떼기 이벤트가 사라졌거나(사파리 touchcancel·포커스 이탈) 두 번째 손가락이 닿음:
+			# 예전에는 여기서 모든 터치를 무시해 화면이 먹통이 됐다 → 홀드를 정리하고 새 터치로 처리한다.
+			DebugInput.trace("press idx=%d while hold idx=%d → reset stale hold" % [touch.index, _held_index])
+			release_touch()
+		if is_attacking:
+			DebugInput.trace("press idx=%d ignored: input_locked(is_attacking) %.2fs" % [touch.index, _attack_t])
 			return
 		var world_pos: Vector2 = get_canvas_transform().affine_inverse() * touch.position
+		DebugInput.trace("press idx=%d screen=%s world=%s" % [touch.index, touch.position.round(), world_pos.round()])
 		var c := creature_at(world_pos)
 		var chest := _chest_at(world_pos)
 		if c:
@@ -307,8 +351,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_sfx.play()
 		else:
 			clear_target()                    # 빈 바닷물 → 조준 취소하고 홀드 유영 시작
-			is_touch_held = true
 			_held_index = touch.index
+			is_touch_held = true
 			held_screen_pos = touch.position
 			_held_world = world_pos
 			move_to(world_pos)
@@ -349,11 +393,28 @@ func _physics_process(_delta: float) -> void:
 		target = _clamp_to_water(world_target)    # 활성 해저 영역(수면 Y 175 아래 ~ 바닥) 안으로
 
 
+## 입력 잠금 안전장치 (노드 조기 삭제·트윈 중단·시그널 누락으로 플래그가 남아도 반드시 풀린다)
+func _update_failsafes(delta: float) -> void:
+	if is_attacking:
+		_attack_t += delta
+		if _attack_t > ATTACK_FAILSAFE:
+			DebugInput.trace("FAILSAFE: input_locked(is_attacking) stuck %.2fs → force unlock" % _attack_t)
+			_cancel_tool()
+	if _entering:
+		_entering_t += delta
+		if _entering_t > ENTER_FAILSAFE:
+			DebugInput.trace("FAILSAFE: dive entering stuck %.2fs → finish" % _entering_t)
+			if _dive_tween:
+				_dive_tween.kill()
+			_finish_dive()
+
+
 ## 보트에서 폴짝 뛰어 "풍덩" 입수한 뒤 수중(DIVE_SPOT)까지 내려가고, 도착하면 조작을 켠다.
 func start_dive() -> void:
 	if is_diving or _entering:
 		return
 	_entering = true
+	_entering_t = 0.0
 	dive_started.emit()
 	release_touch()
 	velocity = Vector2.ZERO
@@ -504,9 +565,11 @@ func set_target_creature(c: LetterCreature) -> void:
 	if is_attacking:
 		return                                # 도구가 날아가는 중엔 새 조준·중복 발사 금지
 	idle_time = 0.0
+	_chest_target = null                      # 보물상자로 가던 중이어도 글자 조준이 이긴다 (상자 쪽에 묶여 조준이 무시되던 문제)
 	if is_instance_valid(target_creature) and target_creature != c:
 		target_creature.set_targeted(false)
 	target_creature = c
+	DebugInput.trace("target '%s' (%s) mode=%s" % [c.syllable, c.creature_type, tool_mode])
 	c.set_targeted(true)
 	release_touch()
 	_ripples.append({"pos": c.get_aim_point().round(), "t": 0.0})
@@ -529,10 +592,34 @@ func clear_target() -> void:
 	target_creature = null
 
 
-func tool_range_for(c: LetterCreature) -> float:
+## 활성 도구 모드를 바꾼다 ("ranged" / "melee"). 조준 중이면 다음 프레임부터 새 사거리로 다가가 쓴다.
+func set_tool_mode(mode: String) -> void:
+	mode = "melee" if mode == "melee" else "ranged"
+	if mode == tool_mode:
+		return
+	DebugInput.trace("tool_mode %s → %s (%s)" % [tool_mode, mode, tool_kind_for(mode)])
+	tool_mode = mode
+	tool_mode_changed.emit(mode)
+
+
+## 지금 테마에서 그 모드의 도구 ("" = 활성 모드): 바다 harpoon/net, 숲 bow/bugnet
+func tool_kind_for(mode: String = "") -> String:
+	if mode == "":
+		mode = tool_mode
 	if is_forest():
-		return forest_net_range               # 잠자리채: 나비·다람쥐 공통 (숲 장비 레벨)
-	return harpoon_range if c.creature_type == "floating" else net_range
+		return "bow" if mode == "ranged" else "bugnet"
+	return "harpoon" if mode == "ranged" else "net"
+
+
+func tool_range_for(_c: LetterCreature = null) -> float:
+	match tool_kind_for():
+		"bow":
+			return bow_range                  # 요정 활 (원거리)
+		"bugnet":
+			return forest_net_range           # 잠자리채 (근거리, 나비·다람쥐 공통)
+		"harpoon":
+			return harpoon_range              # 버블 작살 (원거리)
+	return net_range                          # 무지개 뜰채 (근거리)
 
 
 ## 타겟이 있으면 사거리 안쪽 접근 지점으로 목표를 잡고, 사거리에 들면 도구를 쓴다.
@@ -560,14 +647,8 @@ func _update_targeting() -> void:
 	var aim := target_creature.get_aim_point()
 	var reach := tool_range_for(target_creature)
 	if position.distance_to(aim) <= reach:
-		_fire_tool(target_creature)
+		_fire_tool(target_creature)           # 활성 모드의 도구 (원거리 발사 / 근거리 휘두르기)
 		return
-	if is_forest():
-		# 근접 반경 밖이지만 요정 활 사거리 안: 멈춰 서서 별빛 비눗방울 화살을 쏜다 (밖이면 사거리까지 걸어간다)
-		if position.distance_to(aim) <= bow_range:
-			_fire_bow(target_creature)
-			return
-		reach = bow_range
 	var away := (position - aim).normalized()
 	if away == Vector2.ZERO:
 		away = Vector2.LEFT
@@ -577,12 +658,15 @@ func _update_targeting() -> void:
 func _fire_tool(c: LetterCreature) -> void:
 	if is_attacking:
 		return                                # 이미 발사 중 (중복 발사 잠금)
+	if tool_kind_for() == "bow":
+		_fire_bow(c)                          # 숲 원거리: 요정 활
+		return
+	_tool_kind = tool_kind_for()
 	is_attacking = true
 	target = position
 	velocity *= 0.3
 	_tool_creature = c
 	_tool_aim = c.get_aim_point()
-	_tool_kind = "bugnet" if is_forest() else ("harpoon" if c.creature_type == "floating" else "net")
 	facing = 1.0 if _tool_aim.x >= position.x else -1.0
 	_sprite.flip_h = facing < 0.0
 	tool_used.emit(_tool_kind)
@@ -590,7 +674,7 @@ func _fire_tool(c: LetterCreature) -> void:
 		_tool_tween.kill()
 	var tw := create_tween()
 	_tool_tween = tw
-	if is_forest():
+	if _tool_kind == "bugnet":
 		# 숲 잠자리채: 나무 손잡이 채를 크게 원호로 휘둘러 떠낸다
 		_net.texture = _bug_net_tex
 		_net.visible = true
@@ -619,12 +703,12 @@ func _fire_tool(c: LetterCreature) -> void:
 func _fire_bow(c: LetterCreature) -> void:
 	if is_attacking:
 		return
+	_tool_kind = "bow"
 	is_attacking = true
 	target = position
 	velocity = Vector2.ZERO
 	_tool_creature = c
 	_tool_aim = c.get_aim_point()
-	_tool_kind = "bow"
 	facing = 1.0 if _tool_aim.x >= position.x else -1.0
 	_sprite.flip_h = facing < 0.0
 	_sync_layers()
@@ -707,7 +791,10 @@ func _tool_resolve() -> void:
 	var c := _tool_creature
 	clear_target()
 	if is_instance_valid(c) and not c.captured:
+		DebugInput.trace("tool_hit '%s' by %s" % [c.syllable, _tool_kind])
 		tool_hit.emit(c, _tool_kind)
+	else:
+		DebugInput.trace("tool_resolve: creature gone (freed/captured) — skip")
 
 
 func _tool_done() -> void:
@@ -727,6 +814,33 @@ func _cancel_tool() -> void:
 	if _tool_tween:
 		_tool_tween.kill()
 	_tool_done()
+
+
+## 디버그 오버레이 [Reset Input Lock]: 모든 입력 잠금·홀드·조준 상태를 강제로 초기화한다.
+func force_reset_input() -> void:
+	DebugInput.trace("force_reset_input: attacking=%s held=%s entering=%s chest=%s" % [
+		is_attacking, is_touch_held, _entering, _chest_target != null])
+	release_touch()
+	_cancel_tool()
+	_chest_target = null
+	clear_target()
+	if _entering:
+		if _dive_tween:
+			_dive_tween.kill()
+		_finish_dive()
+	idle_time = 0.0
+	velocity = Vector2.ZERO
+	target = position
+
+
+## 디버그 오버레이용 입력 상태 스냅샷
+func debug_state() -> Dictionary:
+	return {
+		"is_diving": is_diving, "entering": _entering, "is_attacking": is_attacking, "attack_t": _attack_t,
+		"touch_held": is_touch_held, "held_index": _held_index, "chest_target": _chest_target != null,
+		"target": target_creature.syllable if is_instance_valid(target_creature) else "-",
+		"tool_mode": tool_mode, "tool_kind": tool_kind_for(),
+	}
 
 
 # ───────────────────────── 피드백: 효과음 & 음절 발음 ─────────────────────────
@@ -813,7 +927,7 @@ func apply_upgrades_and_costume() -> void:
 		for k: String in lv:
 			lv[k] = clampi(int(_save.get_level(k)), 1, 3)
 		for slot: String in eq:
-			eq[slot] = str(_save.equipped_in(slot))
+			eq[slot] = str(_save.equipped_in(slot, environment_mode))   # 테마별 착용 (바다/숲 분리)
 		who = str(_save.selected_character)
 	harpoon_range = HARPOON_RANGES[lv.harpoon - 1]
 	harpoon_speed = HARPOON_SPEEDS[lv.harpoon - 1]
@@ -956,6 +1070,7 @@ func _update_hints(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	_update_failsafes(delta)
 	# 가만히 있는 시간 (헤엄·조준·도구 사용 중이면 0)
 	if is_diving and not is_attacking and target_creature == null and not is_touch_held \
 			and velocity.length() < 5.0:

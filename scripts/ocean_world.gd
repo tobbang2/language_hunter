@@ -449,6 +449,18 @@ static func make_similar_round(entry: Dictionary, tier: int, lang: String = "ko"
 		"lang": "en" if en else "ko", "display": "".join(PackedStringArray(syllables)) if en else str(entry.word)}
 
 
+## 디버그: "B A N A _ _ next=4 expect=N left=6" 형태의 진행 상태 (채운 칸은 글자, 빈 칸은 _)
+func debug_slots() -> String:
+	if current_round.is_empty():
+		return "(no round)"
+	var syl: Array = current_round.syllables
+	var cells: PackedStringArray = []
+	for i in syl.size():
+		cells.append(str(syl[i]) if i < slot_filled.size() and slot_filled[i] else "_")
+	return "%s next=%d expect=%s creatures=%d" % [" ".join(cells), next_index, expected_syllable(),
+		get_tree().get_nodes_in_group(LetterCreature.GROUP).size()]
+
+
 ## 칸 채움 상태로 next_index(첫 빈칸)를 다시 계산
 func _update_next_index() -> void:
 	next_index = slot_filled.find(false)
@@ -459,19 +471,23 @@ func _update_next_index() -> void:
 ## 도구 명중 판정: 아직 빈칸 중 이 글자와 맞는 가장 앞 칸에 안착. 없으면 발음 비교 안내 (패널티 없음).
 func _on_tool_hit(c: LetterCreature, _tool: String) -> void:
 	if c.captured or current_round.is_empty() or _diver == null:
+		DebugInput.trace("tool_hit ignored: captured=%s round_empty=%s" % [c.captured, current_round.is_empty()])
 		return
 	var syllables: Array = current_round.syllables
 	var slot := -1
-	for i in syllables.size():
+	# 중복 철자(BANANA 의 A×3, N×2)도 아직 빈 칸 중 가장 앞 칸 하나에만 안착한다 (한 번에 한 칸, 반복 없음)
+	for i in mini(syllables.size(), slot_filled.size()):
 		if not slot_filled[i] and syllables[i] == c.syllable:
 			slot = i
 			break
+	DebugInput.trace("capture '%s' → slot %d | %s" % [c.syllable, slot, debug_slots()])
 	if slot >= 0:
 		_diver.play_feedback(true, c.syllable)
 		c.play_capture(_diver)
 		slot_filled[slot] = true
 		_update_next_index()
 		syllable_captured.emit(current_round.word, slot)
+		DebugInput.trace("slot filled → %s" % debug_slots())
 		if not slot_filled.has(false):
 			_on_word_completed()
 	else:
@@ -484,6 +500,7 @@ func _on_tool_hit(c: LetterCreature, _tool: String) -> void:
 ## 남은 단어가 있으면 다음 단어를 스폰하고, 목표를 채웠으면 완주(진주 정산 대기).
 func _on_word_completed() -> void:
 	var word: String = current_round.word
+	DebugInput.trace("word completed '%s' (%d/%d)" % [current_round.get("display", word), words_done + 1, course_goal])
 	var lang: String = current_round.get("lang", "ko")
 	last_word_was_new = false
 	if _save and _save.unlock_word(word):           # 도감 등록 + 즉시 저장 (새 단어면 true)
