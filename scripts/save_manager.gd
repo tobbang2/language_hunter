@@ -12,7 +12,7 @@ const MAX_UPGRADE_LEVEL := 3
 ## 다음 레벨로 올리는 비용 (도달 레벨 → 진주)
 const UPGRADE_COSTS := {2: 3, 3: 6}
 ## 숲 전용 장비 (바다 장비와 별도 레벨·도토리로 강화). 저장 키 = "<type>_level"
-const FOREST_GEAR := ["forest_bag", "forest_net", "forest_bow", "forest_shoes"]
+const FOREST_GEAR := ["forest_net", "forest_bow", "forest_shoes"]
 ## 테마 → 재화 종류 (바다 = 진주, 숲 = 도토리)
 const CURRENCY := {"ocean": "pearls", "forest": "acorns"}
 ## 코스튬 카탈로그 (id → 부위·이름·가격). 3부위(hat/face/outfit)를 동시에 겹쳐 입는다.
@@ -75,8 +75,7 @@ signal sets_completed(set_ids: Array[String])
 var save_path := DEFAULT_PATH
 var total_pearls := 0
 var acorns: int = 0                           # 숲 전용 재화 (진주와 별도)
-var forest_bag_level := 1                     # 숲 장비 레벨 1~3 (바다 upgrade_levels 와 분리)
-var forest_net_level := 1
+var forest_net_level := 1                     # 숲 장비 레벨 1~3 (바다 upgrade_levels 와 분리)
 var forest_bow_level := 1
 var forest_shoes_level := 1
 var unlocked_words: Array[String] = []        # 완성한 단어 (WordDatabase 에 있는 것만)
@@ -335,7 +334,6 @@ func save_data() -> bool:
 		"version": SAVE_VERSION,
 		"total_pearls": total_pearls,
 		"acorns": acorns,
-		"forest_bag_level": forest_bag_level,
 		"forest_net_level": forest_net_level,
 		"forest_bow_level": forest_bow_level,
 		"forest_shoes_level": forest_shoes_level,

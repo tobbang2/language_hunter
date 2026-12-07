@@ -644,20 +644,10 @@ func create_acorn_texture() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-## 숲 장비 아이콘 (24x24). kind: "bag" / "bow" / "shoes", lv 1~3 으로 색·장식이 달라진다.
+## 숲 장비 아이콘 (24x24). kind: "bow" / "shoes", lv 1~3 으로 색·장식이 달라진다.
 func create_forest_gear_texture(kind: String, lv: int = 1) -> ImageTexture:
 	var img := _blank(24, 24)
 	match kind:
-		"bag":
-			var body: Color = [Color("e88f5a"), Color("4caf50"), Color("4a7fd0")][clampi(lv, 1, 3) - 1]
-			var h := 10 + lv * 2                            # 힙색 → 백팩 → 대형 배낭
-			_rect(img, 4, 22 - h, 16, h, body)
-			_rect(img, 4, 22 - h, 16, 3, body.lightened(0.3))
-			_rect(img, 7, 22 - h - 3, 10, 2, Color("5a3a22"))   # 손잡이
-			_rect(img, 7, 16, 10, 5, body.darkened(0.25))      # 앞주머니
-			_rect(img, 11, 16, 2, 2, Color("ffd23f"))           # 버클
-			if lv >= 3:
-				_rect(img, 3, 10, 18, 3, Color("8a5426"))       # 침낭 말이
 		"bow":
 			var wood: Color = [Color("a8703e"), Color("6cbf3a"), Color("ffd23f")][clampi(lv, 1, 3) - 1]
 			for y in range(2, 22):
@@ -686,6 +676,54 @@ func create_forest_gear_texture(kind: String, lv: int = 1) -> ImageTexture:
 				_rect(img, 5, 7, 3, 2, Color("fff27a"))
 	_outline(img, Color("1f3a12"))
 	return ImageTexture.create_from_image(img)
+
+
+## 메인 난이도 버튼용 16x16 아이콘. 바다: 싱글/더블/대형 산소탱크, 숲: 가벼운 힙색/탐험 백팩/대형 캠핑 배낭.
+func create_difficulty_icon(theme_id: String, tier: int) -> ImageTexture:
+	var img := _blank(16, 16)
+	tier = clampi(tier, 1, 3)
+	if theme_id == "forest":
+		match tier:
+			1:                                               # 가벼운 힙색: 납작한 주황 파우치 + 허리끈
+				_rect(img, 1, 8, 14, 1, Color("5a3a22"))
+				_rect(img, 3, 7, 10, 6, Color("e88f5a"))
+				_rect(img, 3, 7, 10, 1, Color("f6b88a"))
+				_rect(img, 4, 10, 8, 1, Color("b8653a"))         # 지퍼
+				_px(img, 11, 9, Color("ffd23f"))
+			2:                                               # 탐험 백팩: 초록 가방 + 앞주머니 + 손잡이
+				_rect(img, 6, 2, 4, 1, Color("5a3a22"))
+				_rect(img, 3, 3, 10, 11, Color("4caf50"))
+				_rect(img, 3, 3, 10, 2, Color("7bd67a"))
+				_rect(img, 5, 9, 6, 4, Color("357a38"))
+				_px(img, 7, 9, Color("ffd23f"))
+				_px(img, 8, 9, Color("ffd23f"))
+			3:                                               # 대형 캠핑 배낭: 큰 파란 배낭 + 위에 침낭 말이
+				_rect(img, 2, 1, 12, 3, Color("a8703e"))
+				_rect(img, 2, 2, 12, 1, Color("8a5426"))
+				_rect(img, 2, 4, 12, 11, Color("4a7fd0"))
+				_rect(img, 2, 4, 12, 2, Color("7aa8f0"))
+				_rect(img, 4, 9, 8, 5, Color("2f5a9e"))
+				_rect(img, 7, 9, 2, 2, Color("ffd23f"))
+		_outline(img, Color("1f3a12"))
+	else:
+		match tier:
+			1:
+				_mini_tank(img, 5, 2, 6, 12)
+			2:
+				_mini_tank(img, 1, 3, 6, 11)
+				_mini_tank(img, 9, 3, 6, 11)
+			3:                                               # 대형 탱크: 굵고 긴 한 통
+				_mini_tank(img, 3, 1, 10, 14)
+		_outline(img, Color("10203a"))
+	return ImageTexture.create_from_image(img)
+
+
+func _mini_tank(img: Image, x: int, y: int, w: int, h: int) -> void:
+	_rect(img, x + (w >> 1) - 1, y, 2, 2, C_METAL)          # 밸브
+	_rect(img, x, y + 2, w, h - 2, C_TANK)
+	_rect(img, x + 1, y + 3, 1, h - 5, C_TANK_LIGHT)
+	_rect(img, x + w - 1, y + 3, 1, h - 4, C_TANK_DARK)
+	_rect(img, x, y + h - 1, w, 1, C_TANK_DARK)
 
 
 ## 요정 활의 반짝이는 별빛 비눗방울 화살 (12x12)

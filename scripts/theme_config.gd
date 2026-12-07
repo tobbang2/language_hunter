@@ -8,6 +8,7 @@ var environment_mode := "ocean"    # CatDiver.set_environment_mode() 에 넘기�
 var display_name_ko := ""
 var display_name_en := ""
 var theme_short_ko := ""           # HUD 뱃지용 짧은 이름 (푸른 바다 / 초록 숲)
+var theme_short_en := ""           # 영어 UI 뱃지 이름 (Blue Ocean / Green Forest)
 var word_theme_tag := "ocean"      # WordDatabase.get_words(tier, tag) — "all" 단어는 항상 포함
 var sky_color := Color.WHITE       # 하늘 위쪽
 var sky_horizon_color := Color.WHITE   # 하늘 아래쪽(지평선) — 그라데이션 끝색·미니맵 하늘 띠
@@ -27,6 +28,7 @@ static func create_ocean() -> ThemeConfig:
 	t.display_name_ko = "바닷속 탐험"
 	t.display_name_en = "Ocean Dive"
 	t.theme_short_ko = "푸른 바다"
+	t.theme_short_en = "Blue Ocean"
 	t.word_theme_tag = "ocean"
 	t.sky_color = Color("7cc8f5")
 	t.sky_horizon_color = Color("d6f2ff")
@@ -45,6 +47,7 @@ static func create_forest() -> ThemeConfig:
 	t.display_name_ko = "숲속 탐험"
 	t.display_name_en = "Forest Trek"
 	t.theme_short_ko = "초록 숲"
+	t.theme_short_en = "Green Forest"
 	t.word_theme_tag = "forest"
 	t.sky_color = Color("8fd3ff")
 	t.sky_horizon_color = Color("e4f7d2")

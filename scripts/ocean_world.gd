@@ -25,6 +25,9 @@ enum Biome { SHOAL, CORAL, KELP, WRECK, TRENCH }
 const BIOME_NAMES: Array[String] = [
 	"햇살 얕은 여울", "무지개 산호 정원", "거대 다시마 숲", "고대 난파선 동굴", "심해 야광 해구",
 ]
+const BIOME_NAMES_EN: Array[String] = [
+	"Sunny Shallows", "Coral Garden", "Kelp Forest", "Shipwreck Cave", "Glow Trench",
+]
 # 바이옴 대표 물색 — 배경 수색 보간과 미니맵 칸 색이 함께 쓴다
 const BIOME_WATER: Array[Color] = [
 	Color("3cc0e0"),   # 햇살 얕은 여울: 맑은 하늘색
@@ -87,9 +90,9 @@ signal word_completed(word: String, word_no: int, goal: int)
 signal course_completed(reward: int, bonus: int)
 ## 보물상자를 열었다 (pearls = 이번 탐험에 더해진 재화 — 바다 진주 / 숲 도토리)
 signal treasure_found(pearls: int)
-## 숲 탐험 제한 시간이 다 됐다 (활동 가방 레벨로 늘어난다)
+## 숲 탐험 제한 시간이 다 됐다 (난이도 = 힙색/백팩/대형 배낭으로 늘어난다)
 signal time_up
-## 숲 활동 가방 Lv.1~3: 1단어 코스 제한 시간(초). 3단어 코스는 2배.
+## 숲 난이도(가방) 1~3단계: 1단어 코스 제한 시간(초). 3단어 코스는 2배.
 const BAG_TIMES := [90.0, 120.0, 150.0]
 ## 캠프에서 동물 친구를 톡 건드렸다 (HUD 가 "뿅" 소리를 낸다)
 signal pal_tapped(char_id: String)
@@ -281,7 +284,7 @@ static func biome_of_cell(g: Vector2i) -> Dictionary:
 		id = Biome.WRECK if g.x >= 3 else Biome.KELP      # 3~4행: 오른쪽 난파선 / 왼쪽 다시마
 	else:
 		id = Biome.CORAL if g.x >= 3 else Biome.SHOAL     # 1~2행: 오른쪽 산호 / 왼쪽 여울
-	return {"id": id, "name": BIOME_NAMES[id], "color": BIOME_WATER[id], "grid": g}
+	return {"id": id, "name": BIOME_NAMES[id], "name_en": BIOME_NAMES_EN[id], "color": BIOME_WATER[id], "grid": g}
 
 
 ## 월드 좌표의 물색. 이웃한 네 칸 중심의 바이옴 물색을 칸 경계 근처에서만 부드럽게 섞는다.
@@ -363,8 +366,7 @@ func _on_dive_started() -> void:
 	_chest_pearls = 0
 	time_left = -1.0
 	if is_forest():
-		var bag := clampi(int(_save.get_level("forest_bag")), 1, 3) if _save else 1
-		time_left = float(BAG_TIMES[bag - 1]) * (2.0 if course_goal >= 3 else 1.0)
+		time_left = float(BAG_TIMES[clampi(course_tier, 1, 3) - 1]) * (2.0 if course_goal >= 3 else 1.0)
 	_used_words.clear()
 	_decor.clear()
 	_ambient.clear()

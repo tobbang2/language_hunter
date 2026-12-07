@@ -51,10 +51,9 @@ const FONT_S := 12
 const FONT_L := 24
 const RETURN_SIZE := Vector2(90, 30)
 const TOOL_SIZE := Vector2(160, 32)
-const TOOL_NAMES := {"harpoon": "버블 작살", "net": "무지개 뜰채", "bugnet": "잠자리채", "bow": "요정 활"}
 const PANEL_SIZE := Vector2(560, 340)
 const TAB_SIZE := Vector2(132, 36)
-const TAB_NAMES := ["출항 준비", "단어 도감", "상점·친구"]
+const TAB_COUNT := 3                       # [출항 준비] [단어 도감] [상점·친구]
 const PAGE_Y := 54                         # 탭 아래 내용 영역 시작
 const DEX_CARD := Vector2(124, 100)
 # 상점
@@ -63,21 +62,76 @@ const COSTUME_CARD := Vector2(104, 120)
 # 인형놀이 쇼케이스 옷장 (상점·친구 탭)
 const SHOP_LEFT_W := 196
 const MANNEQUIN := 128
-const SHOP_CATS := ["친구", "머리", "얼굴", "의상", "장식", "장비"]
+const SHOP_CAT_COUNT := 6                  # 친구·머리·얼굴·의상·장식·장비 (이름은 UI_TEXT "cat.N")
 const SHOP_CAT_SLOTS := ["", "hat", "face", "outfit", "back", ""]
 const CAT_TAB := Vector2(52, 30)
-const CHAR_NAMES := {"cat": "고양이", "rabbit": "토끼", "otter": "수달", "koala": "코알라", "bear": "곰"}
-const EQUIP_INFO := [
-	# [type, 이름]
-	["harpoon", "버블 작살"], ["net", "무지개 뜰채"], ["fins", "터보 오리발"],
-	["forest_bag", "활동 가방"], ["forest_net", "잠자리채"], ["forest_bow", "요정 활"], ["forest_shoes", "운동화"],
-]
-## 숲 전용 장비 레벨별 이름 (Lv.1~3)
+## 상점 [장비] 카드 순서 (바다 3종 / 숲 3종 — 숲 가방은 메인 난이도 버튼으로 옮겼다)
+const EQUIP_TYPES := ["harpoon", "net", "fins", "forest_net", "forest_bow", "forest_shoes"]
+## 숲 전용 장비 레벨별 이름 (Lv.1~3) — [한국어, English]
 const FOREST_GEAR_NAMES := {
-	"forest_bag": ["가벼운 힙색", "숲속 탐험 백팩", "대형 캠핑 배낭"],
-	"forest_net": ["작은 잠자리채", "큰 잠자리채", "무지개 잠자리채"],
-	"forest_bow": ["나무 활", "나뭇잎 활", "별빛 요정 활"],
-	"forest_shoes": ["편한 운동화", "날개 운동화", "번개 부츠"],
+	"forest_net": [["작은 잠자리채", "큰 잠자리채", "무지개 잠자리채"], ["Bug Net", "Big Bug Net", "Rainbow Bug Net"]],
+	"forest_bow": [["나무 활", "나뭇잎 활", "별빛 요정 활"], ["Fairy Bow", "Leaf Fairy Bow", "Starry Fairy Bow"]],
+	"forest_shoes": [["편한 운동화", "날개 운동화", "번개 부츠"], ["Sneakers", "Winged Sneakers", "Lightning Boots"]],
+}
+## 코스튬·테마 세트 영어 이름 (한국어는 SaveManager 카탈로그의 name)
+const COSTUME_EN := {
+	"none": "Basic Helmet", "crown": "Gold Crown", "explorer_hat": "Explorer Hat", "gat": "Korean Gat",
+	"goggles": "Star Goggles", "heart_glasses": "Heart Shades", "blush": "Sparkle Blush",
+	"scarf": "Hero Scarf", "turtle_shell": "Turtle Shell", "angel_wings": "Angel Wings", "hanbok_vest": "Hanbok Vest",
+	"orange_mushroom": "Orange Mushroom Cap", "pink_bean": "Pink Bean Hood", "yeti": "Yeti Hat",
+	"danjin_jar": "Danjin Pot", "warrior_band": "Warrior Headband", "mage_hat": "Witch Hat",
+	"mage_cape": "Witch Cape", "snail_shell": "Snail Shell", "gunner_goggles": "Gunner Goggles",
+	"green_mushroom": "Green Mushroom Cap", "slime_hat": "Slime Hat", "fairy_tunic": "Forest Tunic",
+	"fairy_wings": "Fairy Wings",
+}
+const SET_EN := {"joseon_scholar": "Joseon Scholar", "ocean_hero": "Ocean Hero", "royal_angel": "Royal Angel", "archmage": "Archmage"}
+## UI 문구 사전: key → [한국어, English]. 캠프의 [한국어]/[English] 스위치(학습 언어)를 따라 즉시 바뀐다.
+## 영어는 미국 어린이 게임 말투로 짧고 신나게.
+const UI_TEXT := {
+	"title": ["바다·숲 낱말 탐험", "Ocean & Forest Word Quest"],
+	"tab.0": ["출항 준비", "Get Ready"], "tab.1": ["단어 도감", "Stickers"], "tab.2": ["상점·친구", "Shop & Gear"],
+	"tab.dex": ["도감 %d/%d", "Stickers %d/%d"],
+	"cat.0": ["친구", "Friends"], "cat.1": ["머리", "Hats"], "cat.2": ["얼굴", "Faces"],
+	"cat.3": ["의상", "Outfits"], "cat.4": ["장식", "Extras"], "cat.5": ["장비", "Gear"],
+	"char.cat": ["고양이", "Cat"], "char.rabbit": ["토끼", "Bunny"], "char.otter": ["수달", "Otter"],
+	"char.koala": ["코알라", "Koala"], "char.bear": ["곰", "Bear"],
+	"equip.harpoon": ["버블 작살", "Bubble Harpoon"], "equip.net": ["무지개 뜰채", "Rainbow Net"],
+	"equip.fins": ["터보 오리발", "Turbo Flippers"],
+	"tool.harpoon": ["버블 작살", "Harpoon"], "tool.net": ["무지개 뜰채", "Net"],
+	"tool.bugnet": ["잠자리채", "Bug Net"], "tool.bow": ["요정 활", "Fairy Bow"],
+	"desc.harpoon": ["해파리 사거리 %d", "Jelly Range %d"], "desc.net": ["조개 사거리 %d", "Clam Range %d"],
+	"desc.fins": ["헤엄 속도 ×%.1f", "Swim ×%.1f"], "desc.forest_net": ["포획 반경 %d", "Net Reach %d"],
+	"desc.forest_bow": ["활 사거리 %d", "Bow Range %d"], "desc.forest_shoes": ["걷기 속도 ×%.1f", "Walk ×%.1f"],
+	"desc.max": [" (최고)", " (Max)"],
+	"btn.max": ["MAX", "Max"], "btn.equipped": ["착용 중", "Equipped"], "btn.owned": ["착용하기", "Owned"],
+	"btn.undress": ["모두 벗기", "Take Off"], "btn.buddy_on": ["함께하는 중", "Buddy!"], "btn.buddy": ["함께하기", "Choose"],
+	"btn.price": ["%s %d개", "Buy %d"], "set.done": ["완성!", "Done!"],
+	"cur.ocean": ["진주", "Pearls"], "cur.forest": ["도토리", "Acorns"], "wallet": ["보유 %s: %d개", "%s: %d"],
+	"treasure.ocean": ["보물 발견! 진주 +%d", "Ocean Treasure! Pearl +%d"],
+	"treasure.forest": ["숲속 보물 발견! 도토리 +%d", "Forest Treasure! Acorn +%d"],
+	"word.done": ["%s 완성!", "Awesome! %s!"], "word.new": ["새 스티커 도감 등록!", "New Sticker Unlocked!"],
+	"word.no": ["단어 %d/%d", "Word %d/%d"],
+	"finish": ["탐험 완료!", "Quest Clear!"], "finish.bonus": ["새 단어 발견 보너스 +%d개!", "New Word Bonus +%d!"],
+	"finish.ocean": ["보트로 돌아가기 (+진주 %d개)", "Back to Boat (+%d Pearls)"],
+	"finish.forest": ["캠프로 돌아가기 (+도토리 %d개)", "Back to Camp (+%d Acorns)"],
+	"time_up": ["시간이 다 됐어요!\n캠프로 돌아가요", "Time's up!\nBack to camp!"],
+	"return": ["보트 복귀", "Go Back"],
+	"set.bonus": ["테마 세트 완성! (%s)\n보너스 %s +%d개!", "Set Complete! (%s)\nBonus %s +%d!"],
+	"start": ["탐험 출발!", "Start\nAdventure!"],
+	"world.ocean": ["푸른 바다", "Blue Ocean"], "world.forest": ["초록 숲", "Green Forest"],
+	"album.ocean": ["바다 도감 %d/%d", "Ocean %d/%d"], "album.forest": ["숲 도감 %d/%d", "Forest %d/%d"],
+	"trip.1": ["짧은 탐험", "Quick Trip"], "trip.2": ["긴 탐험", "Long Trip"],
+	"trip_sub.1": ["단어 1개", "1 Word"], "trip_sub.2": ["단어 3개", "3 Words"],
+	"diff.ocean.1": ["싱글탱크", "Single Tank"], "diff.ocean.2": ["더블탱크", "Double Tank"],
+	"diff.ocean.3": ["대형탱크", "Mega Tank"], "diff.forest.1": ["가벼운 힙색", "Hip Pack"],
+	"diff.forest.2": ["탐험 백팩", "Backpack"], "diff.forest.3": ["대형 배낭", "Big Pack"],
+	"diff_sub.1": ["한 글자", "Up to 3 letters"], "diff_sub.2": ["두 글자", "4-5 letters"],
+	"diff_sub.3": ["세 글자·받침", "6+ letters"],
+	"dex.all": ["도감", "Word Sticker Album"], "dex.theme.": ["전체", "All"], "dex.theme.ocean": ["바다", "Ocean"],
+	"dex.theme.forest": ["숲", "Forest"], "dex.tier.1": ["1단계 · 한 글자", "Level 1 · Up to 3 letters"],
+	"dex.tier.2": ["2단계 · 두 글자", "Level 2 · 4-5 letters"], "dex.tier.3": ["3단계 · 세 글자·받침", "Level 3 · 6+ letters"],
+	"voice.ko": ["한글 발음", "Korean Voice"], "voice.en": ["영어 발음", "English Voice"],
+	"dex.locked": ["바다에서 단어를 잡아보세요!", "Catch words to unlock!"],
 }
 ## 코스튬 카탈로그 등 저장 상수는 스크립트를 preload 해서 읽는다 (Autoload 전역 이름 없이도 컴파일됨)
 const SAVE_SCRIPT := preload("res://scripts/save_manager.gd")
@@ -85,10 +139,8 @@ const C_BTN_BLUE := Color("4a90d9")
 const C_BTN_GRAY := Color("8a8f98")
 const CARD_SIZE := Vector2(170, 140)
 const TIER_SIZE := Vector2(146, 34)
-const TIER_INFO := [[1, "1단계: 한 글자"], [2, "2단계: 두 글자"], [3, "3단계: 세 글자·받침"]]
-const TIER_INFO_EN := [[1, "1단계: 3자 이하"], [2, "2단계: 4~5자"], [3, "3단계: 6자 이상"]]
-const LANG_BTN := Vector2(108, 32)       # 캠프 [한글 탐험] / [영어 탐험] 전환 스위치 한 칸
-const LANG_INFO := [["ko", "한글 탐험"], ["en", "영어 탐험"]]
+const LANG_BTN := Vector2(108, 32)       # 캠프 [🇰🇷 한국어] / [🇺🇸 English] 전환 스위치 한 칸 (학습 언어 + UI 언어)
+const LANG_INFO := [["ko", "한국어"], ["en", "English"]]
 const C_GOLD := Color("ffc83a")
 # 단어 조립 패널
 const SLOT := 48
@@ -110,14 +162,10 @@ const SECRET_TAPS := 5          # 진주 아이콘 연속 터치 횟수 → 테�
 const SECRET_GAP := 0.6         # 연속으로 보는 최대 간격(초)
 const SECRET_PEARLS := 10
 const WORLD_CARD := Vector2(180, 78)     # 캠프 테마 선택 카드 (바다 / 숲) — 누르면 캠프 거점이 바로 바뀐다
-const WORLD_INFO := [["ocean", "푸른 바다", "바다 도감"], ["forest", "초록 숲", "숲 도감"]]
+const WORLD_IDS := ["ocean", "forest"]
 const START_BTN := Vector2(164, 78)      # [탐험 출발!]
 const SOUND_BAR := Vector2(230, 52)      # BGM 볼륨 바 (음표 버튼을 누르면 열린다)
-const CARD_INFO := [
-	# [탱크 수, 이름, 설명]
-	[1, "싱글 탱크", "1단어 짧은 탐험"],
-	[2, "더블 탱크", "3단어 긴 탐험"],
-]
+const CARD_TANKS := [1, 2]               # 탐험 길이 카드: 탱크 수 1 = 1단어 / 2 = 3단어 (이름은 UI_TEXT "trip.N")
 
 @export var diver_path: NodePath = ^"../CatDiver"
 @export var world_path: NodePath = ^"../OceanWorld"
@@ -148,6 +196,8 @@ var _tool_kind := ""                    # 마지막으로 쓴 도구 ("" = 아�
 var _tool_pop: Tween
 var _tier := 2                          # 출항 때 고른 학습 단계 (기본 2단계)
 var _tier_btns: Array[Button] = []
+var _diff_icons := {}                   # "ocean1".."forest3" → 16x16 난이도 아이콘 (탱크 / 가방)
+var _loc_labels: Array = []             # [Label, key] — 언어가 바뀌면 tr_ui(key) 로 다시 쓴다
 var _pearl_tex: ImageTexture
 var _acorn_tex: ImageTexture            # 숲 재화 아이콘
 var _progress_text := ""                # "단어 N / M" (숲은 뒤에 남은 시간)
@@ -189,6 +239,9 @@ var _shop_cat := 1                      # 옷장 카테고리 (기본 [머리])
 var _cat_tabs: Array[Button] = []
 var _cat_grids: Array[Control] = []
 var _shop_scroll: ScrollContainer
+var _undress_btn: Button
+var _title_plate: Control               # 게임 타이틀 목재 명판 (글자 길이에 맞춰 폭 조절)
+var _title_label: Label
 var _mannequin: Button
 var _mq_flash := 0.0
 var _shop_chars := {}                   # char_id → {card, btn}
@@ -248,7 +301,7 @@ func _ready() -> void:
 		_world.course_completed.connect(_on_course_completed)
 		_world.pal_tapped.connect(func(_id: String) -> void: _sfx_pop.play())
 		_world.treasure_found.connect(func(n: int) -> void:
-			_show_banner(("숲속 보물 발견! 도토리 +%d" if _is_forest_theme() else "보물 발견! 진주 +%d") % n, FONT_L)
+			_show_banner(tr_ui("treasure." + _theme_id()) % n, FONT_L)
 			_refresh_word_panel())
 		_world.time_up.connect(_on_time_up)
 	if _save:
@@ -285,7 +338,9 @@ func _process(delta: float) -> void:
 		_biome = b
 		_tanks = t
 		var th := OceanWorld.current_theme
-		_badge_label.text = ("%s · %s" % [th.theme_short_ko, biome.name]) if th.theme_id == "ocean" else th.theme_short_ko
+		var en := _ui_en()
+		var short := th.theme_short_en if en else th.theme_short_ko
+		_badge_label.text = ("%s · %s" % [short, biome.name_en if en else biome.name]) if th.theme_id == "ocean" else short
 		_layout_badge()
 		for card in _cards:
 			card.queue_redraw()
@@ -642,9 +697,9 @@ func _build_return_button() -> void:
 	_return_btn.position = Vector2(_screen_size().x - MARGIN - MAP_SIZE, MARGIN + MAP_SIZE + 6)
 	_return_btn.draw.connect(_draw_return_button)
 	_return_btn.pressed.connect(_on_return_pressed)
-	var lb := _make_label("보트 복귀", FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
+	var lb := _make_label("", FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
 	lb.size = RETURN_SIZE
-	_return_btn.add_child(lb)
+	_return_btn.add_child(_loc(lb, "return"))
 	_root.add_child(_return_btn)
 
 
@@ -688,7 +743,7 @@ func _refresh_tool_label() -> void:
 	if _tool_kind == "":
 		return
 	var lv := _diver.tool_level(_tool_kind) if _diver else 1
-	_tool_label.text = "%s Lv.%d" % [TOOL_NAMES.get(_tool_kind, ""), lv]
+	_tool_label.text = "%s Lv.%d" % [tr_ui("tool." + _tool_kind), lv]
 
 
 func _draw_tool_badge() -> void:
@@ -753,7 +808,7 @@ func _on_round_started(round_data: Dictionary, word_no: int, goal: int) -> void:
 		lb.size = Vector2(_slot_size, _slot_size)
 		_word_panel.add_child(lb)
 		_slot_labels.append(lb)
-	_progress_text = "단어 %d/%d" % [word_no, goal]
+	_progress_text = tr_ui("word.no") % [word_no, goal]
 	_progress_label.text = _progress_text
 	_progress_label.add_theme_color_override("font_color", Color("fff3d6"))
 	_word_panel.visible = _diving_ui
@@ -927,9 +982,9 @@ func _on_word_completed(word: String, _word_no: int, _goal: int) -> void:
 	if _world:
 		word = str(_world.current_round.get("display", word))     # 영어 탐험이면 영어 철자
 	if _world and _world.last_word_was_new:
-		_show_banner("%s 완성!\n새 스티커 도감 등록!" % word, FONT_L)
+		_show_banner((tr_ui("word.done") % word) + "\n" + tr_ui("word.new"), FONT_L)
 	else:
-		_show_banner("%s 완성!" % word, 48)
+		_show_banner(tr_ui("word.done") % word, 48)
 
 
 ## 화면 가운데 위쪽 목재 축하 배너 (뿅 커졌다가 1.2초 뒤 사라짐)
@@ -963,10 +1018,10 @@ func _build_finish_button() -> void:
 	_finish_btn.pivot_offset = FINISH_SIZE * 0.5
 	_finish_btn.draw.connect(_draw_finish_button)
 	_finish_btn.pressed.connect(_on_finish_pressed)
-	var top := _make_label("탐험 완료!", FONT_L, Color.WHITE, Color("5a3a0a"), 6)
+	var top := _make_label("", FONT_L, Color.WHITE, Color("5a3a0a"), 6)
 	top.position = Vector2(0, 6)
 	top.size = Vector2(FINISH_SIZE.x, 30)
-	_finish_btn.add_child(top)
+	_finish_btn.add_child(_loc(top, "finish"))
 	_finish_sub = _make_label("", FONT_S, Color("4a2a06"), Color(1, 1, 1, 0.5), 2)
 	_finish_sub.position = Vector2(0, 38)
 	_finish_sub.size = Vector2(FINISH_SIZE.x, 20)
@@ -980,9 +1035,9 @@ func _build_finish_button() -> void:
 
 
 func _on_course_completed(reward: int, bonus: int = 0) -> void:
-	_finish_bonus.text = "새 단어 발견 보너스 +%d개!" % bonus if bonus > 0 else ""
+	_finish_bonus.text = tr_ui("finish.bonus") % bonus if bonus > 0 else ""
 	_word_panel.visible = false
-	_finish_sub.text = ("캠프로 돌아가기 (+도토리 %d개)" if _is_forest_theme() else "보트로 돌아가기 (+진주 %d개)") % reward
+	_finish_sub.text = tr_ui("finish." + _theme_id()) % reward
 	_finish_btn.visible = _diving_ui
 
 
@@ -1006,7 +1061,7 @@ func _draw_finish_button() -> void:
 
 ## 숲 탐험 제한 시간 끝: 안내 배너 뒤 캠프로 돌아간다 (모은 보물 도토리는 정산된다)
 func _on_time_up() -> void:
-	_show_banner("시간이 다 됐어요!\n캠프로 돌아가요", FONT_L)
+	_show_banner(tr_ui("time_up"), FONT_L)
 	await get_tree().create_timer(1.6).timeout
 	if _diving_ui and _diver and _diver.is_diving:
 		_on_return_pressed()
@@ -1022,7 +1077,12 @@ func _cur_tex() -> ImageTexture:
 
 
 func _cur_name() -> String:
-	return "도토리" if _is_forest_theme() else "진주"
+	return tr_ui("cur." + _theme_id())
+
+
+## 가격 버튼 문구: "진주 3개" / "Buy 3"
+func _price_text(n: int) -> String:
+	return tr_ui("btn.price") % n if _ui_en() else tr_ui("btn.price") % [_cur_name(), n]
 
 
 func _theme_id() -> String:
@@ -1054,15 +1114,15 @@ func _build_camp() -> void:
 	_camp.add_child(_camp_panel)
 
 	# 탭 버튼 3개
-	for i in TAB_NAMES.size():
+	for i in TAB_COUNT:
 		var tb := _make_button(TAB_SIZE)
 		tb.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 		tb.position = Vector2(12 + i * (TAB_SIZE.x + 6), 8)
 		tb.draw.connect(_draw_tab.bind(tb, i))
 		tb.pressed.connect(_set_tab.bind(i))
-		var lb := _make_label(TAB_NAMES[i], FONT_L, Color("fff3d6"), C_WOOD_EDGE, 5)
+		var lb := _make_label("", FONT_L, Color("fff3d6"), C_WOOD_EDGE, 5)
 		lb.size = TAB_SIZE
-		tb.add_child(lb)
+		tb.add_child(_loc(lb, "tab.%d" % i))
 		_camp_panel.add_child(tb)
 		_tab_btns.append(tb)
 
@@ -1079,7 +1139,7 @@ func _build_camp() -> void:
 	secret.pressed.connect(_on_secret_pearl_tap)
 	_camp_panel.add_child(secret)
 
-	for i in TAB_NAMES.size():
+	for i in TAB_COUNT:
 		var page := Control.new()
 		page.position = Vector2(0, PAGE_Y)
 		page.size = Vector2(PANEL_SIZE.x, PANEL_SIZE.y - PAGE_Y)
@@ -1089,6 +1149,18 @@ func _build_camp() -> void:
 	_build_launch_page(_pages[0])
 	_build_dex_page(_pages[1])
 	_build_shop_page(_pages[2])
+	# 게임 타이틀 (패널 위 왼쪽 — 오른쪽에는 언어 스위치)
+	_title_plate = Control.new()
+	_title_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_plate.position = Vector2(_camp_panel.position.x, _camp_panel.position.y - LANG_BTN.y - 6)
+	_title_plate.draw.connect(func() -> void:
+		_draw_wood_panel(_title_plate, Rect2i(Vector2i.ZERO, Vector2i(_title_plate.size))))
+	_camp.add_child(_title_plate)
+	_title_label = _make_label("", FONT_L, Color("fff27a"), C_WOOD_EDGE, 6)
+	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_title_label.position = Vector2(8, 0)
+	_title_label.size = Vector2(PANEL_SIZE.x - LANG_BTN.x * 2 - 28, LANG_BTN.y)
+	_title_plate.add_child(_loc(_title_label, "title"))
 	_build_lang_switch()
 	_set_tab(0)
 
@@ -1124,17 +1196,76 @@ func _on_lang_pressed(lang: String) -> void:
 	_refresh_lang_ui()
 
 
-## 스위치·단계 버튼 문구·도감 발음 기본값을 지금 학습 언어에 맞춘다
+## 스위치·도감 발음 기본값·화면 전체 UI 문구를 지금 학습 언어에 맞춘다
 func _refresh_lang_ui() -> void:
 	var lang := _learning_lang()
 	for k in _lang_btns:
 		var b: Button = _lang_btns[k]
 		(b.get_child(0) as Label).add_theme_color_override("font_color", Color("fff27a") if k == lang else Color("fff3d6"))
 		b.queue_redraw()
-	var info: Array = TIER_INFO_EN if lang == "en" else TIER_INFO
-	for i in mini(_tier_btns.size(), info.size()):
-		(_tier_btns[i].get_child(0) as Label).text = info[i][1]
 	_set_dex_lang(lang)
+	_apply_ui_lang()
+
+
+func _ui_en() -> bool:
+	return _learning_lang() == "en"
+
+
+## UI 문구 사전 조회: 영어 모드면 English, 아니면 한국어 (없는 key 는 그대로)
+func tr_ui(key: String) -> String:
+	var e: Array = UI_TEXT.get(key, [key, key])
+	return str(e[1] if _ui_en() else e[0])
+
+
+## 고정 문구 Label 을 등록해 언어 전환 때 자동으로 다시 쓴다 (size 를 먼저 정해 둘 것)
+func _loc(lb: Label, key: String) -> Label:
+	lb.set_meta("fit_w", lb.size.x)
+	_loc_labels.append([lb, key])
+	_set_fit_text(lb, tr_ui(key))
+	return lb
+
+
+## 글자가 칸보다 넓으면 12px 로 줄인다 (Galmuri 도트 폰트는 12·24px 에서만 또렷)
+func _set_fit_text(lb: Label, text: String) -> void:
+	if not lb.has_meta("base_font"):
+		lb.set_meta("base_font", lb.get_theme_font_size("font_size"))
+		lb.set_meta("fit_w", lb.get_meta("fit_w", lb.size.x))
+	var base := int(lb.get_meta("base_font"))
+	var fit_w := float(lb.get_meta("fit_w"))
+	lb.text = text
+	lb.add_theme_font_size_override("font_size", base)
+	if base > FONT_S and _text_w(lb) > fit_w:
+		lb.add_theme_font_size_override("font_size", FONT_S)
+	lb.size = Vector2(fit_w, lb.size.y)
+
+
+## 언어 전환: 등록된 고정 문구 + 상점·도감·난이도 버튼 등 동적 문구를 모두 다시 쓴다
+func _apply_ui_lang() -> void:
+	for e: Array in _loc_labels:
+		_set_fit_text(e[0], tr_ui(e[1]))
+	_biome = -1                                              # 바이옴 뱃지 이름 다시 쓰기
+	if _title_plate:
+		_title_plate.size = Vector2(ceilf(_text_w(_title_label)) + 20, LANG_BTN.y)
+		_title_plate.queue_redraw()
+	_layout_cat_tabs()
+	_refresh_diff_buttons()
+	for id: String in _shop_costume:
+		_set_costume_name(id)
+	if _progress_label and _world and not _world.current_round.is_empty():
+		_progress_text = tr_ui("word.no") % [_world.words_done + 1, _world.course_goal]
+	_refresh_pearl_label()
+	_refresh_shop()
+	_refresh_dex()
+
+
+## 메인 난이도 버튼 3개: 바다 = 싱글/더블/대형 탱크, 숲 = 힙색/백팩/대형 배낭 (맵 크기·단어 길이 단계는 그대로)
+func _refresh_diff_buttons() -> void:
+	var th := _theme_id()
+	for i in _tier_btns.size():
+		var t := i + 1
+		var lb: Label = _tier_btns[i].get_child(0)
+		lb.text = "%s\n%s" % [tr_ui("diff.%s.%d" % [th, t]), tr_ui("diff_sub.%d" % t)]
+		_tier_btns[i].queue_redraw()
 
 
 func _draw_lang_switch(b: Button, lang: String) -> void:
@@ -1167,58 +1298,60 @@ func _draw_lang_switch(b: Button, lang: String) -> void:
 			_px(b, fx + p.x, fy + p.y, 1, 1, Color.WHITE)
 
 
-## [출항 준비]: 학습 단계 3버튼 + 탱크 카드 2장 + 잠수 시작
+## [출항 준비]: 난이도 3버튼(탱크/가방) + 탐험 길이 카드 2장 + 잠수 시작
 func _build_launch_page(page: Control) -> void:
 	var tier_x0 := roundf((PANEL_SIZE.x - (TIER_SIZE.x * 3 + 12)) * 0.5)
-	for i in TIER_INFO.size():
-		var info: Array = TIER_INFO[i]
-		var t: int = info[0]
+	var df := PixelArtFactory.new()
+	for th: String in WORLD_IDS:
+		for t in range(1, 4):
+			_diff_icons["%s%d" % [th, t]] = df.create_difficulty_icon(th, t)
+	for i in 3:
+		var t := i + 1
 		var b := _make_button(TIER_SIZE)
 		b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 		b.position = Vector2(tier_x0 + i * (TIER_SIZE.x + 6), 2)
 		b.draw.connect(_draw_tier_button.bind(b, t))
 		b.pressed.connect(_on_tier_pressed.bind(t))
-		var lb := _make_label(info[1], FONT_S, C_TEXT_DARK, Color(1, 1, 1, 0), 0)
-		lb.size = TIER_SIZE
+		var lb := _make_label("", FONT_S, C_TEXT_DARK, Color(1, 1, 1, 0), 0)
+		lb.position = Vector2(24, 0)                         # 왼쪽 16x16 아이콘 자리
+		lb.size = Vector2(TIER_SIZE.x - 26, TIER_SIZE.y)
 		b.add_child(lb)
 		page.add_child(b)
 		_tier_btns.append(b)
 
 	var card_x0 := roundf((PANEL_SIZE.x - (CARD_SIZE.x * 2 + 20)) * 0.5)
-	for i in CARD_INFO.size():
-		var info: Array = CARD_INFO[i]
-		var n: int = info[0]
+	for i in CARD_TANKS.size():
+		var n: int = CARD_TANKS[i]
 		var card := _make_button(CARD_SIZE)
 		card.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS   # 닿는 즉시 반응
 		card.position = Vector2(card_x0 + i * (CARD_SIZE.x + 20), 46)
 		card.draw.connect(_draw_card.bind(card, n))
 		card.pressed.connect(_on_card_pressed.bind(n))
-		var name_lb := _make_label(info[1], FONT_L, C_TEXT_DARK, Color(1, 1, 1, 0.6), 3)
+		var name_lb := _make_label("", FONT_L, C_TEXT_DARK, Color(1, 1, 1, 0.6), 3)
 		name_lb.position = Vector2(0, 76)
 		name_lb.size = Vector2(CARD_SIZE.x, 30)
-		card.add_child(name_lb)
-		var sub_lb := _make_label(info[2], FONT_S, Color("7a4a22"), Color(1, 1, 1, 0), 0)
+		card.add_child(_loc(name_lb, "trip.%d" % n))
+		var sub_lb := _make_label("", FONT_S, Color("7a4a22"), Color(1, 1, 1, 0), 0)
 		sub_lb.position = Vector2(0, 110)
 		sub_lb.size = Vector2(CARD_SIZE.x, 20)
-		card.add_child(sub_lb)
+		card.add_child(_loc(sub_lb, "trip_sub.%d" % n))
 		page.add_child(card)
 		_cards.append(card)
 
 	var wf := PixelArtFactory.new()
 	var wx0 := roundf((PANEL_SIZE.x - (WORLD_CARD.x * 2 + START_BTN.x + 16)) * 0.5)
-	for i in WORLD_INFO.size():
-		var info: Array = WORLD_INFO[i]
-		var id: String = info[0]
+	for i in WORLD_IDS.size():
+		var id: String = WORLD_IDS[i]
 		_world_icons[id] = wf.create_world_icon_texture(id)
 		var wc := _make_button(WORLD_CARD)
 		wc.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 		wc.position = Vector2(wx0 + i * (WORLD_CARD.x + 8), page.size.y - WORLD_CARD.y - 8)
 		wc.draw.connect(_draw_world_card.bind(wc, id))
 		wc.pressed.connect(_on_world_pressed.bind(id))
-		var tl := _make_label(info[1], 20, Color.WHITE, C_GREEN_EDGE if id == "forest" else Color("0f3a66"), 5)
+		var tl := _make_label("", 20, Color.WHITE, C_GREEN_EDGE if id == "forest" else Color("0f3a66"), 5)
 		tl.position = Vector2(70, 12)
 		tl.size = Vector2(WORLD_CARD.x - 76, 28)
-		wc.add_child(tl)
+		wc.add_child(_loc(tl, "world." + id))
 		var sl := _make_label("", FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
 		sl.position = Vector2(70, 44)
 		sl.size = Vector2(WORLD_CARD.x - 76, 22)
@@ -1232,10 +1365,10 @@ func _build_launch_page(page: Control) -> void:
 	_start_btn.position = Vector2(wx0 + (WORLD_CARD.x + 8) * 2, page.size.y - START_BTN.y - 8)
 	_start_btn.draw.connect(_draw_start_button)
 	_start_btn.pressed.connect(_on_start_pressed)
-	var st := _make_label("탐험 출발!", 20, Color.WHITE, C_GREEN_EDGE, 5)
+	var st := _make_label("", 20, Color.WHITE, C_GREEN_EDGE, 5)
 	st.position = Vector2(46, 0)
 	st.size = Vector2(START_BTN.x - 50, START_BTN.y)
-	_start_btn.add_child(st)
+	_start_btn.add_child(_loc(st, "start"))
 	page.add_child(_start_btn)
 	_refresh_world_cards()
 
@@ -1253,7 +1386,7 @@ func _build_dex_page(page: Control) -> void:
 	_dex_count_label = _make_label("", FONT_L, Color("fff27a"), C_WOOD_EDGE, 5)
 	_dex_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_dex_count_label.position = Vector2(14, 0)
-	_dex_count_label.size = Vector2(190, 30)
+	_dex_count_label.size = Vector2(290, 30)
 	page.add_child(_dex_count_label)
 	for i in 2:
 		var lang: String = ["ko", "en"][i]
@@ -1262,9 +1395,9 @@ func _build_dex_page(page: Control) -> void:
 		tb.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 		tb.draw.connect(_draw_lang_toggle.bind(tb, lang))
 		tb.pressed.connect(_set_dex_lang.bind(lang))
-		var lb := _make_label("한글 발음" if lang == "ko" else "영어 발음", FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
+		var lb := _make_label("", FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
 		lb.size = Vector2(116, 28)
-		tb.add_child(lb)
+		tb.add_child(_loc(lb, "voice." + lang))
 		page.add_child(tb)
 		_dex_lang_btns[lang] = tb
 	for i in 3:                                          # [전체] [바다] [숲] 카테고리 필터
@@ -1274,9 +1407,9 @@ func _build_dex_page(page: Control) -> void:
 		fb.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 		fb.draw.connect(_draw_theme_toggle.bind(fb, theme))
 		fb.pressed.connect(_set_dex_theme.bind(theme))
-		var fl := _make_label("[%s]" % WordDatabase.THEME_NAMES[theme], FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
+		var fl := _make_label("", FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
 		fl.size = Vector2(86, 26)
-		fb.add_child(fl)
+		fb.add_child(_loc(fl, "dex.theme." + theme))
 		page.add_child(fb)
 		_dex_theme_btns[theme] = fb
 	var scroll := ScrollContainer.new()
@@ -1326,7 +1459,7 @@ func _build_shop_page(page: Control) -> void:
 	_shop_tex["harpoon"] = f.create_harpoon_texture()
 	_shop_tex["net"] = f.create_net_texture()
 	_shop_tex["bugnet"] = f.create_butterfly_net_texture()
-	for k: String in ["bag", "bow", "shoes"]:
+	for k: String in ["bow", "shoes"]:
 		for lv in range(1, 4):
 			_shop_tex["%s%d" % [k, lv]] = f.create_forest_gear_texture(k, lv)
 	for id: String in SAVE_SCRIPT.COSTUME_ORDER:
@@ -1356,7 +1489,7 @@ func _build_shop_page(page: Control) -> void:
 	var undress := _shop_button(Vector2(roundf((SHOP_LEFT_W - 120) * 0.5), 140), Vector2(120, 26))
 	undress.pressed.connect(_on_undress_pressed)
 	stage.add_child(undress)
-	_set_shop_button(undress, "모두 벗기", "blue", false)
+	undress.set_meta("undress", true)                       # 문구는 _refresh_shop 이 언어에 맞춰 쓴다
 	for i in SAVE_SCRIPT.SET_ORDER.size():
 		var set_id: String = SAVE_SCRIPT.SET_ORDER[i]
 		var badge := Control.new()
@@ -1373,15 +1506,15 @@ func _build_shop_page(page: Control) -> void:
 	# ── 오른쪽: 카테고리 탭 + 아이템 그리드 ──
 	var rx := SHOP_LEFT_W + 14.0
 	var rw := PANEL_SIZE.x - rx - 12.0
-	for i in SHOP_CATS.size():
+	for i in SHOP_CAT_COUNT:
 		var tb := _make_button(CAT_TAB)
 		tb.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 		tb.position = Vector2(rx + i * (CAT_TAB.x + 4), 0)
 		tb.draw.connect(_draw_cat_tab.bind(tb, i))
 		tb.pressed.connect(_set_shop_category.bind(i))
-		var lb := _make_label(SHOP_CATS[i], FONT_L, Color("fff3d6"), C_WOOD_EDGE, 5)
+		var lb := _make_label("", FONT_L, Color("fff3d6"), C_WOOD_EDGE, 5)
 		lb.size = CAT_TAB
-		tb.add_child(lb)
+		tb.add_child(_loc(lb, "cat.%d" % i))
 		page.add_child(tb)
 		_cat_tabs.append(tb)
 	_shop_scroll = ScrollContainer.new()
@@ -1391,9 +1524,9 @@ func _build_shop_page(page: Control) -> void:
 	page.add_child(_shop_scroll)
 	var box := VBoxContainer.new()
 	_shop_scroll.add_child(box)
-	for i in SHOP_CATS.size():
+	for i in SHOP_CAT_COUNT:
 		var grid := GridContainer.new()
-		grid.columns = 2 if i == SHOP_CATS.size() - 1 else 3
+		grid.columns = 2 if i == SHOP_CAT_COUNT - 1 else 3
 		grid.add_theme_constant_override("h_separation", 6)
 		grid.add_theme_constant_override("v_separation", 6)
 		box.add_child(grid)
@@ -1402,8 +1535,8 @@ func _build_shop_page(page: Control) -> void:
 	for ch: String in SAVE_SCRIPT.CHARACTERS:
 		var card := _shop_card(COSTUME_CARD)
 		card.draw.connect(_draw_char_card.bind(card, ch))
-		card.add_child(_shop_label(CHAR_NAMES.get(ch, ch), FONT_S, C_TEXT_DARK,
-				Vector2(0, 68), Vector2(COSTUME_CARD.x, 18), HORIZONTAL_ALIGNMENT_CENTER))
+		card.add_child(_loc(_shop_label("", FONT_S, C_TEXT_DARK,
+				Vector2(0, 68), Vector2(COSTUME_CARD.x, 18), HORIZONTAL_ALIGNMENT_CENTER), "char." + ch))
 		var btn := _shop_button(Vector2(8, 90), Vector2(88, 24))
 		btn.pressed.connect(_on_char_pressed.bind(ch))
 		card.add_child(btn)
@@ -1417,23 +1550,20 @@ func _build_shop_page(page: Control) -> void:
 			continue
 		var card := _shop_card(COSTUME_CARD)
 		card.draw.connect(_draw_costume_card.bind(card, id))
-		# 긴 이름(마도학자 별빛망토 등)은 두 줄로 접어 카드 안에 담는다
-		var nm := _wrap_name(str(SAVE_SCRIPT.COSTUMES[id].name))
-		var two := nm.contains("\n")
-		var name_lb := _shop_label(nm, FONT_S, C_TEXT_DARK, Vector2(0, 57 if two else 68),
-				Vector2(COSTUME_CARD.x, 32 if two else 18), HORIZONTAL_ALIGNMENT_CENTER)
+		var name_lb := _shop_label("", FONT_S, C_TEXT_DARK, Vector2(0, 68),
+				Vector2(COSTUME_CARD.x, 18), HORIZONTAL_ALIGNMENT_CENTER)
 		card.add_child(name_lb)
 		var btn := _shop_button(Vector2(8, 90), Vector2(88, 24))
 		btn.pressed.connect(_on_costume_pressed.bind(id))
 		card.add_child(btn)
 		_cat_grids[cat].add_child(card)
-		_shop_costume[id] = {"card": card, "btn": btn, "btn_label": btn.get_child(0)}
+		_shop_costume[id] = {"card": card, "btn": btn, "btn_label": btn.get_child(0), "name": name_lb}
+		_set_costume_name(id)
 	# [장비]
-	for info in EQUIP_INFO:
-		var type: String = info[0]
+	for type: String in EQUIP_TYPES:
 		var card := _shop_card(EQUIP_CARD)
 		card.draw.connect(_draw_equip_card.bind(card, type))
-		var name_lb := _shop_label(info[1], FONT_S, C_TEXT_DARK, Vector2(8, 40), Vector2(144, 16), HORIZONTAL_ALIGNMENT_LEFT)
+		var name_lb := _shop_label("", FONT_S, C_TEXT_DARK, Vector2(8, 40), Vector2(144, 16), HORIZONTAL_ALIGNMENT_LEFT)
 		card.add_child(name_lb)
 		var lv := _shop_label("", FONT_L, Color("4a2a12"), Vector2(80, 6), Vector2(72, 30), HORIZONTAL_ALIGNMENT_RIGHT)
 		card.add_child(lv)
@@ -1442,9 +1572,29 @@ func _build_shop_page(page: Control) -> void:
 		var btn := _shop_button(Vector2(8, 78), Vector2(144, 28))
 		btn.pressed.connect(_on_upgrade_pressed.bind(type))
 		card.add_child(btn)
-		_cat_grids[SHOP_CATS.size() - 1].add_child(card)
+		_cat_grids[SHOP_CAT_COUNT - 1].add_child(card)
 		_shop_equip[type] = {"card": card, "btn": btn, "btn_label": btn.get_child(0), "lv": lv, "desc": desc, "name": name_lb}
 	_set_shop_category(_shop_cat)
+	_set_shop_button(undress, tr_ui("btn.undress"), "blue", false)
+	_undress_btn = undress
+
+
+## 코스튬 카드 이름 (언어별). 긴 이름은 두 줄로 접어 카드 안에 담는다.
+func _set_costume_name(id: String) -> void:
+	var lb: Label = _shop_costume[id].name
+	var nm := _wrap_name(_costume_name(id))
+	var two := nm.contains("\n")
+	lb.text = nm
+	lb.position = Vector2(0, 57 if two else 68)
+	lb.size = Vector2(COSTUME_CARD.x, 32 if two else 18)
+
+
+func _costume_name(id: String) -> String:
+	return str(COSTUME_EN.get(id, id)) if _ui_en() else str(SAVE_SCRIPT.COSTUMES[id].name)
+
+
+func _set_name(set_id: String) -> String:
+	return str(SET_EN.get(set_id, set_id)) if _ui_en() else str(SAVE_SCRIPT.THEME_SETS[set_id].name)
 
 
 func _set_shop_category(i: int) -> void:
@@ -1457,10 +1607,39 @@ func _set_shop_category(i: int) -> void:
 		tb.queue_redraw()
 
 
+## 옷장 카테고리 탭: 글자 폭에 맞춰 너비를 다시 잡는다 (영어 "Friends"·"Outfits" 가 52px 칸을 넘지 않게)
+func _layout_cat_tabs() -> void:
+	if _cat_tabs.is_empty():
+		return
+	var x := SHOP_LEFT_W + 14.0
+	for tb in _cat_tabs:
+		var lb: Label = tb.get_child(0)
+		var w := CAT_TAB.x
+		if _ui_en():                                         # 영어: 12px 로 통일하고 글자 폭 + 여백
+			lb.add_theme_font_size_override("font_size", FONT_S)
+			w = ceilf(_text_w(lb)) + 12.0
+		tb.size = Vector2(w, CAT_TAB.y)
+		tb.position.x = x
+		lb.size = tb.size
+		lb.set_meta("fit_w", w)
+		tb.queue_redraw()
+		x += w + 4.0
+
+
+## Label 글자의 실제 가로 폭 (지금 글꼴 크기 기준, 여러 줄이면 가장 긴 줄)
+func _text_w(lb: Label) -> float:
+	var font := lb.get_theme_font("font")
+	var fs := lb.get_theme_font_size("font_size")
+	var w := 0.0
+	for line in lb.text.split("\n"):
+		w = maxf(w, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+	return w
+
+
 func _draw_cat_tab(tb: Button, i: int) -> void:
 	var on := _shop_cat == i
-	var w := int(CAT_TAB.x)
-	var h := int(CAT_TAB.y)
+	var w := int(tb.size.x)
+	var h := int(tb.size.y)
 	if on:
 		_px(tb, -2, -2, w + 4, h + 4, C_GOLD)
 	_px(tb, 0, 0, w, h, C_WOOD_EDGE)
@@ -1578,9 +1757,9 @@ func _on_char_pressed(ch: String) -> void:
 func _on_sets_completed(set_ids: Array[String]) -> void:
 	var names: Array[String] = []
 	for sid in set_ids:
-		names.append(str(SAVE_SCRIPT.THEME_SETS[sid].name))
+		names.append(_set_name(sid))
 	_sfx_fanfare.play()
-	_show_banner("테마 세트 완성! (%s)\n보너스 %s +%d개!" % [", ".join(names), _cur_name(), SAVE_SCRIPT.SET_BONUS * set_ids.size()], FONT_L)
+	_show_banner(tr_ui("set.bonus") % [", ".join(names), _cur_name(), SAVE_SCRIPT.SET_BONUS * set_ids.size()], FONT_L)
 	_refresh_shop()
 
 
@@ -1601,7 +1780,7 @@ func _shop_card(sz: Vector2) -> Control:
 
 ## 8글자 넘는 이름은 가운데에 가장 가까운 띄어쓰기에서 두 줄로 나눈다.
 func _wrap_name(n: String) -> String:
-	if n.length() <= 7:
+	if n.length() <= (12 if _ui_en() else 7):
 		return n
 	var best := -1
 	for i in n.length():
@@ -1666,7 +1845,7 @@ func _draw_equip_card(card: Control, type: String) -> void:
 			card.draw_texture(_shop_tex["net"], Vector2(14, 8))
 		"forest_net":
 			card.draw_texture_rect(_shop_tex["bugnet"], Rect2(10, 2, 36, 36), false)
-		"forest_bag", "forest_bow", "forest_shoes":
+		"forest_bow", "forest_shoes":
 			var lv := int(_save.get_level(type)) if _save else 1
 			card.draw_texture_rect(_shop_tex["%s%d" % [type.trim_prefix("forest_"), lv]], Rect2(10, 2, 36, 36), false)
 		"fins":                                            # 노란 오리발 한 쌍
@@ -1704,7 +1883,6 @@ func _refresh_shop() -> void:
 	if _shop_equip.is_empty() or _save == null:
 		return
 	var pearls := int(_save.get_currency(_theme_id()))     # 지금 테마의 재화 (바다 진주 / 숲 도토리)
-	var cur := _cur_name()
 	var forest := _is_forest_theme()
 	for type: String in _shop_equip:
 		var e: Dictionary = _shop_equip[type]
@@ -1714,38 +1892,40 @@ func _refresh_shop() -> void:
 		var cost := int(_save.upgrade_cost(type))
 		(e.lv as Label).text = "Lv.%d" % lv
 		(e.desc as Label).text = _equip_desc(type, lv)
-		if is_forest_gear:
-			(e.name as Label).text = FOREST_GEAR_NAMES[type][lv - 1]
+		(e.name as Label).text = FOREST_GEAR_NAMES[type][1 if _ui_en() else 0][lv - 1] if is_forest_gear \
+				else tr_ui("equip." + type)
 		var btn: Button = e.btn
 		if cost < 0:
-			_set_shop_button(btn, "MAX", "gold", false)
+			_set_shop_button(btn, tr_ui("btn.max"), "gold", false)
 		else:
-			_set_shop_button(btn, "%s %d개 → Lv.%d" % [cur, cost, lv + 1], "green" if pearls >= cost else "gray", true)
+			_set_shop_button(btn, "%s → Lv.%d" % [_price_text(cost), lv + 1], "green" if pearls >= cost else "gray", true)
 		(e.card as Control).queue_redraw()
 	for id: String in _shop_costume:
 		var c: Dictionary = _shop_costume[id]
 		var btn: Button = c.btn
 		if id == "none":
-			_set_shop_button(btn, "착용 중" if _costume_worn(id) else "모두 벗기", "gold" if _costume_worn(id) else "blue", false)
+			_set_shop_button(btn, tr_ui("btn.equipped") if _costume_worn(id) else tr_ui("btn.undress"), "gold" if _costume_worn(id) else "blue", false)
 		elif _costume_worn(id):
-			_set_shop_button(btn, "착용 중", "gold", false)        # 한 번 더 누르면 그 부위만 벗는다
+			_set_shop_button(btn, tr_ui("btn.equipped"), "gold", false)        # 한 번 더 누르면 그 부위만 벗는다
 		elif bool(_save.has_costume(id)):
-			_set_shop_button(btn, "착용하기", "blue", false)
+			_set_shop_button(btn, tr_ui("btn.owned"), "blue", false)
 		else:
 			var price := int(SAVE_SCRIPT.COSTUMES[id].price)
-			_set_shop_button(btn, "%s %d개" % [cur, price], "green" if pearls >= price else "gray", true)
+			_set_shop_button(btn, _price_text(price), "green" if pearls >= price else "gray", true)
 		(c.card as Control).queue_redraw()
 	for ch: String in _shop_chars:
 		var on := _current_char() == ch
-		_set_shop_button(_shop_chars[ch].btn, "함께하는 중" if on else "함께하기", "gold" if on else "blue", false)
+		_set_shop_button(_shop_chars[ch].btn, tr_ui("btn.buddy_on") if on else tr_ui("btn.buddy"), "gold" if on else "blue", false)
 		(_shop_chars[ch].card as Control).queue_redraw()
 	for set_id: String in _set_badges:
 		var items: Array = SAVE_SCRIPT.THEME_SETS[set_id].items
 		var done := (_save.completed_sets as Array).has(set_id)
 		var lb: Label = _set_badges[set_id].label
-		lb.text = "%s  %s" % [SAVE_SCRIPT.THEME_SETS[set_id].name,
-				"완성!" if done else "%d/%d" % [int(_save.set_progress(set_id)), items.size()]]
+		lb.text = "%s  %s" % [_set_name(set_id),
+				tr_ui("set.done") if done else "%d/%d" % [int(_save.set_progress(set_id)), items.size()]]
 		(_set_badges[set_id].ctrl as Control).queue_redraw()
+	if _undress_btn:
+		_set_shop_button(_undress_btn, tr_ui("btn.undress"), "blue", false)
 	if _mannequin:
 		_mannequin.queue_redraw()
 	_refresh_tool_label()
@@ -1775,33 +1955,17 @@ func _set_shop_button(btn: Button, text: String, tone: String, pearl: bool) -> v
 
 
 func _equip_desc(type: String, lv: int) -> String:
-	var i := lv - 1
-	match type:
-		"harpoon":
-			return "해파리 사거리 %d → %d" % [CatDiver.HARPOON_RANGES[i], CatDiver.HARPOON_RANGES[i + 1]] if lv < 3 \
-					else "해파리 사거리 %d (최고)" % CatDiver.HARPOON_RANGES[i]
-		"net":
-			return "조개 사거리 %d → %d" % [CatDiver.NET_RANGES[i], CatDiver.NET_RANGES[i + 1]] if lv < 3 \
-					else "조개 사거리 %d (최고)" % CatDiver.NET_RANGES[i]
-		"fins":
-			return "헤엄 속도 ×%.1f → ×%.1f" % [CatDiver.FIN_SPEED_MULTS[i], CatDiver.FIN_SPEED_MULTS[i + 1]] if lv < 3 \
-					else "헤엄 속도 ×%.1f (최고)" % CatDiver.FIN_SPEED_MULTS[i]
-		"forest_bag":
-			return _stat_desc("탐험 시간 %d초", OceanWorld.BAG_TIMES, i)
-		"forest_net":
-			return _stat_desc("포획 반경 %d", CatDiver.FOREST_NET_RANGES, i)
-		"forest_bow":
-			return _stat_desc("활 사거리 %d", CatDiver.BOW_RANGES, i)
-		"forest_shoes":
-			return _stat_desc("걷기 속도 ×%.1f", CatDiver.SHOE_SPEED_MULTS, i)
-	return ""
+	var vals: Array = {"harpoon": CatDiver.HARPOON_RANGES, "net": CatDiver.NET_RANGES, "fins": CatDiver.FIN_SPEED_MULTS,
+		"forest_net": CatDiver.FOREST_NET_RANGES, "forest_bow": CatDiver.BOW_RANGES,
+		"forest_shoes": CatDiver.SHOE_SPEED_MULTS}.get(type, [])
+	return _stat_desc(tr_ui("desc." + type), vals, lv - 1) if not vals.is_empty() else ""
 
 
 ## "이름 값 → 다음 값" / 최고 단계면 "이름 값 (최고)". fmt 의 %d·%.1f 에 값을 넣는다.
 func _stat_desc(fmt: String, vals: Array, i: int) -> String:
 	if i + 1 < vals.size():
 		return (fmt % vals[i]) + " → " + (fmt.get_slice(" ", fmt.get_slice_count(" ") - 1) % vals[i + 1])
-	return (fmt % vals[i]) + " (최고)"
+	return (fmt % vals[i]) + tr_ui("desc.max")
 
 
 func _on_upgrade_pressed(type: String) -> void:
@@ -1897,7 +2061,7 @@ func _on_secret_pearl_tap() -> void:
 
 func _refresh_pearl_label() -> void:
 	if _pearl_label:
-		_pearl_label.text = "보유 %s: %d개" % [_cur_name(), int(_save.get_currency(_theme_id())) if _save else 0]
+		_pearl_label.text = tr_ui("wallet") % [_cur_name(), int(_save.get_currency(_theme_id())) if _save else 0]
 		_camp_panel.queue_redraw()
 
 
@@ -1917,30 +2081,32 @@ func _refresh_dex() -> void:
 			if _is_unlocked(w.word):
 				got += 1
 		total_got += got
-		(_dex_headers[tier] as Label).text = "%s   (%d / %d)" % [WordDatabase.TIER_NAMES[tier], got, words.size()]
+		(_dex_headers[tier] as Label).text = "%s   (%d / %d)" % [tr_ui("dex.tier.%d" % tier), got, words.size()]
 		(_dex_headers[tier] as Label).visible = not words.is_empty()
 		(_dex_grids[tier] as GridContainer).visible = not words.is_empty()
 	for word: String in _dex_cards:                # 선택한 테마의 카드만 보인다
 		(_dex_cards[word] as Button).visible = WordDatabase.matches_theme(WordDatabase.get_word(word), _dex_theme)
 	var total := WordDatabase.get_words(0, _dex_theme).size()
 	if _dex_count_label:
-		_dex_count_label.text = "%s %d / %d" % ["도감" if _dex_theme == "" else WordDatabase.THEME_NAMES[_dex_theme], total_got, total]
+		_set_fit_text(_dex_count_label, "%s %d / %d" % [tr_ui("dex.all") if _dex_theme == "" else tr_ui("dex.theme." + _dex_theme), total_got, total])
 	if _tab_btns.size() > 1:                       # 상단 탭에는 전체 수집 개수를 보여 준다
 		var all_got := 0
 		for w in WordDatabase.WORDS:
 			if _is_unlocked(w.word):
 				all_got += 1
-		(_tab_btns[1].get_child(0) as Label).text = "도감 %d/%d" % [all_got, WordDatabase.WORDS.size()]
+		_set_fit_text(_tab_btns[1].get_child(0) as Label, tr_ui("tab.dex") % [all_got, WordDatabase.WORDS.size()])
 	for word: String in _dex_cards:
 		var card: Button = _dex_cards[word]
 		var lb: Label = card.get_child(0)
 		var en: Label = card.get_child(1)
 		if _is_unlocked(word):
-			lb.text = word
+			var eng := WordDatabase.english_for(word)
+			var en_ui := _ui_en() and eng != ""                # 영어 UI: 큰 글자 = 영어 철자, 아래 줄 없음
+			lb.text = eng if en_ui else word
 			lb.position = Vector2(0, 56)
 			lb.size = Vector2(DEX_CARD.x, 28)
 			lb.add_theme_color_override("font_color", Color("0e3a4a"))
-			en.text = WordDatabase.english_for(word)
+			en.text = "" if en_ui else eng
 		else:
 			lb.text = "???"
 			lb.position = Vector2(0, 62)
@@ -2000,7 +2166,7 @@ func _on_dex_card_pressed(card: Button, word: String) -> void:
 		_dex_shake[word] = sh
 		for ang in [0.08, -0.08, 0.05, -0.05, 0.0]:
 			sh.tween_property(card, "rotation", ang, 0.06)
-		_show_banner("바다에서 단어를 잡아보세요!", FONT_L)
+		_show_banner(tr_ui("dex.locked"), FONT_L)
 		return
 	if _diver:
 		if _dex_lang == "en" and WordDatabase.english_for(word) != "":
@@ -2067,6 +2233,9 @@ func _draw_tier_button(b: Button, t: int) -> void:
 	_px(b, 0, dy, w, h, C_WOOD_EDGE)
 	_px(b, 1, 1 + dy, w - 2, h - 2, C_CARD_ON if selected else C_CARD)
 	_px(b, 1, h - 3 + dy, w - 2, 2, C_CARD_SHADE)
+	var icon: Texture2D = _diff_icons.get("%s%d" % [_theme_id(), t])
+	if icon:
+		b.draw_texture(icon, Vector2(6, ((h - 16) >> 1) + dy))
 	if not selected:
 		_px(b, 1, 1 + dy, w - 2, h - 2, Color(0.2, 0.1, 0.0, 0.12))
 
@@ -2091,6 +2260,12 @@ func _draw_card(card: Button, n: int) -> void:
 	_px(card, 1, h - 4 + dy, w - 2, 3, C_CARD_SHADE)
 	if not selected:
 		_px(card, 1, 1 + dy, w - 2, h - 2, Color(0.2, 0.1, 0.0, 0.12))   # 선택 안 된 카드는 살짝 어둡게
+	if _is_forest_theme():                                # 숲: 모을 단어 수만큼 도토리 (2배)
+		var k := OceanWorld.goal_for_tanks(n)
+		var ax := (w - (k * 32 + (k - 1) * 8)) >> 1
+		for i in k:
+			card.draw_texture_rect(_acorn_tex, Rect2(ax + i * 40, 24 + dy, 32, 32), false)
+		return
 	# 노란 산소통 그림 (3배 확대)
 	var sc := 3
 	var tank_w := 8 * sc
@@ -2124,15 +2299,14 @@ func _draw_world_card(card: Button, id: String) -> void:
 
 ## 도감 수집 현황 "바다 도감 X/Y" · "숲 도감 X/Y" (그 테마 + 공통 단어 기준)
 func _refresh_world_cards() -> void:
-	for info: Array in WORLD_INFO:
-		var id: String = info[0]
+	for id: String in WORLD_IDS:
 		var words := WordDatabase.get_words(0, id)
 		var got := 0
 		for w in words:
 			if _is_unlocked(w.word):
 				got += 1
 		if _world_subs.has(id):
-			(_world_subs[id] as Label).text = "%s %d/%d" % [info[2], got, words.size()]
+			(_world_subs[id] as Label).text = tr_ui("album." + id) % [got, words.size()]
 
 
 func _on_card_pressed(n: int) -> void:
@@ -2181,7 +2355,10 @@ func _apply_theme(theme: ThemeConfig) -> void:
 	_biome = -1                                              # 뱃지 이름 다시 쓰기
 	_refresh_pearl_label()                                   # 재화 표시·상점 장비를 테마에 맞게
 	_refresh_shop()
+	_refresh_diff_buttons()                                  # 난이도 버튼: 탱크 ↔ 가방
 	for card in _world_cards:
+		card.queue_redraw()
+	for card in _cards:
 		card.queue_redraw()
 
 
