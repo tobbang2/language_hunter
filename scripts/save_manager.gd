@@ -11,6 +11,10 @@ const DEFAULT_UPGRADES := {"harpoon": 1, "net": 1, "fins": 1}
 const MAX_UPGRADE_LEVEL := 3
 ## 다음 레벨로 올리는 비용 (도달 레벨 → 진주)
 const UPGRADE_COSTS := {2: 3, 3: 6}
+## 숲 전용 장비 (바다 장비와 별도 레벨·도토리로 강화). 저장 키 = "<type>_level"
+const FOREST_GEAR := ["forest_bag", "forest_net", "forest_bow", "forest_shoes"]
+## 테마 → 재화 종류 (바다 = 진주, 숲 = 도토리)
+const CURRENCY := {"ocean": "pearls", "forest": "acorns"}
 ## 코스튬 카탈로그 (id → 부위·이름·가격). 3부위(hat/face/outfit)를 동시에 겹쳐 입는다.
 ## "none" = 아무것도 안 입음 (처음부터 보유, 상점에서는 "기본 헬멧"으로 보여 모두 벗기기에 쓴다)
 const SLOTS := ["hat", "face", "outfit", "back"]
@@ -59,6 +63,7 @@ const CHARACTERS := ["cat", "rabbit", "otter", "koala", "bear"]
 const DEFAULT_EQUIPPED := {"hat": "none", "face": "none", "outfit": "none", "back": "none"}
 
 signal pearls_changed(total: int)
+signal acorns_changed(total: int)
 signal words_changed(unlocked: Array[String])
 signal upgrades_changed(levels: Dictionary)
 signal costume_changed(equipped: Dictionary, unlocked: Array[String])
@@ -69,6 +74,11 @@ signal sets_completed(set_ids: Array[String])
 
 var save_path := DEFAULT_PATH
 var total_pearls := 0
+var acorns: int = 0                           # 숲 전용 재화 (진주와 별도)
+var forest_bag_level := 1                     # 숲 장비 레벨 1~3 (바다 upgrade_levels 와 분리)
+var forest_net_level := 1
+var forest_bow_level := 1
+var forest_shoes_level := 1
 var unlocked_words: Array[String] = []        # 완성한 단어 (WordDatabase 에 있는 것만)
 var equipped_costumes: Dictionary = DEFAULT_EQUIPPED.duplicate()   # 부위 → 아이템 id ("none" = 비움)
 var selected_character := "cat"               # CHARACTERS 중 하나
@@ -98,6 +108,39 @@ func add_pearls(n: int) -> void:
 	pearls_changed.emit(total_pearls)
 
 
+func add_acorns(n: int) -> void:
+	if n <= 0:
+		return
+	acorns += n
+	save_data()
+	acorns_changed.emit(acorns)
+
+
+## 테마의 재화를 더한다 ("forest" = 도토리, 그 밖 = 진주)
+func add_currency(theme_id: String, n: int) -> void:
+	if theme_id == "forest":
+		add_acorns(n)
+	else:
+		add_pearls(n)
+
+
+func get_currency(theme_id: String) -> int:
+	return acorns if theme_id == "forest" else total_pearls
+
+
+## 테마의 재화를 쓴다. 모자라면 false.
+func spend_currency(theme_id: String, amount: int) -> bool:
+	if theme_id != "forest":
+		return spend_pearls(amount)
+	if amount < 0 or acorns < amount:
+		return false
+	if amount > 0:
+		acorns -= amount
+		save_data()
+		acorns_changed.emit(acorns)
+	return true
+
+
 ## 단어를 도감에 등록한다. 새로 등록됐으면 true.
 func unlock_word(word: String) -> bool:
 	if unlocked_words.has(word) or WordDatabase.get_word(word).is_empty():
@@ -124,22 +167,28 @@ func spend_pearls(amount: int) -> bool:
 
 
 func get_level(type: String) -> int:
+	if FOREST_GEAR.has(type):
+		return int(get(type + "_level"))
 	return int(upgrade_levels.get(type, 1))
 
 
 ## 다음 레벨 강화 비용. 최고 단계이거나 없는 장비면 -1.
 func upgrade_cost(type: String) -> int:
-	if not upgrade_levels.has(type) or get_level(type) >= MAX_UPGRADE_LEVEL:
+	if not (upgrade_levels.has(type) or FOREST_GEAR.has(type)) or get_level(type) >= MAX_UPGRADE_LEVEL:
 		return -1
 	return int(UPGRADE_COSTS[get_level(type) + 1])
 
 
-## 장비를 한 단계 강화한다 (진주 차감 + 즉시 저장). 성공하면 true.
+## 장비를 한 단계 강화한다 (바다 장비 = 진주, 숲 장비 = 도토리 차감 + 즉시 저장). 성공하면 true.
 func upgrade_equipment(type: String) -> bool:
 	var cost := upgrade_cost(type)
-	if cost < 0 or not spend_pearls(cost):
+	var forest := FOREST_GEAR.has(type)
+	if cost < 0 or not spend_currency("forest" if forest else "ocean", cost):
 		return false
-	upgrade_levels[type] = get_level(type) + 1
+	if forest:
+		set(type + "_level", get_level(type) + 1)
+	else:
+		upgrade_levels[type] = get_level(type) + 1
 	save_data()
 	upgrades_changed.emit(upgrade_levels)
 	return true
@@ -149,13 +198,13 @@ func has_costume(id: String) -> bool:
 	return unlocked_costumes.has(id)
 
 
-## 코스튬을 산다 (이미 있으면 그대로 true, 진주가 모자라면 false).
+## 코스튬을 산다 — 지금 캠프 테마의 재화(바다 진주 / 숲 도토리)로 (이미 있으면 true, 모자라면 false).
 func unlock_costume(id: String) -> bool:
 	if not COSTUMES.has(id):
 		return false
 	if has_costume(id):
 		return true
-	if not spend_pearls(int(COSTUMES[id].price)):
+	if not spend_currency(camp_theme, int(COSTUMES[id].price)):
 		return false
 	unlocked_costumes.append(id)
 	save_data()
@@ -176,9 +225,7 @@ func check_and_award_sets() -> Array[String]:
 			done.append(set_id)
 	if done.is_empty():
 		return done
-	total_pearls += SET_BONUS * done.size()
-	save_data()
-	pearls_changed.emit(total_pearls)
+	add_currency(camp_theme, SET_BONUS * done.size())    # 지금 테마의 재화로 보너스
 	sets_completed.emit(done)
 	return done
 
@@ -287,6 +334,11 @@ func save_data() -> bool:
 	var data := {
 		"version": SAVE_VERSION,
 		"total_pearls": total_pearls,
+		"acorns": acorns,
+		"forest_bag_level": forest_bag_level,
+		"forest_net_level": forest_net_level,
+		"forest_bow_level": forest_bow_level,
+		"forest_shoes_level": forest_shoes_level,
 		"unlocked_words": unlocked_words,
 		"equipped_costumes": equipped_costumes,
 		"selected_character": selected_character,
@@ -326,6 +378,9 @@ func load_data() -> void:
 		return
 	var d: Dictionary = parsed
 	total_pearls = maxi(0, int(d.get("total_pearls", 0)))
+	acorns = maxi(0, int(d.get("acorns", 0)))
+	for g: String in FOREST_GEAR:
+		set(g + "_level", clampi(int(d.get(g + "_level", 1)), 1, MAX_UPGRADE_LEVEL))
 	unlocked_words.clear()
 	var words: Variant = d.get("unlocked_words", [])
 	if words is Array:

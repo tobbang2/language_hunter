@@ -51,7 +51,7 @@ const FONT_S := 12
 const FONT_L := 24
 const RETURN_SIZE := Vector2(90, 30)
 const TOOL_SIZE := Vector2(160, 32)
-const TOOL_NAMES := {"harpoon": "버블 작살", "net": "무지개 뜰채", "bugnet": "잠자리채"}
+const TOOL_NAMES := {"harpoon": "버블 작살", "net": "무지개 뜰채", "bugnet": "잠자리채", "bow": "요정 활"}
 const PANEL_SIZE := Vector2(560, 340)
 const TAB_SIZE := Vector2(132, 36)
 const TAB_NAMES := ["출항 준비", "단어 도감", "상점·친구"]
@@ -70,7 +70,15 @@ const CHAR_NAMES := {"cat": "고양이", "rabbit": "토끼", "otter": "수달", 
 const EQUIP_INFO := [
 	# [type, 이름]
 	["harpoon", "버블 작살"], ["net", "무지개 뜰채"], ["fins", "터보 오리발"],
+	["forest_bag", "활동 가방"], ["forest_net", "잠자리채"], ["forest_bow", "요정 활"], ["forest_shoes", "운동화"],
 ]
+## 숲 전용 장비 레벨별 이름 (Lv.1~3)
+const FOREST_GEAR_NAMES := {
+	"forest_bag": ["가벼운 힙색", "숲속 탐험 백팩", "대형 캠핑 배낭"],
+	"forest_net": ["작은 잠자리채", "큰 잠자리채", "무지개 잠자리채"],
+	"forest_bow": ["나무 활", "나뭇잎 활", "별빛 요정 활"],
+	"forest_shoes": ["편한 운동화", "날개 운동화", "번개 부츠"],
+}
 ## 코스튬 카탈로그 등 저장 상수는 스크립트를 preload 해서 읽는다 (Autoload 전역 이름 없이도 컴파일됨)
 const SAVE_SCRIPT := preload("res://scripts/save_manager.gd")
 const C_BTN_BLUE := Color("4a90d9")
@@ -96,6 +104,7 @@ const C_SLOT_DONE_HI := Color("c9fff0")
 const C_SLOT_NOW := Color("1d3550")
 const C_SLOT_LATER := Color("1a2232")
 const C_SLOT_EDGE := Color("0f1622")
+const GUIDE_ALPHA := 0.38                # 아직 못 잡은 칸의 반투명 가이드 글자
 const FINISH_SIZE := Vector2(320, 80)
 const SECRET_TAPS := 5          # 진주 아이콘 연속 터치 횟수 → 테스트용 진주
 const SECRET_GAP := 0.6         # 연속으로 보는 최대 간격(초)
@@ -140,6 +149,8 @@ var _tool_pop: Tween
 var _tier := 2                          # 출항 때 고른 학습 단계 (기본 2단계)
 var _tier_btns: Array[Button] = []
 var _pearl_tex: ImageTexture
+var _acorn_tex: ImageTexture            # 숲 재화 아이콘
+var _progress_text := ""                # "단어 N / M" (숲은 뒤에 남은 시간)
 var _pearl_label: Label                 # 캠프 패널 "보유 진주: N개"
 var _tab_btns: Array[Button] = []
 var _pages: Array[Control] = []
@@ -209,6 +220,7 @@ func _ready() -> void:
 	_world = get_node_or_null(world_path) as OceanWorld
 	_save = get_node_or_null(^"/root/SaveManager")
 	_pearl_tex = PixelArtFactory.new().create_pearl_texture()
+	_acorn_tex = PixelArtFactory.new().create_acorn_texture()
 
 	# 화면 전체를 덮는 루트 — 입력은 통과시킨다
 	_root = Control.new()
@@ -236,12 +248,15 @@ func _ready() -> void:
 		_world.course_completed.connect(_on_course_completed)
 		_world.pal_tapped.connect(func(_id: String) -> void: _sfx_pop.play())
 		_world.treasure_found.connect(func(n: int) -> void:
-			_show_banner(("숲속 보물 발견! 진주 +%d" if OceanWorld.current_theme.theme_id == "forest" else "보물 발견! 진주 +%d") % n, FONT_L)
+			_show_banner(("숲속 보물 발견! 도토리 +%d" if _is_forest_theme() else "보물 발견! 진주 +%d") % n, FONT_L)
 			_refresh_word_panel())
+		_world.time_up.connect(_on_time_up)
 	if _save:
 		_save.pearls_changed.connect(func(_t: int) -> void: _refresh_pearl_label())
 		_save.words_changed.connect(func(_w: Array[String]) -> void: _refresh_dex())
 		_save.pearls_changed.connect(func(_t: int) -> void: _refresh_shop())
+		_save.acorns_changed.connect(func(_t: int) -> void: _refresh_pearl_label())
+		_save.acorns_changed.connect(func(_t: int) -> void: _refresh_shop())
 		_save.upgrades_changed.connect(func(_l: Dictionary) -> void: _refresh_shop())
 		_save.costume_changed.connect(func(_e: Dictionary, _u: Array[String]) -> void: _refresh_shop())
 		_save.character_changed.connect(func(_c: String) -> void: _refresh_shop())
@@ -284,6 +299,10 @@ func _process(delta: float) -> void:
 	_hint_flash = maxf(0.0, _hint_flash - delta)
 	if _word_panel.visible:
 		_word_panel.queue_redraw()             # 다음 음절 칸 반짝임
+		if _world and _world.time_left >= 0.0:  # 숲 탐험 남은 시간
+			var tl := ceili(_world.time_left)
+			_progress_label.text = "%s · %d:%02d" % [_progress_text, floori(tl / 60.0), tl % 60]
+			_progress_label.add_theme_color_override("font_color", Color("ff8a7a") if tl <= 10 else Color("fff3d6"))
 	if _finish_btn.visible:
 		var k := 1.0 + 0.04 * sin(_time * 5.0)
 		_finish_btn.scale = Vector2(k, k)
@@ -649,7 +668,7 @@ func _on_return_pressed() -> void:
 func _build_tool_badge() -> void:
 	var f := PixelArtFactory.new()
 	_tool_icons = {"harpoon": f.create_harpoon_texture(), "net": f.create_net_texture(),
-		"bugnet": f.create_butterfly_net_texture()}
+		"bugnet": f.create_butterfly_net_texture(), "bow": f.create_forest_gear_texture("bow", 3)}
 	var s := _screen_size()
 	_tool_badge = Control.new()
 	_tool_badge.size = TOOL_SIZE
@@ -734,7 +753,9 @@ func _on_round_started(round_data: Dictionary, word_no: int, goal: int) -> void:
 		lb.size = Vector2(_slot_size, _slot_size)
 		_word_panel.add_child(lb)
 		_slot_labels.append(lb)
-	_progress_label.text = "단어 %d / %d" % [word_no, goal]
+	_progress_text = "단어 %d/%d" % [word_no, goal]
+	_progress_label.text = _progress_text
+	_progress_label.add_theme_color_override("font_color", Color("fff3d6"))
 	_word_panel.visible = _diving_ui
 	_finish_btn.visible = false
 	_refresh_word_panel()
@@ -775,19 +796,12 @@ func _slot_done(i: int) -> bool:
 	return _world != null and i < _world.slot_filled.size() and _world.slot_filled[i]
 
 
-## 슬롯 글자 색: 잡은 음절 = 진한 글자, 첫 빈칸 = 흐린 안내 글자, 나머지 빈칸 = 숨김
+## 슬롯 글자 색: 잡은 음절 = 진한 글자, 아직 못 잡은 칸 = 처음부터 전체 단어를 반투명 가이드 글자로
 func _refresh_word_panel() -> void:
-	var next := _world.next_index if _world else 0
 	for i in _slot_labels.size():
 		var lb := _slot_labels[i]
-		if _slot_done(i):
-			lb.add_theme_color_override("font_color", Color("0e3a4a"))
-			lb.visible = true
-		elif i == next:
-			lb.add_theme_color_override("font_color", Color(1, 1, 1, 0.35))
-			lb.visible = true
-		else:
-			lb.visible = false
+		lb.visible = true
+		lb.add_theme_color_override("font_color", Color("0e3a4a") if _slot_done(i) else Color(1, 1, 1, GUIDE_ALPHA))
 	_word_panel.queue_redraw()
 
 
@@ -797,7 +811,7 @@ func _draw_word_panel() -> void:
 	# 이번 탐험에서 얻은 진주 (오른쪽 위)
 	var pearls := _world.course_pearls if _world else 0
 	for i in mini(pearls, 6):
-		_word_panel.draw_texture(_pearl_tex, Vector2(w - WORD_PAD - 16 - i * 14, 6))
+		_word_panel.draw_texture(_cur_tex(), Vector2(w - WORD_PAD - 16 - i * 14, 6))
 	# 음절 슬롯
 	var next := _world.next_index if _world else 0
 	var n := _slot_labels.size()
@@ -817,17 +831,18 @@ func _draw_word_panel() -> void:
 		else:                                              # 아직 순서가 아닌 음절: 차분한 어두운 칸
 			_px(_word_panel, x, y, sz, sz, C_SLOT_EDGE)
 			_px(_word_panel, x + 2, y + 2, sz - 4, sz - 4, C_SLOT_LATER)
-			_px(_word_panel, x + (sz >> 1) - 2, y + (sz >> 1) - 2, 4, 4, Color(1, 1, 1, 0.12))
 
 
-## 패널을 터치하면 지금 찾아야 할 음절을 다시 들려준다.
+## 패널을 터치하면 목표 단어 전체 발음을 다시 들려준다.
 func _on_word_panel_pressed() -> void:
-	if _world == null or _diver == null:
+	if _world == null or _diver == null or _world.current_round.is_empty():
 		return
-	var syl := _world.expected_syllable()
-	if syl != "":
-		_diver.speak_syllable(syl)
-		_hint_flash = 0.5
+	var word: String = _world.current_round.word
+	if str(_world.current_round.get("lang", "ko")) == "en":
+		_diver.speak_syllable(WordDatabase.english_for(word), "en")
+	else:
+		_diver.speak_syllable(word, "ko")
+	_hint_flash = 0.5
 
 
 ## 글자가 index 칸에 안착: 그 칸 글자가 뿅 커졌다 돌아온다.
@@ -967,7 +982,7 @@ func _build_finish_button() -> void:
 func _on_course_completed(reward: int, bonus: int = 0) -> void:
 	_finish_bonus.text = "새 단어 발견 보너스 +%d개!" % bonus if bonus > 0 else ""
 	_word_panel.visible = false
-	_finish_sub.text = "보트로 돌아가기 (+진주 %d개)" % reward
+	_finish_sub.text = ("캠프로 돌아가기 (+도토리 %d개)" if _is_forest_theme() else "보트로 돌아가기 (+진주 %d개)") % reward
 	_finish_btn.visible = _diving_ui
 
 
@@ -986,7 +1001,32 @@ func _draw_finish_button() -> void:
 			var st: Vector2i = stars[i]
 			_px(_finish_btn, st.x - 1, st.y - 4, 2, 10, Color.WHITE)
 			_px(_finish_btn, st.x - 4, st.y - 1, 10, 2, Color.WHITE)
-	_finish_btn.draw_texture(_pearl_tex, Vector2(w - 44, 40))
+	_finish_btn.draw_texture(_cur_tex(), Vector2(w - 44, 40))
+
+
+## 숲 탐험 제한 시간 끝: 안내 배너 뒤 캠프로 돌아간다 (모은 보물 도토리는 정산된다)
+func _on_time_up() -> void:
+	_show_banner("시간이 다 됐어요!\n캠프로 돌아가요", FONT_L)
+	await get_tree().create_timer(1.6).timeout
+	if _diving_ui and _diver and _diver.is_diving:
+		_on_return_pressed()
+
+
+func _is_forest_theme() -> bool:
+	return OceanWorld.current_theme.theme_id == "forest"
+
+
+## 지금 테마의 재화 아이콘 (바다 진주 / 숲 도토리)
+func _cur_tex() -> ImageTexture:
+	return _acorn_tex if _is_forest_theme() else _pearl_tex
+
+
+func _cur_name() -> String:
+	return "도토리" if _is_forest_theme() else "진주"
+
+
+func _theme_id() -> String:
+	return OceanWorld.current_theme.theme_id
 
 
 func _on_finish_pressed() -> void:
@@ -1285,6 +1325,10 @@ func _build_shop_page(page: Control) -> void:
 	var f := PixelArtFactory.new()
 	_shop_tex["harpoon"] = f.create_harpoon_texture()
 	_shop_tex["net"] = f.create_net_texture()
+	_shop_tex["bugnet"] = f.create_butterfly_net_texture()
+	for k: String in ["bag", "bow", "shoes"]:
+		for lv in range(1, 4):
+			_shop_tex["%s%d" % [k, lv]] = f.create_forest_gear_texture(k, lv)
 	for id: String in SAVE_SCRIPT.COSTUME_ORDER:
 		if id != "none":
 			_shop_tex[id] = f.create_slot_costume_texture(SAVE_SCRIPT.slot_of(id), id)
@@ -1389,7 +1433,8 @@ func _build_shop_page(page: Control) -> void:
 		var type: String = info[0]
 		var card := _shop_card(EQUIP_CARD)
 		card.draw.connect(_draw_equip_card.bind(card, type))
-		card.add_child(_shop_label(info[1], FONT_S, C_TEXT_DARK, Vector2(8, 40), Vector2(144, 16), HORIZONTAL_ALIGNMENT_LEFT))
+		var name_lb := _shop_label(info[1], FONT_S, C_TEXT_DARK, Vector2(8, 40), Vector2(144, 16), HORIZONTAL_ALIGNMENT_LEFT)
+		card.add_child(name_lb)
 		var lv := _shop_label("", FONT_L, Color("4a2a12"), Vector2(80, 6), Vector2(72, 30), HORIZONTAL_ALIGNMENT_RIGHT)
 		card.add_child(lv)
 		var desc := _shop_label("", FONT_S, Color("7a4a22"), Vector2(8, 57), Vector2(148, 16), HORIZONTAL_ALIGNMENT_LEFT)
@@ -1398,7 +1443,7 @@ func _build_shop_page(page: Control) -> void:
 		btn.pressed.connect(_on_upgrade_pressed.bind(type))
 		card.add_child(btn)
 		_cat_grids[SHOP_CATS.size() - 1].add_child(card)
-		_shop_equip[type] = {"card": card, "btn": btn, "btn_label": btn.get_child(0), "lv": lv, "desc": desc}
+		_shop_equip[type] = {"card": card, "btn": btn, "btn_label": btn.get_child(0), "lv": lv, "desc": desc, "name": name_lb}
 	_set_shop_category(_shop_cat)
 
 
@@ -1535,7 +1580,7 @@ func _on_sets_completed(set_ids: Array[String]) -> void:
 	for sid in set_ids:
 		names.append(str(SAVE_SCRIPT.THEME_SETS[sid].name))
 	_sfx_fanfare.play()
-	_show_banner("테마 세트 완성! (%s)\n보너스 진주 +%d개!" % [", ".join(names), SAVE_SCRIPT.SET_BONUS * set_ids.size()], FONT_L)
+	_show_banner("테마 세트 완성! (%s)\n보너스 %s +%d개!" % [", ".join(names), _cur_name(), SAVE_SCRIPT.SET_BONUS * set_ids.size()], FONT_L)
 	_refresh_shop()
 
 
@@ -1605,7 +1650,7 @@ func _draw_shop_button(b: Button) -> void:
 	_px(b, 1, 1, w - 2, 2, base.lightened(0.35))
 	_px(b, 1, h - 3, w - 2, 2, base.darkened(0.3))
 	if b.get_meta("pearl", false):
-		b.draw_texture(_pearl_tex, Vector2(6, roundf((h - 16) * 0.5)))
+		b.draw_texture(_cur_tex(), Vector2(6, roundf((h - 16) * 0.5)))
 
 
 func _draw_equip_card(card: Control, type: String) -> void:
@@ -1619,6 +1664,11 @@ func _draw_equip_card(card: Control, type: String) -> void:
 			card.draw_texture_rect(_shop_tex["harpoon"], Rect2(10, 14, 48, 16), false)   # 2배
 		"net":
 			card.draw_texture(_shop_tex["net"], Vector2(14, 8))
+		"forest_net":
+			card.draw_texture_rect(_shop_tex["bugnet"], Rect2(10, 2, 36, 36), false)
+		"forest_bag", "forest_bow", "forest_shoes":
+			var lv := int(_save.get_level(type)) if _save else 1
+			card.draw_texture_rect(_shop_tex["%s%d" % [type.trim_prefix("forest_"), lv]], Rect2(10, 2, 36, 36), false)
 		"fins":                                            # 노란 오리발 한 쌍
 			for k in 2:
 				var x := 12 + k * 18
@@ -1653,18 +1703,24 @@ func _draw_costume_card(card: Control, id: String) -> void:
 func _refresh_shop() -> void:
 	if _shop_equip.is_empty() or _save == null:
 		return
-	var pearls := int(_save.total_pearls)
+	var pearls := int(_save.get_currency(_theme_id()))     # 지금 테마의 재화 (바다 진주 / 숲 도토리)
+	var cur := _cur_name()
+	var forest := _is_forest_theme()
 	for type: String in _shop_equip:
 		var e: Dictionary = _shop_equip[type]
+		var is_forest_gear: bool = SAVE_SCRIPT.FOREST_GEAR.has(type)
+		(e.card as Control).visible = is_forest_gear == forest     # 숲 캠프는 숲 장비만, 바다는 바다 장비만
 		var lv := int(_save.get_level(type))
 		var cost := int(_save.upgrade_cost(type))
 		(e.lv as Label).text = "Lv.%d" % lv
 		(e.desc as Label).text = _equip_desc(type, lv)
+		if is_forest_gear:
+			(e.name as Label).text = FOREST_GEAR_NAMES[type][lv - 1]
 		var btn: Button = e.btn
 		if cost < 0:
 			_set_shop_button(btn, "MAX", "gold", false)
 		else:
-			_set_shop_button(btn, "진주 %d개 → Lv.%d" % [cost, lv + 1], "green" if pearls >= cost else "gray", true)
+			_set_shop_button(btn, "%s %d개 → Lv.%d" % [cur, cost, lv + 1], "green" if pearls >= cost else "gray", true)
 		(e.card as Control).queue_redraw()
 	for id: String in _shop_costume:
 		var c: Dictionary = _shop_costume[id]
@@ -1677,7 +1733,7 @@ func _refresh_shop() -> void:
 			_set_shop_button(btn, "착용하기", "blue", false)
 		else:
 			var price := int(SAVE_SCRIPT.COSTUMES[id].price)
-			_set_shop_button(btn, "진주 %d개" % price, "green" if pearls >= price else "gray", true)
+			_set_shop_button(btn, "%s %d개" % [cur, price], "green" if pearls >= price else "gray", true)
 		(c.card as Control).queue_redraw()
 	for ch: String in _shop_chars:
 		var on := _current_char() == ch
@@ -1730,7 +1786,22 @@ func _equip_desc(type: String, lv: int) -> String:
 		"fins":
 			return "헤엄 속도 ×%.1f → ×%.1f" % [CatDiver.FIN_SPEED_MULTS[i], CatDiver.FIN_SPEED_MULTS[i + 1]] if lv < 3 \
 					else "헤엄 속도 ×%.1f (최고)" % CatDiver.FIN_SPEED_MULTS[i]
+		"forest_bag":
+			return _stat_desc("탐험 시간 %d초", OceanWorld.BAG_TIMES, i)
+		"forest_net":
+			return _stat_desc("포획 반경 %d", CatDiver.FOREST_NET_RANGES, i)
+		"forest_bow":
+			return _stat_desc("활 사거리 %d", CatDiver.BOW_RANGES, i)
+		"forest_shoes":
+			return _stat_desc("걷기 속도 ×%.1f", CatDiver.SHOE_SPEED_MULTS, i)
 	return ""
+
+
+## "이름 값 → 다음 값" / 최고 단계면 "이름 값 (최고)". fmt 의 %d·%.1f 에 값을 넣는다.
+func _stat_desc(fmt: String, vals: Array, i: int) -> String:
+	if i + 1 < vals.size():
+		return (fmt % vals[i]) + " → " + (fmt.get_slice(" ", fmt.get_slice_count(" ") - 1) % vals[i + 1])
+	return (fmt % vals[i]) + " (최고)"
 
 
 func _on_upgrade_pressed(type: String) -> void:
@@ -1811,7 +1882,7 @@ func _draw_camp_panel() -> void:
 	# 탭 아래 가로 판자 이음새
 	_px(_camp_panel, 8, PAGE_Y - 4, int(PANEL_SIZE.x) - 16, 1, C_WOOD_GRAIN)
 	_px(_camp_panel, 8, PAGE_Y - 3, int(PANEL_SIZE.x) - 16, 1, C_WOOD_LIGHT)
-	_camp_panel.draw_texture(_pearl_tex, Vector2(PANEL_SIZE.x - 128, 18))
+	_camp_panel.draw_texture(_cur_tex(), Vector2(PANEL_SIZE.x - 128, 18))
 
 
 func _on_secret_pearl_tap() -> void:
@@ -1819,14 +1890,15 @@ func _on_secret_pearl_tap() -> void:
 	_secret_last = _time
 	if _secret_taps >= SECRET_TAPS and _save:
 		_secret_taps = 0
-		_save.add_pearls(SECRET_PEARLS)
+		_save.add_currency(_theme_id(), SECRET_PEARLS)
 		_sfx_upgrade.play()
 		_pop(_pearl_label)
 
 
 func _refresh_pearl_label() -> void:
 	if _pearl_label:
-		_pearl_label.text = "보유 진주: %d개" % (int(_save.total_pearls) if _save else 0)
+		_pearl_label.text = "보유 %s: %d개" % [_cur_name(), int(_save.get_currency(_theme_id())) if _save else 0]
+		_camp_panel.queue_redraw()
 
 
 # ───────────────────────── 단어 도감 ─────────────────────────
@@ -2107,6 +2179,8 @@ func _apply_theme(theme: ThemeConfig) -> void:
 		if DisplayServer.get_name() != "headless":
 			_bgm.play()
 	_biome = -1                                              # 뱃지 이름 다시 쓰기
+	_refresh_pearl_label()                                   # 재화 표시·상점 장비를 테마에 맞게
+	_refresh_shop()
 	for card in _world_cards:
 		card.queue_redraw()
 

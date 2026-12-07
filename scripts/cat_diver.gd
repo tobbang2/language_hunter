@@ -38,6 +38,12 @@ const HARPOON_RANGES := [110.0, 145.0, 180.0]   # 해파리(floating) 사거리
 const HARPOON_SPEEDS := [520.0, 650.0, 800.0]   # 작살 비행 속도 (px/s)
 const NET_RANGES := [65.0, 95.0, 125.0]         # 조개(bottom) 사거리
 const FIN_SPEED_MULTS := [1.0, 1.2, 1.4]        # 터보 오리발: 유영 속도 배율
+# 숲 전용 장비 (SaveManager forest_* 레벨, 바다 장비와 별개)
+const FOREST_NET_RANGES := [95.0, 120.0, 145.0]  # 잠자리채 근접 포획 반경
+const BOW_RANGES := [240.0, 300.0, 360.0]        # 요정 활 사거리
+const BOW_SPEEDS := [360.0, 460.0, 580.0]        # 별빛 비눗방울 화살 속도 (px/s)
+const SHOE_SPEED_MULTS := [1.0, 1.2, 1.4]        # 운동화: 숲 걷기 속도 배율
+const BOW_DRAW_TIME := 0.28                      # 활시위를 당기는 시간
 const HAND := Vector2(6, 13)   # 스프라이트 중심 기준 앞발 (오른쪽을 볼 때)
 ## 숲 직립 자세용 텍스처가 따로 있는 옷
 const _FOREST_OUTFITS := ["fairy_tunic"]
@@ -135,6 +141,13 @@ var harpoon_range: float = HARPOON_RANGES[0]
 var harpoon_speed: float = HARPOON_SPEEDS[0]
 var net_range: float = NET_RANGES[0]
 var speed_mult: float = FIN_SPEED_MULTS[0]
+var forest_net_range: float = FOREST_NET_RANGES[0]
+var bow_range: float = BOW_RANGES[0]
+var bow_speed: float = BOW_SPEEDS[0]
+var _fin_mult: float = FIN_SPEED_MULTS[0]
+var _shoe_mult: float = SHOE_SPEED_MULTS[0]
+var _bow: Sprite2D                     # 활 (손에 든 채 당긴다)
+var _star_arrow: Sprite2D              # 별빛 비눗방울 화살
 var equipped_costumes := {"hat": "none", "face": "none", "outfit": "none", "back": "none"}
 var character := "cat"         # 지금 다이버 친구 (SaveManager.selected_character)
 ## "ocean" = 수중(헬멧·산소통·기포), "forest" = 육지(장비 없음·흙먼지) — set_environment_mode() 로만 바꾼다
@@ -196,6 +209,16 @@ func _ready() -> void:
 	_net.top_level = true
 	_net.visible = false
 	add_child(_net)
+	_bow = Sprite2D.new()
+	_bow.texture = _factory.create_forest_gear_texture("bow", 1)
+	_bow.top_level = true
+	_bow.visible = false
+	add_child(_bow)
+	_star_arrow = Sprite2D.new()
+	_star_arrow.texture = _factory.create_star_bubble_texture()
+	_star_arrow.top_level = true
+	_star_arrow.visible = false
+	add_child(_star_arrow)
 	_ko_voice = _find_korean_voice()
 	environment_mode = OceanWorld.current_theme.environment_mode
 	set_tank_count(tank_count)
@@ -231,7 +254,7 @@ func set_environment_mode(mode: String) -> void:
 		_sprite.rotation = 0.0
 	set_tank_count(tank_count)               # 헬멧·산소통 유무가 다른 텍스처로 교체
 	if _sprite:
-		apply_upgrades_and_costume()         # 숲 직립 자세에선 수영복 옷 레이어 숨김
+		apply_upgrades_and_costume()         # 숲 직립 자세에선 수영복 옷 레이어 숨김 + 숲/바다 이동 속도 배율
 	_apply_depth_light()
 
 
@@ -507,7 +530,7 @@ func clear_target() -> void:
 
 func tool_range_for(c: LetterCreature) -> float:
 	if is_forest():
-		return FOREST_RANGE                   # 잠자리채: 나비·다람쥐 공통 95px
+		return forest_net_range               # 잠자리채: 나비·다람쥐 공통 (숲 장비 레벨)
 	return harpoon_range if c.creature_type == "floating" else net_range
 
 
@@ -538,6 +561,12 @@ func _update_targeting() -> void:
 	if position.distance_to(aim) <= reach:
 		_fire_tool(target_creature)
 		return
+	if is_forest():
+		# 근접 반경 밖이지만 요정 활 사거리 안: 멈춰 서서 별빛 비눗방울 화살을 쏜다 (밖이면 사거리까지 걸어간다)
+		if position.distance_to(aim) <= bow_range:
+			_fire_bow(target_creature)
+			return
+		reach = bow_range
 	var away := (position - aim).normalized()
 	if away == Vector2.ZERO:
 		away = Vector2.LEFT
@@ -585,6 +614,60 @@ func _fire_tool(c: LetterCreature) -> void:
 	tw.tween_callback(_tool_done)
 
 
+## 요정 활: 멈춰 서서 활시위를 당긴 뒤 별빛 비눗방울 화살을 날려 글자를 터뜨린다 → 머리 위로 끌어온다.
+func _fire_bow(c: LetterCreature) -> void:
+	if is_attacking:
+		return
+	is_attacking = true
+	target = position
+	velocity = Vector2.ZERO
+	_tool_creature = c
+	_tool_aim = c.get_aim_point()
+	_tool_kind = "bow"
+	facing = 1.0 if _tool_aim.x >= position.x else -1.0
+	_sprite.flip_h = facing < 0.0
+	_sync_layers()
+	tool_used.emit(_tool_kind)
+	if _tool_tween:
+		_tool_tween.kill()
+	_bow.visible = true
+	_set_bow_k(0.0)
+	var tw := create_tween()
+	_tool_tween = tw
+	tw.tween_method(_set_bow_k, 0.0, 1.0, BOW_DRAW_TIME)          # 시위 당기기
+	tw.tween_callback(func() -> void:
+		_sfx.play()
+		_star_arrow.visible = true)
+	var dur := clampf(_hand_global().distance_to(_tool_aim) / bow_speed, 0.15, 0.9)
+	tw.tween_method(_set_arrow_k, 0.0, 1.0, dur)
+	tw.tween_callback(func() -> void:
+		_star_arrow.visible = false
+		CatDiver.burst_leaves(_tool_aim, get_parent()))          # 화살이 터지며 반짝
+	tw.tween_callback(_tool_resolve)
+	tw.tween_interval(0.15)
+	tw.tween_callback(_tool_done)
+
+
+## 활시위 당김 k(0~1): 활을 손 앞에 들고 살짝 뒤로 당겨진다
+func _set_bow_k(k: float) -> void:
+	_follow_tool_aim()
+	var hand := _hand_global()
+	var dir := (_tool_aim - hand).normalized()
+	_bow.global_position = (hand + dir * (8.0 - 3.0 * k)).round()
+	_bow.rotation = dir.angle()
+	_bow.scale = Vector2(1.0 - 0.15 * k, 1.0)
+
+
+func _set_arrow_k(k: float) -> void:
+	_follow_tool_aim()
+	var hand := _hand_global()
+	var p := hand.lerp(_tool_aim, k)
+	p.y -= sin(k * PI) * 18.0                                        # 살짝 포물선
+	_star_arrow.global_position = p.round()
+	_star_arrow.rotation = _time * 8.0
+	_bow.scale = Vector2.ONE
+
+
 func _hand_global() -> Vector2:
 	var h := FOREST_HAND if is_forest() else HAND
 	return global_position + Vector2(h.x * facing, h.y + _sprite.position.y)
@@ -629,6 +712,8 @@ func _tool_resolve() -> void:
 func _tool_done() -> void:
 	_harpoon.visible = false
 	_net.visible = false
+	_bow.visible = false
+	_star_arrow.visible = false
 	_sweep.clear()
 	_tool_creature = null
 	is_attacking = false
@@ -720,7 +805,7 @@ func prime_tts() -> void:
 ## SaveManager 의 장비 레벨·친구 캐릭터·3부위 코스튬을 즉시 반영한다 (저장이 바뀔 때마다 자동 호출).
 ## 처음 불러올 때를 빼고, 옷이나 친구가 바뀌면 play_dressup_reaction() 으로 반짝 통통 반응한다.
 func apply_upgrades_and_costume() -> void:
-	var lv := {"harpoon": 1, "net": 1, "fins": 1}
+	var lv := {"harpoon": 1, "net": 1, "fins": 1, "forest_net": 1, "forest_bow": 1, "forest_shoes": 1}
 	var eq := {"hat": "none", "face": "none", "outfit": "none", "back": "none"}
 	var who := "cat"
 	if _save:
@@ -732,7 +817,14 @@ func apply_upgrades_and_costume() -> void:
 	harpoon_range = HARPOON_RANGES[lv.harpoon - 1]
 	harpoon_speed = HARPOON_SPEEDS[lv.harpoon - 1]
 	net_range = NET_RANGES[lv.net - 1]
-	speed_mult = FIN_SPEED_MULTS[lv.fins - 1]
+	_fin_mult = FIN_SPEED_MULTS[lv.fins - 1]
+	forest_net_range = FOREST_NET_RANGES[lv.forest_net - 1]
+	bow_range = BOW_RANGES[lv.forest_bow - 1]
+	bow_speed = BOW_SPEEDS[lv.forest_bow - 1]
+	_shoe_mult = SHOE_SPEED_MULTS[lv.forest_shoes - 1]
+	speed_mult = _shoe_mult if is_forest() else _fin_mult
+	if _bow:
+		_bow.texture = _factory.create_forest_gear_texture("bow", lv.forest_bow)
 	var changed := eq != equipped_costumes or who != character
 	equipped_costumes = eq
 	if who != character:
@@ -776,10 +868,9 @@ func _sync_layers() -> void:
 		(_slot_sprites[slot] as Sprite2D).flip_h = _sprite.flip_h
 
 
-## 도구의 현재 강화 레벨 ("harpoon" / "net")
+## 도구의 현재 강화 레벨 ("harpoon" / "net" / 숲 "bugnet" / "bow")
 func tool_level(kind: String) -> int:
-	if kind == "bugnet":
-		kind = "net"
+	kind = {"bugnet": "forest_net", "bow": "forest_bow"}.get(kind, kind)
 	return clampi(int(_save.get_level(kind)), 1, 3) if _save else 1
 
 

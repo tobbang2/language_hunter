@@ -627,6 +627,79 @@ func create_pearl_texture() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
+## 16x16 숲 재화 도토리 아이콘 (진주 아이콘과 같은 크기)
+func create_acorn_texture() -> ImageTexture:
+	var img := _blank(16, 16)
+	_disc(img, 8, 9, 5, Color("c98a4a"))                   # 알맹이
+	_disc(img, 9, 10, 3, Color("e0a96a"))
+	_rect(img, 8, 14, 1, 1, Color("8a5426"))               # 끝 꼭지
+	_rect(img, 2, 4, 12, 4, Color("7a4a22"))               # 깍정이
+	for x in range(3, 13, 2):
+		_px(img, x, 5, Color("a8703e"))
+		_px(img, x + 1, 6, Color("5a3a22"))
+	_rect(img, 7, 1, 2, 3, Color("5a3a22"))                # 꼭지
+	_px(img, 5, 9, Color.WHITE)                            # 하이라이트
+	_px(img, 5, 10, Color("fff0d0"))
+	_outline(img, Color("3a2210"))
+	return ImageTexture.create_from_image(img)
+
+
+## 숲 장비 아이콘 (24x24). kind: "bag" / "bow" / "shoes", lv 1~3 으로 색·장식이 달라진다.
+func create_forest_gear_texture(kind: String, lv: int = 1) -> ImageTexture:
+	var img := _blank(24, 24)
+	match kind:
+		"bag":
+			var body: Color = [Color("e88f5a"), Color("4caf50"), Color("4a7fd0")][clampi(lv, 1, 3) - 1]
+			var h := 10 + lv * 2                            # 힙색 → 백팩 → 대형 배낭
+			_rect(img, 4, 22 - h, 16, h, body)
+			_rect(img, 4, 22 - h, 16, 3, body.lightened(0.3))
+			_rect(img, 7, 22 - h - 3, 10, 2, Color("5a3a22"))   # 손잡이
+			_rect(img, 7, 16, 10, 5, body.darkened(0.25))      # 앞주머니
+			_rect(img, 11, 16, 2, 2, Color("ffd23f"))           # 버클
+			if lv >= 3:
+				_rect(img, 3, 10, 18, 3, Color("8a5426"))       # 침낭 말이
+		"bow":
+			var wood: Color = [Color("a8703e"), Color("6cbf3a"), Color("ffd23f")][clampi(lv, 1, 3) - 1]
+			for y in range(2, 22):
+				var x := 6 + int(round(5.0 * sin(float(y - 2) / 19.0 * PI)))
+				_rect(img, x, y, 2, 1, wood)
+			_rect(img, 6, 2, 1, 20, Color(1, 1, 1, 0.9))       # 시위
+			if lv >= 2:
+				_px(img, 12, 10, Color("9be15d"))
+				_px(img, 13, 12, Color("9be15d"))
+			if lv >= 3:
+				_rect(img, 15, 10, 3, 3, Color("fff27a"))       # 별빛
+				_px(img, 16, 9, Color.WHITE)
+		"shoes":
+			var c: Color = [Color("f4f1ec"), Color("8fd3ff"), Color("ffd23f")][clampi(lv, 1, 3) - 1]
+			for k in 2:
+				var x := 2 + k * 11
+				_rect(img, x, 10, 6, 6, c)
+				_rect(img, x, 15, 10, 4, c)
+				_rect(img, x, 19, 10, 2, Color("5e3b20"))       # 밑창
+				_rect(img, x + 1, 11, 4, 1, Color("ff5d73"))     # 끈
+			if lv == 2:
+				_rect(img, 0, 11, 3, 2, Color.WHITE)            # 날개
+				_rect(img, 11, 11, 3, 2, Color.WHITE)
+			elif lv >= 3:
+				_rect(img, 6, 4, 2, 4, Color("fff27a"))         # 번개
+				_rect(img, 5, 7, 3, 2, Color("fff27a"))
+	_outline(img, Color("1f3a12"))
+	return ImageTexture.create_from_image(img)
+
+
+## 요정 활의 반짝이는 별빛 비눗방울 화살 (12x12)
+func create_star_bubble_texture() -> ImageTexture:
+	var img := _blank(12, 12)
+	_disc(img, 6, 6, 5, Color(0.75, 0.95, 1.0, 0.45))
+	_ring(img, 6, 6, 5, Color(1, 1, 1, 0.9))
+	_rect(img, 5, 3, 2, 6, Color("fff27a"))                # 별
+	_rect(img, 3, 5, 6, 2, Color("fff27a"))
+	_px(img, 6, 6, Color.WHITE)
+	_px(img, 3, 3, Color.WHITE)
+	return ImageTexture.create_from_image(img)
+
+
 ## 중층 장식 생물 (오른쪽을 본다). kind: "fish"(variant 0~2 색), "turtle", "seahorse",
 ## "ray"(variant 0/1 = 날개 펄럭임 프레임), "clownfish". 글자 방울이 없는 작은 순수 장식이다.
 func create_sea_life_texture(kind: String, variant: int = 0) -> ImageTexture:

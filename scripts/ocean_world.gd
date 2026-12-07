@@ -85,8 +85,12 @@ signal wrong_captured(caught: String, expected: String)
 signal word_completed(word: String, word_no: int, goal: int)
 ## 목표 단어를 모두 채움 — reward = 보트로 돌아가면 받을 진주(보너스 포함), bonus = 그중 새 단어 보너스
 signal course_completed(reward: int, bonus: int)
-## 보물상자를 열었다 (pearls = 이번 탐험에 더해진 진주)
+## 보물상자를 열었다 (pearls = 이번 탐험에 더해진 재화 — 바다 진주 / 숲 도토리)
 signal treasure_found(pearls: int)
+## 숲 탐험 제한 시간이 다 됐다 (활동 가방 레벨로 늘어난다)
+signal time_up
+## 숲 활동 가방 Lv.1~3: 1단어 코스 제한 시간(초). 3단어 코스는 2배.
+const BAG_TIMES := [90.0, 120.0, 150.0]
 ## 캠프에서 동물 친구를 톡 건드렸다 (HUD 가 "뿅" 소리를 낸다)
 signal pal_tapped(char_id: String)
 
@@ -155,6 +159,7 @@ var current_round := {}
 var slot_filled: Array[bool] = []
 ## 아직 안 채워진 첫 칸 (HUD 안내·힌트용). 다 채웠으면 음절 수.
 var next_index := 0
+var time_left := -1.0              # 숲 탐험 남은 시간 (-1 = 제한 없음: 바다)
 var _round_gen := 0               # 판이 바뀌면 증가 — 지난 판의 지연 콜백을 무시하기 위함
 
 
@@ -190,7 +195,22 @@ func _process(delta: float) -> void:
 	_update_pals(delta)
 	_separate_creatures(delta)
 	_update_hint(delta)
+	_update_time_limit(delta)
 	queue_redraw()
+
+
+func _update_time_limit(delta: float) -> void:
+	if time_left < 0.0 or course_done or _diver == null or not _diver.is_diving:
+		return
+	time_left = maxf(0.0, time_left - delta)
+	if time_left <= 0.0:
+		time_left = -1.0
+		time_up.emit()
+
+
+## 이번 탐험에서 쓰는 재화 이름 (HUD 안내용)
+func currency_name() -> String:
+	return "도토리" if is_forest() else "진주"
 
 
 ## 생물끼리 CREATURE_GAP 보다 가까우면 서로 반대쪽으로 부드럽게 밀어낸다 (조개는 바위에서 안 떨어지게 옆으로만).
@@ -341,6 +361,10 @@ func _on_dive_started() -> void:
 	_reward_pending = 0
 	_new_words = 0
 	_chest_pearls = 0
+	time_left = -1.0
+	if is_forest():
+		var bag := clampi(int(_save.get_level("forest_bag")), 1, 3) if _save else 1
+		time_left = float(BAG_TIMES[bag - 1]) * (2.0 if course_goal >= 3 else 1.0)
 	_used_words.clear()
 	_decor.clear()
 	_ambient.clear()
@@ -493,7 +517,8 @@ func _on_returned_to_boat() -> void:
 	if course_done:
 		earned += _reward_pending
 	if earned > 0 and _save:
-		_save.add_pearls(earned)                    # 완주 보상 + 보물상자 진주 정산 + 즉시 저장
+		_save.add_currency(current_theme.theme_id, earned)   # 완주 보상 + 보물 정산 (바다 진주 / 숲 도토리) + 즉시 저장
+	time_left = -1.0
 	_reward_pending = 0
 	_chest_pearls = 0
 	course_done = false
