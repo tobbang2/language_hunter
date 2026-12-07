@@ -424,6 +424,8 @@ static func make_similar_round(entry: Dictionary, tier: int, lang: String = "ko"
 		var letters := syllables.duplicate()
 		letters.shuffle()
 		for s: String in letters:
+			if s == " ":                           # 띄어쓰기 칸은 오답을 만들지 않는다
+				continue
 			for d in WordDatabase.generate_similar_distractors(s, "en", 1, syllables + wrong):
 				wrong.append(d)
 		wrong = wrong.slice(0, {1: 2, 2: 3, 3: 4}.get(tier, 3))
@@ -438,7 +440,8 @@ static func make_similar_round(entry: Dictionary, tier: int, lang: String = "ko"
 		wrong = wrong.slice(0, cap)
 	var choices: Array[Dictionary] = []
 	for s in syllables:
-		choices.append({"syllable": s, "correct": true})
+		if s != " ":                               # 띄어쓰기는 잡을 생물이 없다
+			choices.append({"syllable": s, "correct": true})
 	for d in wrong:
 		choices.append({"syllable": d, "correct": false})
 	choices.shuffle()
@@ -668,7 +671,10 @@ func spawn_word_creatures(word_data: Dictionary, center: Vector2 = CatDiver.DIVE
 	slot_filled.clear()
 	slot_filled.resize(round_data.get("syllables", []).size())
 	slot_filled.fill(false)
-	next_index = 0
+	var round_letters: Array = round_data.get("syllables", [])
+	for i in round_letters.size():                # 띄어쓰기 칸(HERMIT CRAB)은 처음부터 채운다
+		slot_filled[i] = str(round_letters[i]) == " "
+	_update_next_index()
 	var choices: Array = round_data.get("choices", [])
 	var placed: Array[Vector2] = []
 	var out: Array[LetterCreature] = []

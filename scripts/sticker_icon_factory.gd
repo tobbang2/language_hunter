@@ -1004,9 +1004,22 @@ func _draw_wild_more_icon(img: Image, key: String) -> bool:
 	return true
 
 
-## 유아 낱말카드 1음절 구체 명사 (해·달·별·새·눈·책·집)
+## 유아 낱말카드 1음절 구체 명사 (소·해·달·별·새·눈·책·집)
 func _draw_basic_icon(img: Image, key: String) -> bool:
 	match key:
+		"소":                                 # 젖소: 흰 얼굴 + 검은 점 + 뿔 + 분홍 코
+			_ellipse(img, 4, 11, 4, 2, Color("f4f1ec"), Color("c9c2b8"))
+			_ellipse(img, 24, 11, 4, 2, Color("f4f1ec"), Color("c9c2b8"))
+			_rect(img, 7, 2, 3, 5, Color("f2e2b0"))
+			_rect(img, 18, 2, 3, 5, Color("f2e2b0"))
+			_ellipse(img, 14, 13, 9, 9, Color("fbfaf7"), Color("c9c2b8"))
+			_disc(img, 9, 8, 3, Color("2b2b33"))
+			_rect(img, 18, 15, 4, 3, Color("2b2b33"))
+			_rect(img, 10, 12, 2, 2, C_EYE)
+			_rect(img, 17, 12, 2, 2, C_EYE)
+			_ellipse(img, 14, 21, 7, 4, Color("ffb3c6"), Color("e08aa0"))
+			_rect(img, 11, 21, 2, 2, Color("c2557a"))
+			_rect(img, 16, 21, 2, 2, Color("c2557a"))
 		"해":                                 # 해: 노란 둥근 해 + 광선
 			for i in 8:
 				var d := Vector2.from_angle(TAU * i / 8.0)

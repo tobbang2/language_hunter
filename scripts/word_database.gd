@@ -2,7 +2,7 @@ class_name WordDatabase
 extends RefCounted
 ## 유아용 한/영 학습 단어 (3단계 난이도). 단어 id = "word"(한글) — 한/영 어느 모드로 완성해도 같은 도감 카드.
 ## 각 항목: {word, syllables(정답 음절 순서), distractors?(방해 음절, 없으면 자동), tier, theme("ocean"/"forest"/"all"),
-##          en(영어 표기), en_syllables(영어 탐험용 대문자 철자)}
+##          en(영어 표기), en_syllables(영어 탐험용 대문자 철자, " " = 띄어쓰기 칸: 생물 없이 처음부터 채워짐)}
 ## 한 판(라운드)에 나오는 생물은 ROUND_SIZE 마리 = 정답 음절 + 부족한 만큼의 방해 음절.
 
 const ROUND_SIZE := 6
@@ -46,7 +46,7 @@ const WORDS: Array[Dictionary] = [
 	{"word": "가오리", "syllables": ["가", "오", "리"], "distractors": ["고", "우", "라", "나"], "tier": 3, "theme": "ocean", "en": "Stingray", "en_syllables": ["S", "T", "I", "N", "G", "R", "A", "Y"]},
 	{"word": "해파리", "syllables": ["해", "파", "리"], "distractors": ["하", "퍼", "라", "개"], "tier": 3, "theme": "ocean", "en": "Jellyfish", "en_syllables": ["J", "E", "L", "L", "Y", "F", "I", "S", "H"]},
 	{"word": "바지락", "syllables": ["바", "지", "락"], "distractors": ["버", "자", "랑", "미"], "tier": 3, "theme": "ocean", "en": "Cockle", "en_syllables": ["C", "O", "C", "K", "L", "E"]},
-	{"word": "소라게", "syllables": ["소", "라", "게"], "distractors": ["수", "러", "개", "고"], "tier": 3, "theme": "ocean", "en": "Hermit", "en_syllables": ["H", "E", "R", "M", "I", "T"]},
+	{"word": "소라게", "syllables": ["소", "라", "게"], "distractors": ["수", "러", "개", "고"], "tier": 3, "theme": "ocean", "en": "Hermit Crab", "en_syllables": ["H", "E", "R", "M", "I", "T", " ", "C", "R", "A", "B"]},
 	{"word": "달팽이", "syllables": ["달", "팽", "이"], "distractors": ["돌", "펭", "니", "발"], "tier": 3, "theme": "forest", "en": "Snail", "en_syllables": ["S", "N", "A", "I", "L"]},
 	{"word": "호랑이", "syllables": ["호", "랑", "이"], "distractors": ["후", "동", "낭", "리"], "tier": 3, "theme": "forest", "en": "Tiger", "en_syllables": ["T", "I", "G", "E", "R"]},
 	{"word": "코알라", "syllables": ["코", "알", "라"], "distractors": ["고", "말", "나", "아"], "tier": 3, "theme": "forest", "en": "Koala", "en_syllables": ["K", "O", "A", "L", "A"]},
