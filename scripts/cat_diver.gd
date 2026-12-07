@@ -46,7 +46,7 @@ const SHOE_SPEED_MULTS := [1.0, 1.2, 1.4]        # 운동화: 숲 걷기 속도 
 const BOW_DRAW_TIME := 0.28                      # 활시위를 당기는 시간
 const HAND := Vector2(6, 13)   # 스프라이트 중심 기준 앞발 (오른쪽을 볼 때)
 ## 숲 직립 자세용 텍스처가 따로 있는 옷
-const _FOREST_OUTFITS := ["fairy_tunic"]
+const _FOREST_OUTFITS := ["fairy_tunic", "archer_tunic", "mermaid_suit"]
 const COSTUME_SLOTS := ["back", "outfit", "face", "hat"]   # 아래에서 위로 겹치는 순서 (back 은 몸 뒤)
 const ROPE_COLOR := Color("f3e2bd")
 const SPEAK_LEAD := 0.06       # 발음 전 아주 짧은 쉼 (앞소리 잘림 방지)

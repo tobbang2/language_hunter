@@ -605,6 +605,132 @@ func create_slot_costume_texture(slot: String, item_id: String, upright: bool = 
 				_ellipse(img, pt[0] - 2, pt[1] - 2, pt[2] / 2, pt[3] / 2, sky_l, Color(0, 0, 0, 0))
 				_px(img, pt[0] + 2, pt[1] + 1, Color.WHITE)
 				_px(img, pt[0] - 3, pt[1] + 2, Color.WHITE)
+		# ── 바다·숲 재화별 오마주 8종 ──
+		["hat", "pirate_hat"]:               # 해적 선장 모자: 검은 삼각모 + 금테 + 닻 무늬 (메이플 노틸러스풍)
+			var blk := Color("26262f")
+			var gold := Color("e8b030")
+			_rect(img, c.x - 9, 4, 19, 10, blk)
+			_rect(img, c.x - 6, 2, 13, 3, blk)
+			_rect(img, c.x - 16, 13, 33, 4, blk)               # 넓은 챙
+			_rect(img, c.x - 17, 10, 4, 4, blk)                # 양끝 위로 접힌 뿔
+			_rect(img, c.x + 14, 10, 4, 4, blk)
+			_rect(img, c.x - 16, 16, 33, 1, gold)              # 금테
+			_rect(img, c.x - 8, 5, 4, 1, Color("5a5a6a"))      # 윤기
+			_rect(img, c.x, 5, 1, 7, Color("f4f1ec"))          # 닻 기둥
+			_rect(img, c.x - 2, 7, 5, 1, Color("f4f1ec"))      # 닻 가로대
+			_rect(img, c.x - 3, 10, 1, 2, Color("f4f1ec"))     # 닻 갈고리
+			_rect(img, c.x + 3, 10, 1, 2, Color("f4f1ec"))
+			_rect(img, c.x - 2, 12, 5, 1, Color("f4f1ec"))
+			_px(img, c.x, 4, Color("f4f1ec"))
+		["hat", "aqua_crown"]:               # 물방울 왕관: 하늘빛 금속 띠 + 투명한 물방울 보석 3개 (아쿠아로드풍)
+			var band := Color("6fc7e8")
+			var gem := Color(0.62, 0.9, 1.0, 0.92)
+			_rect(img, c.x - 9, 13, 19, 4, band)
+			_rect(img, c.x - 9, 16, 19, 1, Color("3a8fb8"))
+			_rect(img, c.x - 8, 13, 17, 1, Color("d6f4ff"))
+			for g: Array in [[0, 3, 4], [-7, 7, 3], [7, 7, 3]]:       # [x 오프셋, 꼭대기 y, 반지름]
+				var gx: int = c.x + g[0]
+				var gy: int = g[1]
+				var r: int = g[2]
+				for i in r:                                         # 뾰족한 위쪽
+					_rect(img, gx - i / 2, gy + i, i + 1 if i % 2 == 0 else i, 1, gem)
+				_disc(img, gx, gy + r + r / 2, r, gem)
+				_px(img, gx - 1, gy + r + 1, Color.WHITE)
+				_px(img, gx, gy + r * 2, Color("3a8fb8"))
+		["outfit", "mermaid_suit"]:          # 인어 비늘 의상: 에메랄드·보라 물고기 비늘 + 조가비 장식
+			var rg: Rect2i = Rect2i(37, 41, 16, 11) if upright else Rect2i(15, 25, 18, 20)
+			_rect(img, rg.position.x, rg.position.y, rg.size.x, rg.size.y, Color("1fa87a"))
+			var rows := int(ceil(rg.size.y / 3.0))
+			for r in rows:
+				for k in int(ceil(rg.size.x / 4.0)) + 1:
+					var sx: int = rg.position.x + k * 4 - (2 if r % 2 == 1 else 0)
+					var sy: int = rg.position.y + r * 3
+					var col := Color("7a56d6") if (k + r) % 2 == 0 else Color("3fd6a0")
+					for dx in 4:                                    # 아래가 둥근 비늘 한 장
+						var xx := sx + dx
+						if xx < rg.position.x or xx >= rg.end.x:
+							continue
+						_px(img, xx, sy + (1 if dx == 0 or dx == 3 else 2), col)
+						_px(img, xx, sy, col)
+						if sy + 1 < rg.end.y:
+							_px(img, xx, sy + 1, col)
+					_px(img, sx + 1, sy, Color("d6fff0") if col.g > 0.7 else Color("c9b6ff"))
+			_rect(img, rg.position.x, rg.end.y - 1, rg.size.x, 1, Color("1a6a52"))
+			if upright:
+				_disc(img, 40, 43, 2, Color("ffb3c6"))              # 조가비
+			else:
+				_disc(img, 26, 27, 2, Color("ffb3c6"))
+				for i in 4:                                         # 지느러미 같은 뒷자락
+					_rect(img, 12 - i, 38 + i * 2, 3, 3, Color("7a56d6"))
+		["back", "sea_turtle_shell"]:        # 바다거북 등껍질: 초록 육각 무늬 껍질 + 노란 테두리 (등 뒤 레이어)
+			var sh: Vector2i = Vector2i(31, 46) if upright else Vector2i(19, 29)
+			var rx := 8 if upright else 11
+			var ry := 10 if upright else 10
+			_ellipse(img, sh.x, sh.y, rx, ry, Color("3a9f56"), Color("d9c15a"))
+			for hx: Vector2i in ([Vector2i(0, -5), Vector2i(-4, 2), Vector2i(4, 2)] if upright else [Vector2i(-5, -3), Vector2i(2, -3), Vector2i(-1, 4)]):
+				_rect(img, sh.x + hx.x - 2, sh.y + hx.y - 2, 5, 5, Color("6cc46a"))
+				_rect(img, sh.x + hx.x - 1, sh.y + hx.y - 2, 3, 1, Color("a8e88a"))
+			_rect(img, sh.x - rx + 2, sh.y, rx * 2 - 3, 1, Color("1f6a38"))
+		["hat", "horned_cap"]:               # 뿔버섯 갓: 진갈색 갓 + 뾰족한 뿔 두 개 (메이플 뿔버섯풍)
+			_dome(img, c.x, 16, 14, 11, Color("5a3418"))
+			_rect(img, c.x - 14, 15, 29, 2, Color("34200e"))
+			_rect(img, c.x - 9, 7, 6, 1, Color("8a5a30"))
+			for d: Vector2i in [Vector2i(-8, 11), Vector2i(0, 9), Vector2i(7, 12)]:
+				_rect(img, c.x + d.x, d.y, 3, 2, Color("c48a4e"))
+			for sgn in [-1, 1]:                                     # 좌우 뿔: 넓은 밑동 → 뾰족한 끝
+				var hx: int = c.x + sgn * 6
+				_rect(img, hx - 2, 5, 5, 3, Color("f3e3b8"))
+				_rect(img, hx + sgn * 1 - 1, 3, 3, 2, Color("f3e3b8"))
+				_rect(img, hx + sgn * 2, 1, 2, 2, Color("f3e3b8"))
+				_rect(img, hx - 2, 7, 5, 1, Color("c9a86a"))
+		["hat", "pepe_hood"]:                # 페페 펭귄 후드: 파란 후드 + 흰 얼굴 + 주황 부리 + 미니 노란 왕관 (메이플 페페풍)
+			_dome(img, c.x, 17, 13, 12, Color("3f8fe0"))
+			_rect(img, c.x - 13, 15, 27, 2, Color("2a5fb0"))
+			_rect(img, c.x - 8, 9, 17, 7, Color("f4f1ec"))
+			_rect(img, c.x - 5, 10, 2, 2, C_EYE)
+			_rect(img, c.x + 4, 10, 2, 2, C_EYE)
+			_rect(img, c.x - 2, 12, 6, 3, Color("ffa21f"))
+			_rect(img, c.x - 1, 15, 4, 1, Color("e07a10"))
+			_rect(img, c.x - 5, 3, 11, 3, Color("ffd23f"))          # 미니 왕관
+			for kx in [-5, 0, 4]:
+				_rect(img, c.x + kx, 1, 2, 3, Color("ffd23f"))
+			_px(img, c.x + 1, 4, Color("ff4d6d"))
+		["outfit", "archer_tunic"]:          # 숲의 궁수 튜닉: 초록 사냥꾼 옷 + 갈색 허리띠 + 화살통 끈 (헤네시스 궁수풍)
+			var gr := Color("3f9a3a")
+			var gr_d := Color("2a6a28")
+			var br := Color("7a4a22")
+			if upright:
+				_rect(img, 37, 41, 16, 10, gr)
+				_rect(img, 37, 50, 16, 1, gr_d)
+				for lx in range(37, 53, 4):                    # 톱니 밑단
+					_rect(img, lx, 51, 3, 2, gr)
+				_rect(img, 37, 46, 16, 2, br)
+				_rect(img, 44, 46, 3, 2, Color("ffd23f"))
+				for i in 9:                                    # 화살통 끈 (어깨 → 허리)
+					_rect(img, 39 + i, 41 + i, 2, 2, br)
+				_rect(img, 33, 44, 4, 8, br)                   # 뒤로 삐죽 나온 화살통
+				_rect(img, 34, 42, 1, 2, Color("f4f1ec"))
+				_rect(img, 36, 42, 1, 2, Color("d9342b"))
+			else:
+				_rect(img, 15, 25, 18, 19, gr)
+				_rect(img, 15, 43, 18, 1, gr_d)
+				for ly in range(25, 43, 4):
+					_rect(img, 13, ly, 2, 3, gr)
+				_rect(img, 22, 25, 2, 19, br)                  # 허리띠(몸 방향)
+				_rect(img, 22, 33, 3, 3, Color("ffd23f"))
+				for i in 12:                                   # 화살통 끈
+					_rect(img, 16 + i, 26 + i, 2, 2, br)
+				_rect(img, 9, 24, 4, 12, br)                   # 화살통
+				_rect(img, 9, 21, 1, 3, Color("f4f1ec"))
+				_rect(img, 12, 21, 1, 3, Color("d9342b"))
+		["back", "acorn_pack"]:              # 왕도토리 배낭: 통통한 황금 도토리 + 갈색 모자 + 멜빵 (등 뒤 레이어)
+			var ac: Vector2i = Vector2i(30, 47) if upright else Vector2i(18, 30)
+			_ellipse(img, ac.x, ac.y + 2, 7, 8, Color("e8b030"), Color("c98a12"))
+			_rect(img, ac.x - 4, ac.y - 2, 2, 4, Color("fff0a0"))   # 윤기
+			_ellipse(img, ac.x, ac.y - 5, 8, 4, Color("8a5a2b"), Color("5a3418"))
+			_rect(img, ac.x - 4, ac.y - 7, 4, 1, Color("c48a4e"))
+			_rect(img, ac.x, ac.y - 11, 2, 3, Color("5a3418"))      # 꼭지
+			_rect(img, ac.x - 3, ac.y + 6, 7, 1, Color("c98a12"))
 		_:
 			return ImageTexture.create_from_image(img)
 	if outline:

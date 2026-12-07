@@ -45,11 +45,21 @@ const COSTUMES := {
 	"slime_hat": {"slot": "hat", "name": "슬라임 모자", "price": 4},
 	"fairy_tunic": {"slot": "outfit", "name": "숲의 요정 튜닉", "price": 4},
 	"fairy_wings": {"slot": "back", "name": "요정 날개", "price": 5},
+	# 재화 고정 오마주 8종 ("cur" = 이 코스튬을 사는 재화의 테마: ocean 진주 / forest 도토리). 한 번 사면 어디서나 입는다.
+	"pirate_hat": {"slot": "hat", "name": "해적 선장 모자", "price": 4, "cur": "ocean"},
+	"aqua_crown": {"slot": "hat", "name": "물방울 왕관", "price": 5, "cur": "ocean"},
+	"mermaid_suit": {"slot": "outfit", "name": "인어 비늘 의상", "price": 5, "cur": "ocean"},
+	"sea_turtle_shell": {"slot": "back", "name": "바다거북 등껍질", "price": 4, "cur": "ocean"},
+	"horned_cap": {"slot": "hat", "name": "뿔버섯 갓", "price": 3, "cur": "forest"},
+	"pepe_hood": {"slot": "hat", "name": "페페 펭귄 후드", "price": 4, "cur": "forest"},
+	"archer_tunic": {"slot": "outfit", "name": "숲의 궁수 튜닉", "price": 4, "cur": "forest"},
+	"acorn_pack": {"slot": "back", "name": "왕도토리 배낭", "price": 5, "cur": "forest"},
 }
 const COSTUME_ORDER := ["none", "crown", "explorer_hat", "gat", "goggles", "heart_glasses", "blush",
 	"scarf", "turtle_shell", "angel_wings", "hanbok_vest",
 	"orange_mushroom", "pink_bean", "yeti", "danjin_jar", "warrior_band", "mage_hat", "mage_cape",
-	"snail_shell", "gunner_goggles", "green_mushroom", "slime_hat", "fairy_tunic", "fairy_wings"]
+	"snail_shell", "gunner_goggles", "green_mushroom", "slime_hat", "fairy_tunic", "fairy_wings",
+	"pirate_hat", "aqua_crown", "mermaid_suit", "sea_turtle_shell", "horned_cap", "pepe_hood", "archer_tunic", "acorn_pack"]
 ## 테마 세트: 구성품을 모두 모으면(구매) 1회 한정 보너스 진주
 const SET_BONUS := 3
 const THEME_SETS := {
@@ -203,7 +213,7 @@ func unlock_costume(id: String) -> bool:
 		return false
 	if has_costume(id):
 		return true
-	if not spend_currency(camp_theme, int(COSTUMES[id].price)):
+	if not spend_currency(currency_theme_of(id), int(COSTUMES[id].price)):
 		return false
 	unlocked_costumes.append(id)
 	save_data()
@@ -236,6 +246,11 @@ func set_progress(set_id: String) -> int:
 		if unlocked_costumes.has(id):
 			n += 1
 	return n
+
+
+## 코스튬을 사는 재화의 테마 ("cur" 가 있으면 그것, 없으면 지금 캠프 테마)
+func currency_theme_of(id: String) -> String:
+	return str(COSTUMES.get(id, {}).get("cur", camp_theme))
 
 
 static func slot_of(id: String) -> String:

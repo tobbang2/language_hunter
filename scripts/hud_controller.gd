@@ -83,6 +83,9 @@ const COSTUME_EN := {
 	"mage_cape": "Witch Cape", "snail_shell": "Snail Shell", "gunner_goggles": "Gunner Goggles",
 	"green_mushroom": "Green Mushroom Cap", "slime_hat": "Slime Hat", "fairy_tunic": "Forest Tunic",
 	"fairy_wings": "Fairy Wings",
+	"pirate_hat": "Pirate Hat", "aqua_crown": "Aqua Crown", "mermaid_suit": "Mermaid Suit",
+	"sea_turtle_shell": "Sea Turtle Shell", "horned_cap": "Horned Cap", "pepe_hood": "Pepe Hood",
+	"archer_tunic": "Archer Tunic", "acorn_pack": "Acorn Pack",
 }
 const SET_EN := {"joseon_scholar": "Joseon Scholar", "ocean_hero": "Ocean Hero", "royal_angel": "Royal Angel", "archmage": "Archmage"}
 ## UI 문구 사전: key → [한국어, English]. 캠프의 [한국어]/[English] 스위치(학습 언어)를 따라 즉시 바뀐다.
@@ -128,7 +131,7 @@ const UI_TEXT := {
 	"diff_sub.1": ["한 글자", "Up to 3 letters"], "diff_sub.2": ["두 글자", "4-5 letters"],
 	"diff_sub.3": ["세 글자·받침", "6+ letters"],
 	"dex.all": ["도감", "Word Sticker Album"], "dex.theme.": ["전체", "All"], "dex.theme.ocean": ["바다", "Ocean"],
-	"dex.theme.forest": ["숲", "Forest"], "dex.tier.1": ["1단계 · 한 글자", "Level 1 · Up to 3 letters"],
+	"dex.theme.forest": ["숲", "Forest"], "dex.uncollected": ["미획득만 보기", "Uncollected"], "dex.tier.1": ["1단계 · 한 글자", "Level 1 · Up to 3 letters"],
 	"dex.tier.2": ["2단계 · 두 글자", "Level 2 · 4-5 letters"], "dex.tier.3": ["3단계 · 세 글자·받침", "Level 3 · 6+ letters"],
 	"voice.ko": ["한글 발음", "Korean Voice"], "voice.en": ["영어 발음", "English Voice"],
 	"dex.locked": ["바다에서 단어를 잡아보세요!", "Catch words to unlock!"],
@@ -215,6 +218,8 @@ var _dex_lang := "ko"                   # 카드를 누르면 들려줄 발음: 
 var _dex_lang_btns := {}                # "ko"/"en" → Button
 var _dex_count_label: Label
 var _dex_theme := ""                   # 도감 필터: "" 전체 / "ocean" 바다 / "forest" 숲
+var _dex_only_missing := false         # 도감 필터: 아직 못 모은 카드만 보기
+var _dex_missing_btn: Button
 var _dex_theme_btns := {}              # 테마 → Button
 var _dex_grids := {}                   # tier → GridContainer
 var _dex_shake := {}                    # 단어 → 흔들림 Tween
@@ -1072,17 +1077,18 @@ func _is_forest_theme() -> bool:
 
 
 ## 지금 테마의 재화 아이콘 (바다 진주 / 숲 도토리)
-func _cur_tex() -> ImageTexture:
-	return _acorn_tex if _is_forest_theme() else _pearl_tex
+func _cur_tex(theme: String = "") -> ImageTexture:
+	var forest := _is_forest_theme() if theme == "" else theme == "forest"
+	return _acorn_tex if forest else _pearl_tex
 
 
-func _cur_name() -> String:
-	return tr_ui("cur." + _theme_id())
+func _cur_name(theme: String = "") -> String:
+	return tr_ui("cur." + (theme if theme != "" else _theme_id()))
 
 
 ## 가격 버튼 문구: "진주 3개" / "Buy 3"
-func _price_text(n: int) -> String:
-	return tr_ui("btn.price") % n if _ui_en() else tr_ui("btn.price") % [_cur_name(), n]
+func _price_text(n: int, theme: String = "") -> String:
+	return tr_ui("btn.price") % n if _ui_en() else tr_ui("btn.price") % [_cur_name(theme), n]
 
 
 func _theme_id() -> String:
@@ -1412,6 +1418,15 @@ func _build_dex_page(page: Control) -> void:
 		fb.add_child(_loc(fl, "dex.theme." + theme))
 		page.add_child(fb)
 		_dex_theme_btns[theme] = fb
+	_dex_missing_btn = _make_button(Vector2(120, 26))         # [미획득만 보기] 토글
+	_dex_missing_btn.position = Vector2(14 + 3 * 92, 34)
+	_dex_missing_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	_dex_missing_btn.draw.connect(func() -> void: _draw_toggle_btn(_dex_missing_btn, _dex_only_missing))
+	_dex_missing_btn.pressed.connect(_toggle_dex_missing)
+	var ml := _make_label("", FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
+	ml.size = Vector2(120, 26)
+	_dex_missing_btn.add_child(_loc(ml, "dex.uncollected"))
+	page.add_child(_dex_missing_btn)
 	var scroll := ScrollContainer.new()
 	scroll.position = Vector2(12, 66)
 	scroll.size = Vector2(PANEL_SIZE.x - 24, page.size.y - 76)
@@ -1829,7 +1844,7 @@ func _draw_shop_button(b: Button) -> void:
 	_px(b, 1, 1, w - 2, 2, base.lightened(0.35))
 	_px(b, 1, h - 3, w - 2, 2, base.darkened(0.3))
 	if b.get_meta("pearl", false):
-		b.draw_texture(_cur_tex(), Vector2(6, roundf((h - 16) * 0.5)))
+		b.draw_texture(_cur_tex(str(b.get_meta("cur", ""))), Vector2(6, roundf((h - 16) * 0.5)))
 
 
 func _draw_equip_card(card: Control, type: String) -> void:
@@ -1911,7 +1926,8 @@ func _refresh_shop() -> void:
 			_set_shop_button(btn, tr_ui("btn.owned"), "blue", false)
 		else:
 			var price := int(SAVE_SCRIPT.COSTUMES[id].price)
-			_set_shop_button(btn, _price_text(price), "green" if pearls >= price else "gray", true)
+			var cur: String = _save.currency_theme_of(id)          # 바다 코스튬 = 진주, 숲 코스튬 = 도토리
+			_set_shop_button(btn, _price_text(price, cur), "green" if int(_save.get_currency(cur)) >= price else "gray", true, cur)
 		(c.card as Control).queue_redraw()
 	for ch: String in _shop_chars:
 		var on := _current_char() == ch
@@ -1943,7 +1959,7 @@ func _costume_worn(id: String) -> bool:
 	return bool(_save.is_equipped(id))
 
 
-func _set_shop_button(btn: Button, text: String, tone: String, pearl: bool) -> void:
+func _set_shop_button(btn: Button, text: String, tone: String, pearl: bool, cur: String = "") -> void:
 	var lb: Label = btn.get_child(0)
 	lb.text = text
 	# 진주 아이콘이 있으면 글자를 오른쪽으로 비켜 준다
@@ -1951,6 +1967,7 @@ func _set_shop_button(btn: Button, text: String, tone: String, pearl: bool) -> v
 	lb.size = btn.size - Vector2(14 if pearl else 0, 0)
 	btn.set_meta("tone", tone)
 	btn.set_meta("pearl", pearl)
+	btn.set_meta("cur", cur)
 	btn.queue_redraw()
 
 
@@ -2082,10 +2099,15 @@ func _refresh_dex() -> void:
 				got += 1
 		total_got += got
 		(_dex_headers[tier] as Label).text = "%s   (%d / %d)" % [tr_ui("dex.tier.%d" % tier), got, words.size()]
-		(_dex_headers[tier] as Label).visible = not words.is_empty()
-		(_dex_grids[tier] as GridContainer).visible = not words.is_empty()
-	for word: String in _dex_cards:                # 선택한 테마의 카드만 보인다
-		(_dex_cards[word] as Button).visible = WordDatabase.matches_theme(WordDatabase.get_word(word), _dex_theme)
+		var shown := 0                             # 이 단계에서 지금 보이는 카드 수
+		for w in words:
+			if not _dex_only_missing or not _is_unlocked(w.word):
+				shown += 1
+		(_dex_headers[tier] as Label).visible = shown > 0
+		(_dex_grids[tier] as GridContainer).visible = shown > 0
+	for word: String in _dex_cards:                # 선택한 테마(+ 미획득만)의 카드만 보인다
+		(_dex_cards[word] as Button).visible = WordDatabase.matches_theme(WordDatabase.get_word(word), _dex_theme) \
+				and not (_dex_only_missing and _is_unlocked(word))
 	var total := WordDatabase.get_words(0, _dex_theme).size()
 	if _dex_count_label:
 		_set_fit_text(_dex_count_label, "%s %d / %d" % [tr_ui("dex.all") if _dex_theme == "" else tr_ui("dex.theme." + _dex_theme), total_got, total])
@@ -2183,6 +2205,12 @@ func _set_dex_lang(lang: String) -> void:
 	_dex_lang = lang
 	for k in _dex_lang_btns:
 		(_dex_lang_btns[k] as Button).queue_redraw()
+
+
+func _toggle_dex_missing() -> void:
+	_dex_only_missing = not _dex_only_missing
+	_dex_missing_btn.queue_redraw()
+	_refresh_dex()
 
 
 func _set_dex_theme(theme: String) -> void:
