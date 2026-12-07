@@ -1,6 +1,6 @@
 class_name AudioFactory
 extends RefCounted
-## 효과음(SFX)과 수중 BGM을 코드로 합성하는 팩토리 (16bit 모노 WAV).
+## 효과음(SFX)과 테마 BGM을 코드로 합성하는 팩토리 (16bit 모노 WAV).
 
 ## "따라란!" — 장비 강화·코스튬 구매. 솔·시·레·솔이 빠르게 오르고 반짝이는 고음이 남는다.
 func create_upgrade_sound() -> AudioStreamWAV:
@@ -51,41 +51,101 @@ func create_fanfare_sound() -> AudioStreamWAV:
 # ───────────────────────── 장식 바다생물 · 보물상자 ─────────────────────────
 
 
-## 잔잔한 8초 수중 BGM 루프: 오르골·마림바 느낌 펜타토닉 멜로디 + 부드러운 낮은 음. LOOP_FORWARD.
-## 각 음을 자기 구간에만 더해(빠름) 8초를 넘친 꼬리는 처음으로 감아 이음새 없이 반복된다.
-func create_underwater_bgm() -> AudioStreamWAV:
+## 바다 BGM 캐시 — 16초 합성은 한 번만 (테마 전환 때 멈칫하지 않게)
+static var _ocean_bgm_cache: AudioStreamWAV
+
+
+## 햇살 가득한 바닷가 마을을 산책하는 듯한 밝고 경쾌한 16초 바다 BGM 루프 (오리지널 곡). LOOP_FORWARD.
+## F 장조, 120 BPM 4/4 (마디 2초 × 8): F – Dm – B♭ – C – F – Am – B♭ – C7 (C7 이 다시 F 로 돌아간다)
+## 스타카토 베이스(근음-5도 바운스) + 플럭 아르페지오 + 마림바·벨 주선율, 후반 4마디는 플루트가 한 옥타브 아래로 겹친다.
+## 모든 음은 0 에서 시작해 0 으로 끝나는 엔벨로프로 원형 버퍼에 더해지므로(넘친 꼬리는 처음으로 감김)
+## 루프 끝 → 시작이 하나의 연속 파형이 되어 "틱" 없이 반복된다.
+func create_ocean_bgm() -> AudioStreamWAV:
+	if _ocean_bgm_cache:
+		return _ocean_bgm_cache
 	var rate := 22050
-	var total := rate * 8
+	var total := rate * 16
 	var buf := PackedFloat32Array()
 	buf.resize(total)
-	# C 장조 펜타토닉 (C5 D5 E5 G5 A5 C6), 0.5초 간격 16음
-	var scale := [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5]
-	var melody := [0, 2, 4, 2, 3, 1, 2, -1, 0, 2, 4, 5, 4, 2, 3, -1]
-	var notes: Array = []                                # [시작초, Hz, 길이, 볼륨]
-	for i in melody.size():
-		if melody[i] >= 0:
-			notes.append([i * 0.5, scale[melody[i]], 1.4, 0.16])
-	for b in [[0.0, 130.81], [2.0, 110.0], [4.0, 130.81], [6.0, 98.0]]:   # 낮은 음 C3 A2 C3 G2
-		notes.append([b[0], b[1], 2.4, 0.09])
-	for n in notes:
-		var start := int(float(n[0]) * rate)
-		var length := int(float(n[2]) * rate)
-		var f: float = n[1]
-		var vol: float = n[3]
-		for k in length:
-			var t := float(k) / rate
-			var env := minf(1.0, t / 0.01) * exp(-t * (4.0 if f > 400.0 else 1.6))
-			var s := (sin(TAU * f * t) + 0.25 * sin(TAU * f * 4.0 * t) * exp(-t * 8.0)) * env * vol
-			buf[(start + k) % total] += s                # 넘친 꼬리는 처음으로 (끊김 없는 루프)
+	var beat := 0.5                                    # 120 BPM
+	var hz := func(m: int) -> float: return 440.0 * pow(2.0, (m - 69) / 12.0)
+	# 마디별 [베이스 근음, 아르페지오 3음] (MIDI, F3 = 53)
+	var bars := [
+		[41, [53, 57, 60]], [38, [50, 53, 57]], [46, [50, 53, 58]], [48, [52, 55, 60]],
+		[41, [53, 57, 60]], [45, [52, 57, 60]], [46, [50, 53, 58]], [48, [52, 55, 58]],
+	]
+	for i in bars.size():
+		var t0 := i * 4.0 * beat
+		var root: int = bars[i][0]
+		var c: Array = bars[i][1]
+		# 1) 통통 튀는 스타카토 베이스: 근-5-근-5 + 마지막 반 박 옥타브 위로 튕김
+		for q in [[0.0, root], [1.0, root + 7], [2.0, root], [3.0, root + 7], [3.5, root + 12]]:
+			_add_ocean_note(buf, rate, t0 + float(q[0]) * beat, hz.call(q[1]), 0.22, 0.30, "bass")
+		# 2) 부드러운 플럭 아르페지오 (8분음표)
+		var arp := [c[0], c[1], c[2], c[1], c[0] + 12, c[2], c[1], c[2]]
+		for k in arp.size():
+			_add_ocean_note(buf, rate, t0 + k * beat * 0.5, hz.call(arp[k]), 0.42, 0.07, "pluck")
+	# 3) 주선율 [박, MIDI, 길이(박)] — 마림바 + 따뜻한 벨
+	var melody := [
+		[0, 72, .5], [.5, 77, .5], [1, 76, .5], [1.5, 77, .5], [2, 81, 1], [3, 79, .5], [3.5, 77, .5],
+		[4, 74, 1], [5, 77, .5], [5.5, 76, .5], [6, 74, 1.5], [7.5, 72, .5],
+		[8, 70, .5], [8.5, 74, .5], [9, 77, 1], [10, 79, .5], [10.5, 77, .5], [11, 74, 1],
+		[12, 76, 1.5], [13.5, 74, .5], [14, 72, 1], [15, 67, .5], [15.5, 69, .5],
+		[16, 72, .5], [16.5, 77, .5], [17, 81, .5], [17.5, 84, .5], [18, 81, 1], [19, 79, .5], [19.5, 81, .5],
+		[20, 79, 1], [21, 76, .5], [21.5, 77, .5], [22, 76, 1], [23, 72, 1],
+		[24, 74, .5], [24.5, 77, .5], [25, 79, 1], [26, 81, .5], [26.5, 79, .5], [27, 77, .5], [27.5, 74, .5],
+		[28, 76, 1], [29, 79, 1], [30, 76, .5], [30.5, 74, .5], [31, 72, 1],
+	]
+	for n in melody:
+		var st := float(n[0]) * beat
+		var f: float = hz.call(n[1])
+		_add_ocean_note(buf, rate, st, f, maxf(0.7, float(n[2]) * beat + 0.3), 0.20, "mallet")
+		if float(n[0]) >= 16.0:                        # 후반: 플루트가 한 옥타브 아래로 받쳐 준다
+			_add_ocean_note(buf, rate, st, f * 0.5, float(n[2]) * beat + 0.08, 0.07, "flute")
+	# 봉우리 정규화 (최대 0.7)
+	var peak := 0.001
+	for v in buf:
+		peak = maxf(peak, absf(v))
+	var g := 0.7 / peak
 	var data := PackedByteArray()
 	data.resize(total * 2)
 	for i in total:
-		data.encode_s16(i * 2, int(clampf(buf[i], -1.0, 1.0) * 32767.0))
+		data.encode_s16(i * 2, int(clampf(buf[i] * g, -1.0, 1.0) * 32767.0))
 	var wav := _make_wav(data, rate)
 	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	wav.loop_begin = 0
 	wav.loop_end = total
+	_ocean_bgm_cache = wav
 	return wav
+
+
+## 바다 BGM 전용 음색 (숲 BGM 의 _add_note 와 분리). 모든 음은 짧은 어택으로 0 에서 시작하고
+## 끝 30~60ms 에서 0 으로 닫혀 원형 버퍼 이음새·음 경계에 클릭이 생기지 않는다.
+## kind: "bass" 스타카토 / "pluck" 플럭 / "mallet" 마림바+벨 / "flute" 부드러운 숨결
+func _add_ocean_note(buf: PackedFloat32Array, rate: int, start: float, f: float, dur: float, vol: float, kind: String) -> void:
+	var total := buf.size()
+	var s0 := int(start * rate)
+	var n := int(dur * rate)
+	var w := TAU * f / rate
+	for k in n:
+		var t := float(k) / rate
+		var s: float
+		match kind:
+			"bass":
+				s = (sin(w * k) + 0.35 * sin(2.0 * w * k)) * minf(1.0, t / 0.005) * exp(-t * 7.0) \
+						* (1.0 - smoothstep(dur - 0.04, dur, t))
+			"pluck":
+				s = (sin(w * k) + 0.45 * sin(2.0 * w * k) * exp(-t * 14.0) + 0.2 * sin(3.0 * w * k) * exp(-t * 20.0)) \
+						* minf(1.0, t / 0.003) * exp(-t * 7.5) * (1.0 - smoothstep(dur - 0.04, dur, t))
+			"mallet":
+				var marimba := sin(w * k) + 0.3 * sin(4.0 * w * k) * exp(-t * 28.0)
+				var bell := 0.22 * sin(3.0 * w * k) * exp(-t * 5.0) + 0.06 * sin(5.4 * w * k) * exp(-t * 12.0)
+				s = (marimba + bell) * minf(1.0, t / 0.002) * exp(-t * 4.2) * (1.0 - smoothstep(dur - 0.06, dur, t))
+			_:
+				var env := minf(1.0, t / 0.05) * (1.0 - smoothstep(dur - 0.08, dur, t))
+				var ph := w * k + 0.004 * f / 5.5 * sin(TAU * 5.5 * t) * minf(1.0, t * 2.0)
+				s = (sin(ph) + 0.12 * sin(2.0 * ph)) * env
+		buf[(s0 + k) % total] += s * vol
 
 
 ## 숲 BGM 캐시 — 합성이 무거워(16초) 한 번만 만든다 (아이패드 사파리에서 테마 전환 때 멈칫하지 않게)

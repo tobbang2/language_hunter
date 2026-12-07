@@ -1,6 +1,7 @@
 # ── Godot 4 캐시·생성물 ──
 .godot/
 *.import
+!fonts/*.ttf.import
 /android/
 *.translation
 mono_crash.*.json
