@@ -792,10 +792,11 @@ func _spawn_radii() -> Vector3:
 
 ## 음절·알파벳 크리처가 존재할 수 있는 사각형 (스폰·배회·넉백 모두 여기 안에서만).
 ## 활성 영역에서 화면 너비의 15%(좌우), 화면 높이의 20%(위, 수면 경계와 더 깊은 쪽), 24%(아래)를 뺀다.
-static func playable_rect() -> Rect2:
+## top_pad: 머리 위 글자 뱃지가 상단에서 잘리지 않도록 위쪽 경계만 더 안쪽으로 들인다.
+static func playable_rect(top_pad := 0.0) -> Rect2:
 	var b := active_bounds
 	var side := maxf(SAFE_SIDE, screen_size.x * PLAY_SIDE_FRAC)
-	var lo := Vector2(b.position.x + side, maxf(SAFE_TOP, b.position.y + screen_size.y * PLAY_TOP_FRAC))
+	var lo := Vector2(b.position.x + side, maxf(SAFE_TOP, b.position.y + screen_size.y * PLAY_TOP_FRAC) + top_pad)
 	var hi := Vector2(b.end.x - side, b.end.y - maxf(FLOOR_MARGIN, screen_size.y * PLAY_BOTTOM_FRAC))
 	hi = hi.max(lo + Vector2(96, 96))             # 아주 작은 화면에서도 영역이 뒤집히지 않게
 	return Rect2(lo, hi - lo)
@@ -807,8 +808,8 @@ static func safe_rect() -> Rect2:
 
 
 ## 완충 구간(PLAY_SOFT_BAND) 안에서 바깥으로 향하는 속도를 화면 중앙(영역 중심) 쪽으로 부드럽게 돌린다.
-static func steer_in_playable(p: Vector2, v: Vector2, delta: float) -> Vector2:
-	var r := playable_rect()
+static func steer_in_playable(p: Vector2, v: Vector2, delta: float, top_pad := 0.0) -> Vector2:
+	var r := playable_rect(top_pad)
 	var push := Vector2.ZERO
 	var dl := p.x - r.position.x
 	var dr := r.end.x - p.x
@@ -831,8 +832,8 @@ static func steer_in_playable(p: Vector2, v: Vector2, delta: float) -> Vector2:
 
 
 ## 경계를 넘으면 그 축의 속도를 안쪽으로 반사하고 좌표를 영역 안으로 클램프한다. 반환: [위치, 속도]
-static func bounce_in_playable(p: Vector2, v: Vector2) -> Array:
-	var r := playable_rect()
+static func bounce_in_playable(p: Vector2, v: Vector2, top_pad := 0.0) -> Array:
+	var r := playable_rect(top_pad)
 	if p.x < r.position.x:
 		v.x = absf(v.x)
 	elif p.x > r.end.x:
@@ -845,8 +846,8 @@ static func bounce_in_playable(p: Vector2, v: Vector2) -> Array:
 
 
 ## 넉백 목적지: 경계 밖으로 나가는 만큼 경계에서 거울처럼 되돌려(반사) 구석에 박히지 않게 한다.
-static func reflect_into_playable(p: Vector2) -> Vector2:
-	var r := playable_rect()
+static func reflect_into_playable(p: Vector2, top_pad := 0.0) -> Vector2:
+	var r := playable_rect(top_pad)
 	if p.x < r.position.x:
 		p.x = r.position.x + (r.position.x - p.x)
 	elif p.x > r.end.x:
@@ -863,8 +864,8 @@ static func _is_safe(p: Vector2) -> bool:
 	return p.x >= r.position.x and p.x <= r.end.x and p.y >= r.position.y and p.y <= r.end.y
 
 
-static func clamp_safe(p: Vector2) -> Vector2:
-	var r := safe_rect()
+static func clamp_safe(p: Vector2, top_pad := 0.0) -> Vector2:
+	var r := playable_rect(top_pad)
 	return p.clamp(r.position, r.end)
 
 

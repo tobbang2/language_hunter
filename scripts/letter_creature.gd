@@ -27,6 +27,14 @@ const FOREST_SCALE := 1.5      # 20px 대 숲 생물을 해파리·조개 크기
 const BUTTERFLY_SPEED := 26.0
 const SQUIRREL_SPEED := 70.0
 const SQUIRREL_CYCLE := 2.2
+## 글자 뱃지(말풍선): 크림 화이트 알약 + 짙은 네이비 테두리 + 생물을 가리키는 꼬리
+const BADGE_BG := Color(1.0, 0.992, 0.969, 0.95)   # #FFFDF7, 95%
+const BADGE_BORDER := Color("1e293b")
+const BADGE_TEXT := Color("1a202c")
+const BADGE_MIN_W := 52.0
+const BADGE_TAIL := 8.0        # 꼬리 길이 (뱃지 아래로 튀어나오는 px)
+## 뱃지 윗부분이 플레이 영역 상단 위로 이만큼까지만 올라가도 된다 (상단 단어판에 가리지 않게)
+const BADGE_TOP_ALLOW := 30.0
 const DRIFT_SPEED := 9.0       # 해파리가 플레이 영역 안을 천천히 떠도는 속도 (px/초)    # 0.5초 통통 뛰기 + 나머지 멈춰 서서 도토리 들기
 
 @export_enum("floating", "bottom") var creature_type := "floating"
@@ -35,6 +43,7 @@ const DRIFT_SPEED := 9.0       # 해파리가 플레이 영역 안을 천천히 
 		syllable = v
 		if _label:
 			_label.text = v
+			_layout_badge.call_deferred()
 ## 정답 음절인지 (스폰할 때 정해진다)
 var is_correct := false
 ## 숲 생물(나비·다람쥐)로 그릴지 — 스폰할 때 OceanWorld 가 정한다
@@ -50,6 +59,9 @@ var _body_center := Vector2.ZERO
 var _orb_group: Node2D         # 방울 + 글자 (튕김 애니메이션을 받는다)
 var _orb_home := Vector2.ZERO
 var _label: Label
+var _badge: PanelContainer
+var _tail: Node2D
+var _top_pad := 0.0            # 뱃지가 잘리지 않도록 플레이 영역 상단에 더하는 여백
 var _bounce: Tween
 var _push: Tween
 var _targeted := false
@@ -88,47 +100,25 @@ func _ready() -> void:
 		if creature_type == "bottom":
 			_body.texture = _tex["squirrel0"]
 			_body_center = Vector2(0, -14)       # 20x18 x1.5, 발이 노드 위치
-			_orb_home = Vector2(0, -54)          # 머리 위로 든 도토리
+			_orb_home = Vector2(0, -60)          # 머리 위 말풍선
 		else:
 			_body.texture = _tex["fly%d%s" % [_wing, true]]
-			_orb_home = Vector2(0, 42)           # 실에 매달린 이슬방울
+			_orb_home = Vector2(0, -46)          # 날개 위 말풍선
 	elif creature_type == "bottom":
 		_body.texture = _tex["clam"]
 		_body_center = Vector2(0, -12)           # 32x24, 바닥이 노드 위치
-		_orb_home = Vector2(0, -52)
+		_orb_home = Vector2(0, -58)
 	else:
 		_body.texture = _tex["jelly"]
-		_orb_home = Vector2(0, -42)              # 32x32 갓 위
+		_orb_home = Vector2(0, -50)              # 32x32 갓 위 말풍선
 	_body.position = _body_center
 	_visual.add_child(_body)
 
 	_orb_group = Node2D.new()
 	_orb_group.position = _orb_home
 	_visual.add_child(_orb_group)
-	var orb := Sprite2D.new()
-	orb.texture = _tex["orb"] if not forest else _tex["acorn" if creature_type == "bottom" else "dew"]
-	orb.scale = Vector2(ORB_SCALE, ORB_SCALE)
-	_orb_group.add_child(orb)
-
-	# 음절 글자: 검은 외곽선으로 어떤 배경(밝은 여울~어두운 심해)에서도 선명하게
-	_label = Label.new()
-	_label.text = syllable
-	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_label.size = Vector2(56, 44)
-	_label.position = -_label.size * 0.5 + (Vector2(0, 5) if forest and creature_type == "bottom" else Vector2.ZERO)
-	_label.pivot_offset = _label.size * 0.5
-	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_label.add_theme_font_override("font", LEARN_FONT)
-	_label.add_theme_font_size_override("font_size", FONT_SIZE)
-	_label.add_theme_color_override("font_color", Color.WHITE)
-	_label.add_theme_color_override("font_outline_color", Color("16213e"))
-	_label.add_theme_constant_override("outline_size", 4)
-	_label.add_theme_color_override("font_shadow_color", Color(0.04, 0.06, 0.14, 0.45))
-	_label.add_theme_constant_override("shadow_offset_x", 1)
-	_label.add_theme_constant_override("shadow_offset_y", 2)
-	_label.add_theme_constant_override("shadow_outline_size", 4)
-	_orb_group.add_child(_label)
+	_build_badge()
+	_top_pad = maxf(0.0, -_orb_home.y + 24.0 - BADGE_TOP_ALLOW)
 
 	# 판정 영역 (방울 원 + 몸 원) — touch_distance() 와 같은 크기
 	for spec in [[_orb_home, ORB_TOUCH_R], [_body_center, BODY_TOUCH_R]]:
@@ -146,7 +136,7 @@ func _process(delta: float) -> void:
 	if not forest and creature_type == "floating" and not captured:
 		_update_drift(delta)
 	# 튕김·밀려남·간격 조정 뒤에도 항상 플레이 영역(playable_rect) 안에
-	position = OceanWorld.clamp_safe(position)
+	position = OceanWorld.clamp_safe(position, _top_pad)
 	if forest:
 		_update_forest_motion(delta)
 	elif creature_type == "bottom":
@@ -168,9 +158,9 @@ func _update_drift(delta: float) -> void:
 	if _push and _push.is_running():
 		return                                   # 넉백 트윈 중엔 트윈이 위치를 정한다
 	_drift = _drift.rotated(sin(_t * 0.4 + _phase) * 0.25 * delta)   # 살짝 구불구불
-	_drift = OceanWorld.steer_in_playable(position, _drift, delta)
+	_drift = OceanWorld.steer_in_playable(position, _drift, delta, _top_pad)
 	_drift = _drift.normalized() * DRIFT_SPEED
-	var res := OceanWorld.bounce_in_playable(position + _drift * delta, _drift)
+	var res := OceanWorld.bounce_in_playable(position + _drift * delta, _drift, _top_pad)
 	position = res[0]
 	_drift = res[1]
 
@@ -180,7 +170,7 @@ func _update_drift(delta: float) -> void:
 func _update_forest_motion(delta: float) -> void:
 	if captured:
 		return
-	var r := OceanWorld.safe_rect()
+	var r := OceanWorld.playable_rect(_top_pad)
 	if creature_type == "bottom":
 		var cyc := fmod(_t + _phase, SQUIRREL_CYCLE)
 		if cyc < 0.5:
@@ -206,6 +196,72 @@ func _update_forest_motion(delta: float) -> void:
 	position = position.clamp(r.position, r.end)    # 하드 클램프
 
 
+# ───────────────────────── 글자 뱃지 ─────────────────────────
+
+## 크림 화이트 알약 뱃지 + 짙은 차콜 글자 + 아래쪽 말풍선 꼬리. 글자 수만큼 가로로 늘어난다.
+## 터치는 CatDiver 가 touch_distance() 로 직접 판정하므로 뱃지 노드는 입력을 전혀 받지 않는다.
+func _build_badge() -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = BADGE_BG
+	sb.set_corner_radius_all(24)
+	sb.set_border_width_all(3)
+	sb.border_color = BADGE_BORDER
+	sb.shadow_color = Color(0.06, 0.09, 0.16, 0.35)
+	sb.shadow_size = 3
+	sb.shadow_offset = Vector2(0, 2)
+	sb.content_margin_left = 13
+	sb.content_margin_right = 13
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 5
+	sb.anti_aliasing = true
+
+	_badge = PanelContainer.new()
+	_badge.name = "LetterBadge"
+	_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_badge.custom_minimum_size = Vector2(BADGE_MIN_W, 44)   # 정수 픽셀 높이 (흐림 방지)
+	_badge.add_theme_stylebox_override("panel", sb)
+	_orb_group.add_child(_badge)
+
+	_label = Label.new()
+	_label.text = syllable
+	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_label.add_theme_font_override("font", LEARN_FONT)
+	_label.add_theme_font_size_override("font_size", FONT_SIZE)
+	_label.add_theme_color_override("font_color", BADGE_TEXT)
+	_label.add_theme_constant_override("outline_size", 0)      # 밝은 배경 위라 외곽선 없이 획을 또렷하게
+	_label.add_theme_constant_override("shadow_outline_size", 0)
+	_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	_badge.add_child(_label)
+
+	# 말풍선 꼬리: 네이비 삼각형 위에 크림 삼각형을 얹어 테두리 이음새를 덮는다
+	_tail = Node2D.new()
+	_tail.name = "BadgeTail"
+	var edge := Polygon2D.new()
+	edge.color = BADGE_BORDER
+	edge.polygon = PackedVector2Array([Vector2(-8, -4), Vector2(8, -4), Vector2(0, BADGE_TAIL + 1)])
+	var fill := Polygon2D.new()
+	fill.color = Color(BADGE_BG, 1.0)
+	fill.polygon = PackedVector2Array([Vector2(-5, -4), Vector2(5, -4), Vector2(0, BADGE_TAIL - 3)])
+	_tail.add_child(edge)
+	_tail.add_child(fill)
+	_orb_group.add_child(_tail)
+	_badge.resized.connect(_layout_badge)
+	_layout_badge()
+
+
+## 뱃지를 _orb_group 원점 중심에 맞추고 꼬리를 아래 가운데에 붙인다 (글자 길이가 바뀌어도 다시 맞춤).
+func _layout_badge() -> void:
+	if _badge == null:
+		return
+	_badge.reset_size()
+	var sz := _badge.get_combined_minimum_size().max(_badge.size)
+	_badge.position = (-sz * 0.5).round()
+	_badge.pivot_offset = sz * 0.5
+	_tail.position = Vector2(0, roundf(sz.y * 0.5))
+
+
 # ───────────────────────── 판정 ─────────────────────────
 
 ## 월드 좌표 p 가 판정 영역 안이면 0 이하 (작을수록 중심에 가깝다). 포획 중이면 INF.
@@ -228,7 +284,7 @@ func nudge(v: Vector2) -> void:
 		return
 	if creature_type == "bottom":
 		v.y = 0.0
-	position = OceanWorld.clamp_safe(position + v)
+	position = OceanWorld.clamp_safe(position + v, _top_pad)
 
 
 ## 도구가 겨눌 지점 (몸 중심, 유영 오프셋 포함)
@@ -243,11 +299,6 @@ func set_targeted(on: bool) -> void:
 
 ## 조준 링: 생물 전체를 감싸는 은은한 점선 원이 천천히 돌며 깜빡인다.
 func _draw() -> void:
-	if forest and creature_type == "floating" and not captured:
-		# 나비 몸 → 이슬방울을 잇는 반짝이는 거미줄 실
-		var ta := _visual.position + Vector2(0, 8)
-		var tb := _visual.position + _orb_home + Vector2(0, -24)
-		draw_line(ta.round(), tb.round(), Color(1, 1, 1, 0.7), 1.0)
 	if not _targeted:
 		return
 	var center := _visual.position + (_orb_home + _body_center) * 0.5
@@ -276,18 +327,27 @@ func play_bounce_back() -> void:
 	_bounce = tw
 	tw.tween_property(_orb_group, "scale", Vector2(1.3, 0.7), 0.07)
 	tw.tween_property(_orb_group, "scale", Vector2(0.85, 1.2), 0.08)
-	tw.parallel().tween_property(_orb_group, "position", _orb_home + Vector2(0, -18), 0.12) \
+	tw.parallel().tween_property(_orb_group, "position:y", _orb_home.y - 18.0, 0.12) \
 			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_orb_group, "position", _orb_home, 0.5) \
+	tw.tween_property(_orb_group, "position:y", _orb_home.y, 0.5) \
 			.set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(_orb_group, "scale", Vector2.ONE, 0.5) \
 			.set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_method(_wobble, 0.0, 1.0, 0.6)
-	tw.tween_callback(func() -> void: _orb_group.rotation = 0.0)
+	tw.tween_callback(func() -> void:
+		_orb_group.rotation = 0.0
+		_orb_group.position = _orb_home)
+	# 붉은 점멸: 뱃지·글자가 두 번 분홍빛으로 깜빡인다
+	_orb_group.modulate = Color.WHITE
+	var fl := create_tween()
+	for i in 2:
+		fl.tween_property(_orb_group, "modulate", Color(1.0, 0.55, 0.55), 0.08)
+		fl.tween_property(_orb_group, "modulate", Color.WHITE, 0.14)
 
 
 func _wobble(k: float) -> void:
 	_orb_group.rotation = sin(k * TAU * 3.0) * 0.3 * (1.0 - k)
+	_orb_group.position.x = _orb_home.x + roundf(sin(k * TAU * 5.0) * 5.0 * (1.0 - k))   # 좌우 흔들림
 
 
 ## 오답일 때: from(다이버) 반대쪽으로 살짝 밀려난다. 조개는 바위에서 떨어지지 않게 옆으로 조금만.
@@ -301,7 +361,7 @@ func push_away(from: Vector2) -> void:
 		_push.kill()
 	_push = create_tween()
 	# 경계 밖으로 밀려나면 경계에서 반사된 지점으로 (구석에 갇히지 않게) — 배회 방향도 튕겨 나간 쪽으로
-	var dest := OceanWorld.reflect_into_playable(position + dir * dist)
+	var dest := OceanWorld.reflect_into_playable(position + dir * dist, _top_pad)
 	if creature_type == "bottom":
 		dest.y = position.y
 	if dir != Vector2.ZERO:
