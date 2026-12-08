@@ -54,7 +54,6 @@ const FONT_DEX := 26                      # 도감 카드 단어 (긴 영어 단
 const LEARN_FONT: FontVariation = preload("res://fonts/learn_font.tres")   # ExtraBold + 자간 2px
 const C_OUTLINE_NAVY := Color("16213e")   # 검정 대신 쓰는 어두운 네이비 외곽선
 const TEXT_SHADOW := Color(0.04, 0.06, 0.14, 0.45)
-const BGM_GROUP := &"bgm_player"
 const RETURN_SIZE := Vector2(90, 30)
 const TOOL_SIZE := Vector2(176, 44)       # 우측 하단 도구 버튼 (누르면 원거리/근거리 선택 메뉴)
 const TOOL_OPT := Vector2(204, 60)        # 도구 선택 메뉴의 한 칸 (아이패드 손가락으로 넉넉하게)
@@ -279,9 +278,6 @@ var _shop_tex := {}                     # "cat" / costume id / "harpoon" / "net"
 var _sfx_upgrade: AudioStreamPlayer
 var _sfx_no: AudioStreamPlayer
 var _sfx_pop: AudioStreamPlayer
-var _bgm: AudioStreamPlayer             # 테마 BGM 루프 — 트리 전체에 하나뿐 (BGM_GROUP)
-var _current_bgm_id := ""               # 지금 재생 중인 곡 (bgm_type) — 같은 곡 재호출은 무시
-var _bgm_fade: Tween                    # 곡 시작 페이드인
 var _audio_unlocked := false            # 웹: 첫 터치 오디오 잠금 해제는 한 번만
 var _mute_btn: Button                   # 미니맵 옆 소리 켜기/끄기
 var _bgm_btn: Button                    # 톱니바퀴 [설정] 버튼 → 통합 설정 팝업 (예전 음표·BGM 바 자리)
@@ -605,8 +601,7 @@ func _draw_minimap() -> void:
 # ───────────────────────── 소리: BGM · 음소거 ─────────────────────────
 
 func _build_sound() -> void:
-	_ensure_bgm_player()
-	_play_bgm(OceanWorld.current_theme.bgm_type)
+	_sync_bgm()
 	_mute_btn = _make_button(Vector2(34, 34))
 	_mute_btn.position = Vector2(_screen_size().x - MARGIN - MAP_SIZE - 40, MARGIN)
 	_mute_btn.draw.connect(_draw_mute_button)
@@ -616,62 +611,10 @@ func _build_sound() -> void:
 	_set_muted(_is_muted())
 
 
-## 테마 BGM: AudioFactory 에 create_<bgm_type>_bgm 이 있으면 쓰고, 없으면 바다 BGM.
-func _make_theme_bgm(bgm_type: String) -> AudioStream:
-	var af := AudioFactory.new()
-	var m := "create_%s_bgm" % bgm_type
-	return af.call(m) if af.has_method(m) else af.create_ocean_bgm()
-
-
-## BGM 전용 플레이어는 트리 전체에 단 하나만 둔다 (씬 재시작·HUD 재생성 때 남은 플레이어는 멈추고 지운다).
-func _ensure_bgm_player() -> void:
-	for n in get_tree().get_nodes_in_group(BGM_GROUP):
-		if n != _bgm and n is AudioStreamPlayer:
-			(n as AudioStreamPlayer).stop()
-			(n as AudioStreamPlayer).stream = null
-			n.queue_free()
-	if _bgm == null:
-		_bgm = AudioStreamPlayer.new()
-		_bgm.name = "BGM"
-		_bgm.add_to_group(BGM_GROUP)
-		add_child(_bgm)
-
-
-## BGM 재생 (유일한 진입점). 같은 곡이 이미 재생 중이면 무시하고,
-## 다른 곡으로 바꾸거나 restart 일 때는 페이드·재생을 먼저 완전히 멈추고 버퍼를 비운 뒤 새로 튼다.
-func _play_bgm(bgm_id: String, restart := false) -> void:
-	_ensure_bgm_player()
-	if not restart and bgm_id == _current_bgm_id and _bgm.playing:
-		return
-	_stop_bgm()
-	_bgm.stream = _make_theme_bgm(bgm_id)
-	_current_bgm_id = bgm_id
-	if DisplayServer.get_name() == "headless":   # 헤드리스(소리 장치 없음)에선 틀지 않는다
-		return
-	_bgm.play()
-	_fade_in_bgm()
-
-
-## 재생·페이드를 멈추고 스트림(재생 버퍼)을 비운다 — 웹 샘플 재생에서 이전 루프가 남지 않게 stream 까지 해제.
-func _stop_bgm() -> void:
-	if _bgm_fade:
-		_bgm_fade.kill()
-		_bgm_fade = null
-	if _bgm:
-		_bgm.stop()
-		_bgm.stream = null
-	_current_bgm_id = ""
-
-
-## 새 곡은 0.4초 동안 살짝 올라오며 시작한다 (시작 "틱" 방지). 목표 볼륨은 슬라이더·음소거 값.
-func _fade_in_bgm() -> void:
-	var target := _bgm_target_db()
-	if target <= -79.0:
-		_bgm.volume_db = target
-		return
-	_bgm.volume_db = target - 30.0
-	_bgm_fade = create_tween()
-	_bgm_fade.tween_property(_bgm, "volume_db", target, 0.4)
+## BGM 은 전역 BgmManager 하나가 맡는다: 캠프(대기화면·옷장·도감) = bgm_lobby, 탐험 중 = 테마 곡.
+## 같은 곡이면 BgmManager 가 그대로 두므로 몇 번을 불러도 겹치거나 처음부터 다시 틀지 않는다.
+func _sync_bgm() -> void:
+	BgmManager.play_bgm("bgm_" + OceanWorld.current_theme.bgm_type if _diving_ui else "bgm_lobby")
 
 
 ## 웹(아이패드 사파리 등): 첫 터치/클릭/키에서 오디오를 깨운다 (한 번만). _input 은 GUI 보다 먼저 불리므로
@@ -690,15 +633,9 @@ func _input(event: InputEvent) -> void:
 	AudioServer.set_bus_mute(0, _is_muted())
 	if not OS.has_feature("web"):
 		return
-	if _bgm and _current_bgm_id != "" and not _bgm.playing:
-		_play_bgm(_current_bgm_id, true)
+	BgmManager.resume()
 	if _diver:
 		_diver.prime_tts()
-
-
-## 종료할 때 반복 재생 중인 BGM 을 멈춰 오디오 서버가 붙잡고 있지 않게 한다 (종료 시 누수 경고 방지)
-func _exit_tree() -> void:
-	_stop_bgm()
 
 
 func _is_muted() -> bool:
@@ -719,20 +656,9 @@ func _bgm_volume() -> float:
 	return float(GameSettings.get_value("bgm_volume"))
 
 
-## BGM 플레이어의 volume_db 만 바꾼다 (효과음·발음은 각자 플레이어/TTS 라 그대로).
-## 1.0 = -8dB (발음을 가리지 않는 최대), 0.5 = -14dB, 0.01 이하이거나 음소거면 꺼짐.
+## 설정 값이 바뀌면 BgmManager 가 최종 볼륨(슬라이더 × 덕킹)을 다시 계산한다.
 func _apply_bgm_volume() -> void:
-	if _bgm == null:
-		return
-	if _bgm_fade:                         # 슬라이더·음소거가 페이드 중간값을 이긴다
-		_bgm_fade.kill()
-		_bgm_fade = null
-	_bgm.volume_db = _bgm_target_db()
-
-
-func _bgm_target_db() -> float:
-	var v := _bgm_volume()
-	return -80.0 if (v <= 0.01 or _is_muted()) else linear_to_db(v) - 8.0
+	BgmManager.refresh_volume()
 
 
 ## 소리 버튼 옆 음표 버튼 + 그 아래 열리는 굵은 BGM 볼륨 슬라이더 바 (캠프·탐험 공용)
@@ -3572,7 +3498,7 @@ func _on_card_pressed(n: int) -> void:
 		card.queue_redraw()
 
 
-## 테마 카드: 캠프 거점(바다 보트 / 숲 캠핑 텐트)과 BGM 을 바로 바꾸고 고른 테마를 저장한다 (탐험 후에도 유지).
+## 테마 카드: 캠프 거점(바다 보트 / 숲 캠핑 텐트)을 바로 바꾸고 (캠프 BGM 은 bgm_lobby 그대로) 고른 테마를 저장한다 (탐험 후에도 유지).
 func _on_world_pressed(id: String) -> void:
 	if _save:
 		_save.set_camp_theme(id)
@@ -3603,7 +3529,7 @@ func _apply_theme(theme: ThemeConfig) -> void:
 		_world.apply_theme(theme)
 	else:
 		OceanWorld.current_theme = theme
-	_play_bgm(theme.bgm_type)                                # 같은 곡이 재생 중이면 그대로 (중복 재생 방지)
+	_sync_bgm()                                              # 캠프면 로비 곡 유지, 탐험 중이면 테마 곡
 	_biome = -1                                              # 뱃지 이름 다시 쓰기
 	_refresh_pearl_label()                                   # 재화 표시·상점 장비를 테마에 맞게
 	_refresh_shop()
@@ -3626,6 +3552,7 @@ func _set_diving_ui(on: bool) -> void:
 	_camp.visible = not on
 	if _world:
 		_world.set_camp_mode(not on)
+	_sync_bgm()                                              # 대기화면 ↔ 테마 맵 BGM 전환 (한 곡만)
 	var camp_id := str(_save.camp_theme) if _save else "ocean"
 	if not on and OceanWorld.current_theme.theme_id != camp_id:
 		_apply_theme(_theme_for(camp_id))                     # 캠프 거점: 마지막으로 고른 테마 (보트 / 캠핑 텐트)

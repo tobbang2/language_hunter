@@ -13,7 +13,7 @@ const PATH := "user://settings.cfg"
 const SAVE_DELAY := 0.4                  # 슬라이더를 움직이는 동안은 모아서 한 번에 저장
 const SFX_BUS := "SFX"                   # 효과음 (BGM·발음을 뺀 모든 AudioStreamPlayer)
 const VOICE_BUS := "Voice"               # 단어 발음 음성 파일 (TTS 는 tts_speak 볼륨으로)
-const BGM_GROUP := &"bgm_player"         # HUD BGM 플레이어 그룹 (효과음 버스로 옮기지 않는다)
+const BGM_GROUP := &"bgm_player"         # BgmManager 의 BGM 플레이어 그룹 (효과음 버스로 옮기지 않는다)
 
 signal changed(key: String, value: Variant)
 

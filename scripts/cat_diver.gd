@@ -931,6 +931,7 @@ func speak_syllable(text: String, lang: String = "ko") -> void:
 	var vol := GameSettings.tts_volume()                # 설정의 [단어 발음] 볼륨 (음소거면 0)
 	if vol <= 0:
 		return
+	BgmManager.duck_for_voice()                         # 발음하는 동안 BGM 을 살짝 줄인다 (끝나면 자동 복구)
 	DisplayServer.tts_speak(" " + text, voice, vol, 1.05, 0.85)
 
 
@@ -945,9 +946,11 @@ func _play_voice_file(text: String, lang: String) -> bool:
 			if _voice_player == null:
 				_voice_player = _make_player(stream, 0.0)
 				_voice_player.bus = GameSettings.VOICE_BUS     # 설정의 [단어 발음] 볼륨을 따른다
+				BgmManager.register_voice_player(_voice_player)   # finished → BGM 볼륨 복구
 			DisplayServer.tts_stop()
 			_speak_token += 1                 # 대기 중인 TTS 요청 취소
 			_voice_player.stream = stream
+			BgmManager.duck_for_voice()
 			_voice_player.play()
 			return true
 	return false

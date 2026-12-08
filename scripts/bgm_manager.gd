@@ -1,0 +1,203 @@
+extends Node
+## 전역 BGM 매니저 (Autoload "BgmManager"). 게임 전체 BGM 은 이 노드의 AudioStreamPlayer 하나만 쓴다.
+##
+##   play_bgm("bgm_lobby" | "bgm_ocean" | "bgm_forest")  — 같은 곡이 재생 중이면 그대로 둔다 (재시작·중복 재생 없음)
+##   duck_for_voice()       — 단어·음절 발음이 시작될 때 부른다 → BGM 이 0.15초 동안 25% 로 내려간다
+##   register_voice_player() — 발음 플레이어의 finished 를 받아 발음이 끝나면 0.3초 동안 원래 볼륨으로
+##
+## 최종 볼륨 = 설정 슬라이더(bgm_volume·muted) × duck_multiplier × 곡 시작 페이드. 덕킹은 설정 값을 건드리지 않는다.
+## 복구는 "최소 유지 시간이 지났고 + 재생 중인 발음(음성 파일·TTS)이 하나도 없을 때"에만 하므로, 빠르게 연달아
+## 눌러도 앞 발음의 finished 가 뒤 발음 도중에 볼륨을 올리지 않는다. MAX_DUCK 초가 넘으면 무조건 복구(안전장치).
+
+const TRACKS := {
+	"bgm_lobby": "res://audio/bgm/bgm_lobby.wav",
+	"bgm_ocean": "res://audio/bgm/bgm_ocean.wav",
+	"bgm_forest": "res://audio/bgm/bgm_forest.wav",
+}
+const GROUP := &"bgm_player"         # = GameSettings.BGM_GROUP (효과음 버스로 옮기지 않는다)
+const HEADROOM_DB := -8.0            # 슬라이더 100% 일 때도 발음을 가리지 않게
+const DUCK_LEVEL := 0.25
+const DUCK_IN := 0.15
+const DUCK_OUT := 0.3
+const DUCK_MIN_HOLD := 0.35          # TTS 는 SPEAK_LEAD 뒤에야 말하기 시작하므로 그 틈에 복구되지 않게
+const MAX_DUCK := 8.0                # 발음 종료 신호를 못 받아도 이 시간 뒤엔 복구
+const FADE_IN := 0.5
+
+var duck_multiplier := 1.0:
+	set(v):
+		duck_multiplier = v
+		_apply_volume()
+var _fade := 1.0:
+	set(v):
+		_fade = v
+		_apply_volume()
+
+var _player: AudioStreamPlayer
+var _current := ""
+var _ducked := false
+var _hold_t := 0.0
+var _max_t := 0.0
+var _duck_tween: Tween
+var _fade_tween: Tween
+var _voice_players: Array[AudioStreamPlayer] = []
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_player = AudioStreamPlayer.new()
+	_player.name = "BGM"
+	_player.bus = &"Master"
+	_player.add_to_group(GROUP)
+	add_child(_player)
+	GameSettings.changed.connect(func(key: String, _v: Variant) -> void:
+		if key == "bgm_volume" or key == "muted":
+			_apply_volume())
+	if _tts_available():
+		DisplayServer.tts_set_utterance_callback(DisplayServer.TTS_UTTERANCE_ENDED, _on_tts_event)
+		DisplayServer.tts_set_utterance_callback(DisplayServer.TTS_UTTERANCE_CANCELED, _on_tts_event)
+
+
+## 곡 이름("bgm_ocean" 또는 "ocean")으로 재생. 이미 그 곡이 재생 중이면 아무것도 하지 않는다.
+## 다른 곡이면 지금 곡을 완전히 멈추고(스트림까지 비움) 새 곡 하나만 튼다.
+func play_bgm(track_name: String) -> void:
+	var id := track_name if track_name.begins_with("bgm_") else "bgm_" + track_name
+	if not TRACKS.has(id):
+		push_warning("BgmManager: unknown track %s" % track_name)
+		return
+	if id == _current and _player.stream != null:
+		if not _player.playing:
+			_start()                          # 웹 첫 터치 전이라 멈춰 있던 경우만 이어서 튼다
+		return
+	stop_bgm()
+	var stream := load(TRACKS[id]) as AudioStreamWAV
+	if stream == null:
+		return
+	if stream.loop_mode == AudioStreamWAV.LOOP_DISABLED:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_begin = 0
+		stream.loop_end = int(stream.get_length() * stream.mix_rate)
+	_player.stream = stream
+	_current = id
+	_start()
+
+
+## 지금 곡이 정해져 있는데 멈춰 있으면 다시 튼다 (웹 오디오 잠금이 풀린 첫 터치에서 HUD 가 부른다).
+func resume() -> void:
+	if _current != "" and _player.stream != null and not _player.playing:
+		_start()
+
+
+func stop_bgm() -> void:
+	if _fade_tween:
+		_fade_tween.kill()
+		_fade_tween = null
+	_player.stop()
+	_player.stream = null
+	_current = ""
+
+
+func current_track() -> String:
+	return _current
+
+
+func is_playing() -> bool:
+	return _player.playing
+
+
+## 설정 슬라이더·음소거가 바뀌었을 때 (GameSettings.changed 로도 자동 반영)
+func refresh_volume() -> void:
+	_apply_volume()
+
+
+# ───────────────────────── 덕킹 ─────────────────────────
+
+## 발음 하나가 시작될 때마다 부른다. 이미 줄어 있으면 유지 시간만 늘린다.
+func duck_for_voice() -> void:
+	_hold_t = maxf(_hold_t, DUCK_MIN_HOLD)
+	_max_t = MAX_DUCK
+	if _ducked:
+		return
+	_ducked = true
+	_tween_duck(DUCK_LEVEL, DUCK_IN)
+
+
+## 발음 전용 AudioStreamPlayer 를 등록 — 끝나면 복구 조건을 바로 검사한다.
+func register_voice_player(p: AudioStreamPlayer) -> void:
+	if p == null or _voice_players.has(p):
+		return
+	_voice_players.append(p)
+	p.finished.connect(_try_release)
+
+
+func is_ducked() -> bool:
+	return _ducked
+
+
+func _process(delta: float) -> void:
+	if not _ducked:
+		return
+	_hold_t -= delta
+	_max_t -= delta
+	_try_release()
+
+
+func _try_release() -> void:
+	if not _ducked:
+		return
+	if _max_t > 0.0 and (_hold_t > 0.0 or _voice_active()):
+		return
+	_ducked = false
+	_hold_t = 0.0
+	_tween_duck(1.0, DUCK_OUT)
+
+
+func _on_tts_event(_id: int) -> void:
+	_try_release.call_deferred()
+
+
+func _voice_active() -> bool:
+	for p in _voice_players:
+		if is_instance_valid(p) and p.playing:
+			return true
+	return _tts_available() and DisplayServer.tts_is_speaking()
+
+
+func _tween_duck(to: float, time: float) -> void:
+	if _duck_tween:
+		_duck_tween.kill()
+	_duck_tween = create_tween()
+	_duck_tween.tween_property(self, "duck_multiplier", to, time).set_trans(Tween.TRANS_SINE)
+
+
+# ───────────────────────── 내부 ─────────────────────────
+
+func _start() -> void:
+	if DisplayServer.get_name() == "headless":     # 소리 장치 없음
+		return
+	if _fade_tween:
+		_fade_tween.kill()
+	_fade = 0.03
+	_player.play()
+	_fade_tween = create_tween()
+	_fade_tween.tween_property(self, "_fade", 1.0, FADE_IN)
+
+
+func _apply_volume() -> void:
+	if _player == null:
+		return
+	var v := float(GameSettings.get_value("bgm_volume"))
+	if v <= 0.01 or bool(GameSettings.get_value("muted")):
+		_player.volume_db = -80.0
+		return
+	_player.volume_db = linear_to_db(v) + HEADROOM_DB + linear_to_db(maxf(duck_multiplier * _fade, 0.0001))
+
+
+func _tts_available() -> bool:
+	return bool(ProjectSettings.get_setting("audio/general/text_to_speech", false)) \
+			and DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH)
+
+
+func _exit_tree() -> void:
+	if _player:
+		_player.stop()
+		_player.stream = null

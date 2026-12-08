@@ -2,6 +2,7 @@
 .godot/
 *.import
 !fonts/*.ttf.import
+!audio/bgm/*.wav.import
 /android/
 *.translation
 mono_crash.*.json
