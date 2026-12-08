@@ -137,6 +137,7 @@ const UI_TEXT := {
 	"friend.with": ["함께하기", "Play Together"], "friend.ok": ["좋아요!", "Yay!"],
 	"test.title": ["테스트", "Testing"], "test.unlock": ["친구·옷 전체 해금", "Unlock friends+outfits"],
 	"test.reset": ["친구·옷 잠금 초기화", "Re-lock friends+outfits"], "test.do": ["실행", "Run"],
+	"test.update": ["새 버전 받기", "Get latest version"],
 	"cos.progress": ["포획 %d / %d", "Catch %d/%d"],
 	"cos.new": ["새 모자·망토가\n생겼어요!", "New hat & cape\nunlocked!"],
 	"cos.wear": ["입어 보기", "Try It On"],
@@ -913,7 +914,7 @@ func _build_settings_test_section(list: VBoxContainer) -> void:
 	head_bg.add_child(head)
 	list.add_child(head_bg)
 	_settings_widgets["@test"] = {"type": "section", "label": head}
-	for key: String in ["test.unlock", "test.reset"]:
+	for key: String in ["test.unlock", "test.reset", "test.update"]:
 		var row := HBoxContainer.new()
 		row.name = "Setting_" + key
 		row.custom_minimum_size = Vector2(0, SETTINGS_ROW_H)
@@ -927,6 +928,9 @@ func _build_settings_test_section(list: VBoxContainer) -> void:
 		b.custom_minimum_size = Vector2(110, 32)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.pressed.connect(func() -> void:
+			if key == "test.update":
+				_force_web_update()
+				return
 			if _save == null:
 				return
 			if key == "test.unlock":
@@ -942,6 +946,23 @@ func _build_settings_test_section(list: VBoxContainer) -> void:
 		row.add_child(b)
 		list.add_child(row)
 		_settings_widgets[key] = {"type": "test", "name": name_lb, "button": b}
+
+
+## 웹 빌드 해시 (web/shell.html 의 LH_BUILD, deploy_web.sh 가 채운다). 에디터·로컬 빌드는 "dev".
+func _web_build_id() -> String:
+	if not OS.has_feature("web"):
+		return "dev"
+	var b: Variant = JavaScriptBridge.eval("typeof LH_BUILD !== 'undefined' ? LH_BUILD : ''", true)
+	var id := str(b) if b != null else ""
+	return "dev" if id == "" or id.begins_with("__") else id
+
+
+## [새 버전 받기]: 캐시·서비스 워커를 모두 지우고 서버에서 새로 불러온다 (홈 화면 앱이 옛 버전에 멈췄을 때)
+func _force_web_update() -> void:
+	if not OS.has_feature("web"):
+		return
+	JavaScriptBridge.eval("""(typeof lhPurgeAll === 'function' ? lhPurgeAll() : Promise.resolve())
+		.then(() => location.replace(location.pathname + '?v=' + Date.now()))""", true)
 
 
 ## 설정 한 줄: [이름 | 컨트롤]. 컨트롤은 스키마 type 으로 _build_setting_<type>() 을 불러 만든다.
@@ -1028,8 +1049,8 @@ func _refresh_settings() -> void:
 			(w.label as Label).text = _settings_text((w.label as Label).get_meta("section_title"))
 			continue
 		if w.type == "test":
-			(w.name as Label).text = tr_ui(key)
-			_set_shop_button(w.button, tr_ui("test.do"), "green" if key == "test.unlock" else "gray", false)
+			(w.name as Label).text = tr_ui(key) + ("\nbuild " + _web_build_id() if key == "test.update" else "")
+			_set_shop_button(w.button, tr_ui("test.do"), "gray" if key == "test.reset" else "green", false)
 			continue
 		(w.name as Label).text = _settings_text(GameSettings.SCHEMA[key].label)
 		var m := "_refresh_setting_" + str(w.type)

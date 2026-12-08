@@ -13,6 +13,7 @@ cd "$(dirname "$0")/.."
 G="${GODOT:-$HOME/Downloads/Godot.app/Contents/MacOS/Godot}"
 OUT=build/web
 MSG="${1:-Deploy web build}"
+mkdir -p build && touch build/.gdignore   # Godot 가 build/ (gh-pages 워크트리 포함) 의 png 를 임포트하지 않게
 
 if [ -z "${SKIP_EXPORT:-}" ]; then
 	rm -rf "$OUT" && mkdir -p "$OUT"
@@ -57,6 +58,7 @@ fi
 git -C "$WT" pull --ff-only origin gh-pages
 git -C "$WT" rm -rq --ignore-unmatch .
 cp -R "$OUT"/. "$WT"/
+find "$WT" -name "*.import" -not -path "*/.git/*" -delete
 git -C "$WT" add -A
 if git -C "$WT" diff --cached --quiet; then
 	echo "변경 없음"; exit 0
