@@ -963,7 +963,7 @@ func _web_bgm_stats() -> String:
 	if not OS.has_feature("web"):
 		return ""
 	var r: Variant = JavaScriptBridge.eval("""(function () { if (!window.lhBgmStats) return ''; const s = lhBgmStats();
-		return 'bgm ' + s.playing + ' / start ' + s.starts + ' / fix ' + s.killed; })()""", true)
+		return 'bgm ' + s.playing + ' / start ' + s.starts + ' / fix ' + s.killed + ' / ctx ' + s.contexts; })()""", true)
 	return str(r) if r != null else ""
 
 
@@ -971,8 +971,8 @@ func _web_bgm_stats() -> String:
 func _force_web_update() -> void:
 	if not OS.has_feature("web"):
 		return
-	JavaScriptBridge.eval("""(typeof lhPurgeAll === 'function' ? lhPurgeAll() : Promise.resolve())
-		.then(() => location.replace(location.pathname + '?v=' + Date.now()))""", true)
+	JavaScriptBridge.eval("""typeof lhForceReload === 'function' ? lhForceReload()
+		: location.replace(location.pathname + '?v=' + Date.now())""", true)
 
 
 ## 설정 한 줄: [이름 | 컨트롤]. 컨트롤은 스키마 type 으로 _build_setting_<type>() 을 불러 만든다.
