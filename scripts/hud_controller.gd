@@ -46,9 +46,14 @@ const BADGE_H := 30
 const MAP_SIZE := 90
 const MAP_BORDER := 5
 const MAP_CELL := 16                     # (90 - 5*2) / 5
-# Galmuri11 도트 폰트는 12px 격자라 12·24px 에서만 또렷하다
-const FONT_S := 12
+# 나눔스퀘어라운드(MSDF) — 아이 눈에 잘 읽히는 둥근 고딕. 어떤 크기에서도 선명하다
+const FONT_S := 13
 const FONT_L := 24
+const FONT_LEARN := 30                    # 상단 목표 단어 슬롯 글자
+const FONT_DEX := 26                      # 도감 카드 단어 (긴 영어 단어는 자동 축소)
+const LEARN_FONT: FontVariation = preload("res://fonts/learn_font.tres")   # ExtraBold + 자간 2px
+const C_OUTLINE_NAVY := Color("16213e")   # 검정 대신 쓰는 어두운 네이비 외곽선
+const TEXT_SHADOW := Color(0.04, 0.06, 0.14, 0.45)
 const BGM_GROUP := &"bgm_player"
 const RETURN_SIZE := Vector2(90, 30)
 const TOOL_SIZE := Vector2(176, 44)       # 우측 하단 도구 버튼 (누르면 원거리/근거리 선택 메뉴)
@@ -1224,13 +1229,14 @@ func _on_round_started(round_data: Dictionary, word_no: int, goal: int) -> void:
 	if n * SLOT + (n - 1) * SLOT_GAP > room:
 		_slot_gap = SLOT_MIN_GAP
 		_slot_size = mini(SLOT, floori(float(room - (n - 1) * _slot_gap) / n))
-	var font := maxi(14, roundi(FONT_L * float(_slot_size) / SLOT))
+	var font := maxi(18, roundi(FONT_LEARN * float(_slot_size) / SLOT))
 	var w := maxi(200, n * _slot_size + (n - 1) * _slot_gap + WORD_PAD * 2)
 	_word_panel.size = Vector2(w, WORD_PANEL_H)
 	_place_word_panel()
 	var x0 := _slot_x0(w, n)
 	for i in n:
 		var lb := _make_label(syllables[i], font, Color.WHITE, Color.BLACK, 0)
+		lb.add_theme_font_override("font", LEARN_FONT)
 		lb.position = Vector2(x0 + i * (_slot_size + _slot_gap), _slot_y())
 		lb.size = Vector2(_slot_size, _slot_size)
 		_word_panel.add_child(lb)
@@ -1675,7 +1681,7 @@ func _loc(lb: Label, key: String) -> Label:
 	return lb
 
 
-## 글자가 칸보다 넓으면 12px 로 줄인다 (Galmuri 도트 폰트는 12·24px 에서만 또렷)
+## 글자가 칸보다 넓으면 기본 작은 글자(FONT_S)로 줄인다
 func _set_fit_text(lb: Label, text: String) -> void:
 	if not lb.has_meta("base_font"):
 		lb.set_meta("base_font", lb.get_theme_font_size("font_size"))
@@ -1762,7 +1768,7 @@ func _build_launch_page(page: Control) -> void:
 		b.position = Vector2(tier_x0 + i * (TIER_SIZE.x + 6), 2)
 		b.draw.connect(_draw_tier_button.bind(b, t))
 		b.pressed.connect(_on_tier_pressed.bind(t))
-		var lb := _make_label("", FONT_S, C_TEXT_DARK, Color(1, 1, 1, 0), 0)
+		var lb := _make_label("", FONT_S - 1, C_TEXT_DARK, Color(1, 1, 1, 0), 0)
 		lb.position = Vector2(24, 0)                         # 왼쪽 16x16 아이콘 자리
 		lb.size = Vector2(TIER_SIZE.x - 26, TIER_SIZE.y)
 		b.add_child(lb)
@@ -1898,11 +1904,13 @@ func _build_dex_page(page: Control) -> void:
 			card.mouse_filter = Control.MOUSE_FILTER_PASS        # 카드 위에서 끌어도 스크롤되게
 			card.draw.connect(_draw_dex_card.bind(card, word))
 			card.pressed.connect(_on_dex_card_pressed.bind(card, word))
-			var lb := _make_label("", FONT_L, Color.WHITE, Color.BLACK, 0)
+			var lb := _make_label("", FONT_DEX, Color.WHITE, Color.BLACK, 0)
+			lb.add_theme_font_override("font", LEARN_FONT)
 			lb.size = DEX_CARD
 			card.add_child(lb)
-			var en := _make_label("", FONT_S, Color("2a5a6a"), Color.BLACK, 0)   # 영어 단어 (획득 시)
-			en.position = Vector2(0, 82)
+			var en := _make_label("", FONT_S + 1, Color("2a5a6a"), Color.BLACK, 0)   # 영어 단어 (획득 시)
+			en.add_theme_font_override("font", LEARN_FONT)
+			en.position = Vector2(0, 83)
 			en.size = Vector2(DEX_CARD.x, 16)
 			card.add_child(en)
 			grid.add_child(card)
@@ -2100,15 +2108,26 @@ func _layout_cat_tabs() -> void:
 	for tb in _cat_tabs:
 		var lb: Label = tb.get_child(0)
 		var w := CAT_TAB.x
-		if _ui_en():                                         # 영어: 12px 로 통일하고 글자 폭 + 여백
+		if _ui_en():                                         # 영어: 작은 글자로 통일하고 글자 폭 + 여백
 			lb.add_theme_font_size_override("font_size", FONT_S)
 			w = ceilf(_text_w(lb)) + 12.0
+		else:                                                # 한국어: 둥근 고딕 두 글자가 칸에 들도록 18px 로 통일
+			lb.add_theme_font_size_override("font_size", 18)
 		tb.size = Vector2(w, CAT_TAB.y)
 		tb.position.x = x
 		lb.size = tb.size
 		lb.set_meta("fit_w", w)
 		tb.queue_redraw()
 		x += w + 4.0
+
+
+## 글자가 max_w 안에 들 때까지 2px 씩 줄인다 (min_size 까지)
+func _fit_font(lb: Label, base: int, min_size: int, max_w: float) -> void:
+	var fs := base
+	lb.add_theme_font_size_override("font_size", fs)
+	while fs > min_size and _text_w(lb) > max_w:
+		fs -= 2
+		lb.add_theme_font_size_override("font_size", fs)
 
 
 ## Label 글자의 실제 가로 폭 (지금 글꼴 크기 기준, 여러 줄이면 가장 긴 줄)
@@ -2685,8 +2704,11 @@ func _refresh_dex() -> void:
 			lb.size = Vector2(DEX_CARD.x, 28)
 			lb.add_theme_color_override("font_color", Color("0e3a4a"))
 			en.text = "" if en_ui else eng
+			_fit_font(lb, FONT_DEX, 14, DEX_CARD.x - 8)
+			_fit_font(en, FONT_S + 1, 10, DEX_CARD.x - 6)
 		else:
 			lb.text = "???"
+			_fit_font(lb, FONT_DEX, 14, DEX_CARD.x - 8)
 			lb.position = Vector2(0, 62)
 			lb.size = Vector2(DEX_CARD.x, 28)
 			lb.add_theme_color_override("font_color", Color("5a6a80"))
@@ -2993,9 +3015,25 @@ func _make_label(text: String, font_size: int, color: Color, outline: Color, out
 	lb.add_theme_font_size_override("font_size", font_size)
 	lb.add_theme_color_override("font_color", color)
 	if outline_size > 0:
-		lb.add_theme_color_override("font_outline_color", outline)
-		lb.add_theme_constant_override("outline_size", outline_size)
+		_style_sticker_text(lb, outline, outline_size)
 	return lb
+
+
+## 스티커처럼 또렷한 글자: 어두운 네이비/다크브라운 외곽선(3~4px) + 은은한 아래쪽 그림자.
+## 검정 외곽선은 네이비로 바꾸고, 반투명(밝은) 외곽선은 그대로 두어 카드 위 어두운 글자는 해치지 않는다.
+func _style_sticker_text(lb: Label, outline: Color, outline_size: int) -> void:
+	var dark := outline.a >= 0.9 and outline.get_luminance() < 0.3
+	if outline.a >= 0.9 and outline.r == 0.0 and outline.g == 0.0 and outline.b == 0.0:
+		outline = C_OUTLINE_NAVY
+	lb.add_theme_color_override("font_outline_color", outline)
+	var small := lb.get_theme_font_size("font_size") <= FONT_S + 2   # 작은 글자는 획이 묻히지 않게 얇게
+	var o := (3 if small else clampi(outline_size, 3, 4)) if dark else outline_size
+	lb.add_theme_constant_override("outline_size", o)
+	if dark:
+		lb.add_theme_color_override("font_shadow_color", TEXT_SHADOW)
+		lb.add_theme_constant_override("shadow_offset_x", 0 if small else 1)
+		lb.add_theme_constant_override("shadow_offset_y", 1 if small else 2)
+		lb.add_theme_constant_override("shadow_outline_size", o)
 
 
 func _px(ci: CanvasItem, x: int, y: int, w: int, h: int, c: Color) -> void:

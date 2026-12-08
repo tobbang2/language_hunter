@@ -33,7 +33,7 @@ window/stretch/aspect="expand"
 
 [gui]
 
-theme/custom_font="res://fonts/Galmuri11.ttf"
+theme/custom_font="res://fonts/NanumSquareRoundB.ttf"
 
 [input_devices]
 

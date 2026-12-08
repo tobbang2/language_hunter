@@ -1,7 +1,7 @@
 # CLAUDE.md - 바닷속 한글 탐험 (Godot 4)
 
 ## Core Specs & Constraints
-- **Engine:** Godot 4 (`Compatibility` renderer, base viewport `683x512` (`canvas_items` stretch + `expand`, HiDPI, MSDF Galmuri11), `Nearest` texture filter).
+- **Engine:** Godot 4 (`Compatibility` renderer, base viewport `683x512` (`canvas_items` stretch + `expand`, HiDPI, MSDF NanumSquareRound B (UI) + EB `fonts/learn_font.tres` (learning letters, +2px spacing)), `Nearest` texture filter).
 - **Target:** iPad Pro 12.9" (Web/Safari). Strict 1-touch controls (tap/hold/drag to swim; no D-pad/arrows).
 - **Assets:** 100% procedural pixel art & WAV audio via `PixelArtFactory` (no external image dependencies).
 - **Learning:** Syllable-level (`통글자`) KO/EN word assembly ("Method B": separate sprite & letter nodes).

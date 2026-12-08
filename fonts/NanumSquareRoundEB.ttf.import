@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://bp6u0772urhbr"
-path="res://.godot/imported/Galmuri11.ttf-00befc02eea84b42584c8dc13a997f0a.fontdata"
+uid="uid://ma5rh4lt3txr"
+path="res://.godot/imported/NanumSquareRoundEB.ttf-cb22c515378f3e9506dc3c1b5e9814b9.fontdata"
 
 [deps]
 
-source_file="res://fonts/Galmuri11.ttf"
-dest_files=["res://.godot/imported/Galmuri11.ttf-00befc02eea84b42584c8dc13a997f0a.fontdata"]
+source_file="res://fonts/NanumSquareRoundEB.ttf"
+dest_files=["res://.godot/imported/NanumSquareRoundEB.ttf-cb22c515378f3e9506dc3c1b5e9814b9.fontdata"]
 
 [params]
 

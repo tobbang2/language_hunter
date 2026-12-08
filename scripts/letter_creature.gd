@@ -10,7 +10,8 @@ extends Area2D
 ## 터치 판정은 CatDiver 가 GROUP 의 생물들에 touch_distance() 로 직접 묻는다.
 
 const GROUP := "letter_creatures"
-const FONT_SIZE := 24          # Galmuri11 은 12px 격자 → 24px 에서 또렷
+const FONT_SIZE := 30          # 나눔스퀘어라운드 ExtraBold (MSDF) — 유아가 한 글자씩 또렷이 읽도록 크게
+const LEARN_FONT: FontVariation = preload("res://fonts/learn_font.tres")
 const ORB_SCALE := 2.0         # 26px 방울을 2배(52px)로 키워 24px 글자를 넉넉히 담는다
 const FLOAT_AMP := 6.0
 const FLOAT_SPEED := 1.6
@@ -114,14 +115,19 @@ func _ready() -> void:
 	_label.text = syllable
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_label.size = Vector2(48, 40)
+	_label.size = Vector2(56, 44)
 	_label.position = -_label.size * 0.5 + (Vector2(0, 5) if forest and creature_type == "bottom" else Vector2.ZERO)
 	_label.pivot_offset = _label.size * 0.5
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_label.add_theme_font_override("font", LEARN_FONT)
 	_label.add_theme_font_size_override("font_size", FONT_SIZE)
 	_label.add_theme_color_override("font_color", Color.WHITE)
-	_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	_label.add_theme_color_override("font_outline_color", Color("16213e"))
 	_label.add_theme_constant_override("outline_size", 4)
+	_label.add_theme_color_override("font_shadow_color", Color(0.04, 0.06, 0.14, 0.45))
+	_label.add_theme_constant_override("shadow_offset_x", 1)
+	_label.add_theme_constant_override("shadow_offset_y", 2)
+	_label.add_theme_constant_override("shadow_outline_size", 4)
 	_orb_group.add_child(_label)
 
 	# 판정 영역 (방울 원 + 몸 원) — touch_distance() 와 같은 크기
