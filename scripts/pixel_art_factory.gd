@@ -24,6 +24,37 @@ const CHAR_PAL := {
 	"baby_penguin": [Color("2a3550"), Color("161d30"), Color("ffffff"), Color("ffb3c6")],
 	"baby_panda": [Color("f6f6f2"), Color("2b2b33"), Color("ffffff"), Color("ffb3c6")],
 }
+## 포획 보상 모자·망토를 친구 체형에 맞추는 값 (64x64 텍스처 픽셀).
+## hat_offset: 숲(직립·헬멧 없음)에서 모자를 머리에 얹는 이동 — 바다는 모든 친구가 같은 유리 헬멧 위에 쓴다.
+## cape_offset: 망토 목 고정점 이동 (바다·숲 공통). cape_len: 망토 길이 배율.
+##  · 사자: 모자를 갈기 꼭대기(y≈17)에 얹고, 망토 고정점을 갈기 아래·뒤로 내려 갈기 뒤에서 이어지게
+##  · 펭귄: 지느러미를 가리지 않는 짧은 미니 망토 (0.6배)
+##  · 수달·펭귄: 머리가 작고 귀가 낮아 모자를 1px 더 내린다
+const CHAR_FIT := {
+	"cat": {"hat_offset": Vector2i(0, 3), "cape_offset": Vector2i.ZERO, "cape_len": 1.0},
+	"rabbit": {"hat_offset": Vector2i(0, 3), "cape_offset": Vector2i.ZERO, "cape_len": 1.0},
+	"otter": {"hat_offset": Vector2i(0, 4), "cape_offset": Vector2i.ZERO, "cape_len": 1.0},
+	"koala": {"hat_offset": Vector2i(0, 3), "cape_offset": Vector2i.ZERO, "cape_len": 1.0},
+	"bear": {"hat_offset": Vector2i(0, 3), "cape_offset": Vector2i.ZERO, "cape_len": 1.0},
+	"baby_fox": {"hat_offset": Vector2i(0, 3), "cape_offset": Vector2i.ZERO, "cape_len": 1.0},
+	"baby_tiger": {"hat_offset": Vector2i(0, 3), "cape_offset": Vector2i.ZERO, "cape_len": 1.0},
+	"baby_lion": {"hat_offset": Vector2i(0, 0), "cape_offset": Vector2i(-1, 2), "cape_len": 0.9},
+	"baby_quokka": {"hat_offset": Vector2i(0, 3), "cape_offset": Vector2i.ZERO, "cape_len": 1.0},
+	"baby_penguin": {"hat_offset": Vector2i(0, 4), "cape_offset": Vector2i(0, 1), "cape_len": 0.6},
+	"baby_panda": {"hat_offset": Vector2i(0, 3), "cape_offset": Vector2i.ZERO, "cape_len": 1.0},
+}
+## 숲 직립 자세에서 귀를 모자 위에 다시 그려 양옆으로 쫑긋 보이게 할 친구 / 귀가 모자를 뚫고 위로 솟는 친구
+const EAR_OVER_HAT := ["cat", "baby_fox"]
+const EAR_THROUGH_HAT := ["rabbit"]
+## 망토 색: 겉감 · 그늘(바깥 주름) · 안감/밑단 · 걸쇠 — 같은 세트 모자와 색을 맞췄다
+const CAPE_STYLE := {
+	"traveler_cape": [Color("4f9a4a"), Color("35703a"), Color("e8c27a"), Color("8a5426")],
+	"starlight_cape": [Color("2b3a8c"), Color("1d2766"), Color("ffd23f"), Color("ffe066")],
+	"petal_cape": [Color("ff9fc0"), Color("e8709a"), Color("ffd6e4"), Color("e8455a")],
+	"marine_cape": [Color("2f6fd6"), Color("1f4a9e"), Color("ffffff"), Color("ffd23f")],
+	"velvet_cape": [Color("c0233a"), Color("8a1628"), Color("fff6ea"), Color("ffd23f")],
+}
+const CAPE_FRAMES := 4                 # 펄럭임 프레임 수 (CatDiver·옷장이 시간에 따라 돌린다)
 const C_STRIPE := Color("5a3216")      # 아기 호랑이 줄무늬
 const C_MANE := Color("9c5a22")        # 아기 사자 갈기
 const C_MANE_LIGHT := Color("c27a34")
@@ -180,57 +211,7 @@ func _draw_face(img: Image, char_id: String, pal: Array) -> void:
 	var dark: Color = pal[1]
 	var light: Color = pal[2]
 	var inner: Color = pal[3]
-	match char_id:
-		"rabbit":                            # 길쭉하게 선 두 귀
-			for ex in [c.x - 6, c.x + 3]:
-				_rect(img, ex, c.y - 15, 4, 8, fur)
-				_rect(img, ex + 1, c.y - 14, 2, 6, inner)
-		"koala":                             # 크고 둥근 복슬 귀
-			for ex in [c.x - 9, c.x + 9]:
-				_disc(img, ex, c.y - 6, 4, fur)
-				_disc(img, ex, c.y - 6, 2, light)
-		"otter":                             # 작고 둥근 귀
-			for ex in [c.x - 8, c.x + 8]:
-				_disc(img, ex, c.y - 8, 2, dark)
-		"bear":                              # 둥근 곰 귀
-			for ex in [c.x - 7, c.x + 7]:
-				_disc(img, ex, c.y - 8, 3, fur)
-				_disc(img, ex, c.y - 8, 1, inner)
-		"baby_fox":                          # 크고 뾰족한 여우 귀 — 끝은 y=c.y-13 (헬멧·모자 챙 안쪽) 이라 모자에 깔끔히 덮인다
-			for i in 6:
-				_rect(img, c.x - 10 + i, c.y - 13 + i, 6 - i, 1, fur)
-				_rect(img, c.x + 5, c.y - 13 + i, 6 - i, 1, fur)
-			for i in 3:
-				_rect(img, c.x - 8 + i, c.y - 10 + i, 3 - i, 1, inner)
-				_rect(img, c.x + 6, c.y - 10 + i, 3 - i, 1, inner)
-			_px(img, c.x - 10, c.y - 13, dark)
-			_px(img, c.x + 10, c.y - 13, dark)
-		"baby_tiger":                        # 동글 귀 + 귀 안 크림색
-			for ex in [c.x - 7, c.x + 7]:
-				_disc(img, ex, c.y - 8, 3, fur)
-				_disc(img, ex, c.y - 8, 1, light)
-		"baby_lion":                         # 몽실몽실 갈기: 머리 뒤 동그란 송이 (반지름 13 → 헬멧 안, 모자 챙 아래)
-			_disc(img, c.x, c.y, 12, C_MANE)
-			for k in 10:
-				var a := TAU * k / 10.0
-				_disc(img, c.x + roundi(cos(a) * 11.0), c.y + roundi(sin(a) * 10.5), 2, C_MANE if k % 2 else C_MANE_LIGHT)
-			for ex in [c.x - 7, c.x + 7]:      # 갈기 위로 살짝 보이는 둥근 귀
-				_disc(img, ex, c.y - 8, 2, fur)
-		"baby_quokka":                       # 작고 둥근 귀
-			for ex in [c.x - 7, c.x + 7]:
-				_disc(img, ex, c.y - 8, 2, fur)
-				_px(img, ex, c.y - 8, inner)
-		"baby_panda":                        # 까만 동그란 귀
-			for ex in [c.x - 7, c.x + 7]:
-				_disc(img, ex, c.y - 8, 3, dark)
-		"baby_penguin":                      # 귀 없음
-			pass
-		_:                                   # 고양이: 뾰족한 세모 귀
-			for i in 5:
-				_rect(img, c.x - 9 + i, c.y - 12 + i, 5 - i, 1, fur)
-				_rect(img, c.x + 5, c.y - 12 + i, 5 - i, 1, fur)
-			_px(img, c.x - 8, c.y - 10, inner)
-			_px(img, c.x + 6, c.y - 10, inner)
+	_draw_ears(img, char_id, pal)
 	_disc(img, c.x, c.y, HEAD_R, fur)
 	if char_id == "baby_quokka":                         # 통통한 볼 (얼굴 아래쪽을 옆으로 넓힌다)
 		_disc(img, c.x - 6, c.y + 4, 5, fur)
@@ -305,6 +286,66 @@ func _draw_face(img: Image, char_id: String, pal: Array) -> void:
 				var bx := c.x + side * 8
 				_rect(img, bx - 1, c.y + 2, 3, 3, light)
 				_px(img, bx + side * 2, c.y + 3, light)
+
+
+## 캐릭터별 귀 (얼굴보다 먼저 그려 머리 뒤에 놓인다). 포획 세트 모자는 EAR_OVER_HAT 친구의 귀를 모자 위에 한 번 더 그린다.
+func _draw_ears(img: Image, char_id: String, pal: Array) -> void:
+	var c := HELMET_C
+	var fur: Color = pal[0]
+	var dark: Color = pal[1]
+	var light: Color = pal[2]
+	var inner: Color = pal[3]
+	match char_id:
+		"rabbit":                            # 길쭉하게 선 두 귀
+			for ex in [c.x - 6, c.x + 3]:
+				_rect(img, ex, c.y - 15, 4, 8, fur)
+				_rect(img, ex + 1, c.y - 14, 2, 6, inner)
+		"koala":                             # 크고 둥근 복슬 귀
+			for ex in [c.x - 9, c.x + 9]:
+				_disc(img, ex, c.y - 6, 4, fur)
+				_disc(img, ex, c.y - 6, 2, light)
+		"otter":                             # 작고 둥근 귀
+			for ex in [c.x - 8, c.x + 8]:
+				_disc(img, ex, c.y - 8, 2, dark)
+		"bear":                              # 둥근 곰 귀
+			for ex in [c.x - 7, c.x + 7]:
+				_disc(img, ex, c.y - 8, 3, fur)
+				_disc(img, ex, c.y - 8, 1, inner)
+		"baby_fox":                          # 크고 뾰족한 여우 귀 — 끝은 y=c.y-13 (헬멧·모자 챙 안쪽) 이라 모자에 깔끔히 덮인다
+			for i in 6:
+				_rect(img, c.x - 10 + i, c.y - 13 + i, 6 - i, 1, fur)
+				_rect(img, c.x + 5, c.y - 13 + i, 6 - i, 1, fur)
+			for i in 3:
+				_rect(img, c.x - 8 + i, c.y - 10 + i, 3 - i, 1, inner)
+				_rect(img, c.x + 6, c.y - 10 + i, 3 - i, 1, inner)
+			_px(img, c.x - 10, c.y - 13, dark)
+			_px(img, c.x + 10, c.y - 13, dark)
+		"baby_tiger":                        # 동글 귀 + 귀 안 크림색
+			for ex in [c.x - 7, c.x + 7]:
+				_disc(img, ex, c.y - 8, 3, fur)
+				_disc(img, ex, c.y - 8, 1, light)
+		"baby_lion":                         # 몽실몽실 갈기: 머리 뒤 동그란 송이 (반지름 13 → 헬멧 안, 모자 챙 아래)
+			_disc(img, c.x, c.y, 12, C_MANE)
+			for k in 10:
+				var a := TAU * k / 10.0
+				_disc(img, c.x + roundi(cos(a) * 11.0), c.y + roundi(sin(a) * 10.5), 2, C_MANE if k % 2 else C_MANE_LIGHT)
+			for ex in [c.x - 7, c.x + 7]:      # 갈기 위로 살짝 보이는 둥근 귀
+				_disc(img, ex, c.y - 8, 2, fur)
+		"baby_quokka":                       # 작고 둥근 귀
+			for ex in [c.x - 7, c.x + 7]:
+				_disc(img, ex, c.y - 8, 2, fur)
+				_px(img, ex, c.y - 8, inner)
+		"baby_panda":                        # 까만 동그란 귀
+			for ex in [c.x - 7, c.x + 7]:
+				_disc(img, ex, c.y - 8, 3, dark)
+		"baby_penguin":                      # 귀 없음
+			pass
+		_:                                   # 고양이: 뾰족한 세모 귀
+			for i in 5:
+				_rect(img, c.x - 9 + i, c.y - 12 + i, 5 - i, 1, fur)
+				_rect(img, c.x + 5, c.y - 12 + i, 5 - i, 1, fur)
+			_px(img, c.x - 8, c.y - 10, inner)
+			_px(img, c.x + 6, c.y - 10, inner)
 
 
 # ───────────────────────── 글자 생물 ─────────────────────────
@@ -906,6 +947,195 @@ func create_slot_costume_texture(slot: String, item_id: String, upright: bool = 
 	if outline:
 		_outline(img, C_OUTLINE)
 	return ImageTexture.create_from_image(img)
+
+
+# ───────────────────────── 포획 보상 모자·망토 (친구 체형 맞춤) ─────────────────────────
+
+## 포획 세트의 앞쪽 레이어: hat = 모자 (+ 숲에서 귀 보정), outfit = 망토 목 걸쇠·깃.
+## 망토 본체는 create_cape_texture() 로 몸 뒤 레이어에 따로 그린다 (산소통·헬멧·지느러미를 덮지 않는다).
+func create_fit_costume_texture(slot: String, item_id: String, upright: bool, char_id: String) -> ImageTexture:
+	var img := _blank(SPRITE_SIZE, SPRITE_SIZE)
+	var fit: Dictionary = CHAR_FIT.get(char_id, CHAR_FIT["cat"])
+	var pal: Array = CHAR_PAL.get(char_id, CHAR_PAL["cat"])
+	if slot == "hat":
+		var off: Vector2i = fit.hat_offset if upright else Vector2i.ZERO
+		var cx := HELMET_C.x + off.x
+		var b := 17 + off.y                               # 모자 밑단(챙) 맨 아래 줄
+		_draw_fit_hat(img, item_id, cx, b)
+		if upright and EAR_THROUGH_HAT.has(char_id):     # 토끼: 모자 구멍으로 긴 귀가 쏙
+			for ex in [HELMET_C.x - 6, HELMET_C.x + 3]:
+				var top := b - 13
+				_rect(img, ex, top, 4, HELMET_C.y - 8 - top, pal[0])
+				_rect(img, ex + 1, top + 1, 2, HELMET_C.y - 10 - top, pal[3])
+				_rect(img, ex, b - 1, 4, 1, pal[1])      # 구멍 테두리 그늘
+		elif upright and EAR_OVER_HAT.has(char_id):      # 고양이·여우: 뾰족 귀가 챙 양옆으로
+			_draw_ears(img, char_id, pal)
+	elif slot == "outfit" and CAPE_STYLE.has(item_id):
+		var st: Array = CAPE_STYLE[item_id]
+		var off: Vector2i = fit.cape_offset
+		var n := Vector2i(45, 39) + off if upright else Vector2i(31, 23) + off   # 목 앞 걸쇠 자리
+		if upright:
+			_rect(img, n.x - 5, n.y, 11, 3, st[0])           # 어깨를 감싼 깃
+			_rect(img, n.x - 5, n.y + 2, 11, 1, st[1])
+		else:
+			_rect(img, n.x - 3, n.y - 1, 6, 5, st[0])
+			_rect(img, n.x - 3, n.y + 3, 6, 1, st[1])
+		_draw_cape_clasp(img, item_id, n, st)
+	_outline(img, C_OUTLINE)
+	return ImageTexture.create_from_image(img)
+
+
+## 세트별 모자 (cx = 가운데, b = 챙 맨 아래 줄). 앞(오른쪽)을 보는 옆모습, 뒤쪽 = 왼쪽.
+func _draw_fit_hat(img: Image, id: String, cx: int, b: int) -> void:
+	match id:
+		"tiny_explorer_hat":                    # 깃털 탐험가 모자: 모래색 + 초록 띠(여행자 망토) + 빨간 깃털
+			_rect(img, cx - 11, b - 2, 23, 3, Color("b08040"))
+			_rect(img, cx - 7, b - 10, 15, 8, Color("d9b26f"))
+			_rect(img, cx - 6, b - 11, 13, 1, Color("d9b26f"))
+			_rect(img, cx - 5, b - 9, 4, 1, Color("f0d79a"))
+			_rect(img, cx - 7, b - 5, 15, 3, Color("4f9a4a"))
+			_rect(img, cx - 7, b - 3, 15, 1, Color("35703a"))
+			for i in 8:                                       # 뒤로 휜 깃털
+				_rect(img, cx - 8 - i / 3, b - 5 - i, 2, 1, Color("e8504a") if i < 6 else Color("ffb0a0"))
+			_px(img, cx - 7, b - 6, Color("ffd23f"))
+		"star_wizard_hat":                      # 별무늬 고깔모자: 남색 고깔 + 금별 + 하얀 방울 (끝이 뒤로 휨)
+			_rect(img, cx - 10, b - 2, 21, 3, Color("1d2766"))
+			_rect(img, cx - 9, b - 2, 19, 1, Color("ffd23f"))
+			for i in 14:
+				var half := maxi(0, roundi((13 - i) * 0.6))
+				_rect(img, cx - half - i / 4, b - 3 - i, half * 2 + 1, 1, Color("2b3a8c"))
+			_disc(img, cx - 4, b - 17, 2, Color("fff6ea"))
+			for st: Vector2i in [Vector2i(cx + 2, b - 6), Vector2i(cx - 3, b - 10)]:
+				_rect(img, st.x - 1, st.y, 3, 1, Color("ffe066"))
+				_rect(img, st.x, st.y - 1, 1, 3, Color("ffe066"))
+			_px(img, cx - 5, b - 5, Color("fff3a8"))
+		"berry_beret":                          # 딸기 베레모: 빨간 납작 베레 + 씨앗 점 + 초록 꼭지
+			_ellipse(img, cx - 1, b - 4, 11, 4, Color("e8455a"), Color(0, 0, 0, 0))
+			_rect(img, cx - 8, b - 1, 17, 2, Color("b52b40"))
+			_rect(img, cx - 6, b - 7, 5, 1, Color("ff8a9a"))
+			for sd: Vector2i in [Vector2i(-6, -4), Vector2i(-2, -6), Vector2i(2, -4), Vector2i(6, -5), Vector2i(-4, -2), Vector2i(4, -2)]:
+				_px(img, cx + sd.x, b + sd.y, Color("fff3c4"))
+			_rect(img, cx - 1, b - 10, 2, 3, Color("3f8f4a"))   # 꼭지
+			_rect(img, cx - 4, b - 9, 3, 1, Color("5cb85c"))
+			_rect(img, cx + 1, b - 9, 3, 1, Color("5cb85c"))
+		"sailor_cap":                           # 흰색 세일러 모자: 하얀 돔 + 남색 띠 + 뒤로 날리는 리본 + 금 닻
+			_dome(img, cx, b - 2, 9, 7, Color("f4f7fb"))
+			_rect(img, cx - 6, b - 8, 5, 1, Color("ffffff"))
+			_rect(img, cx + 3, b - 6, 5, 2, Color("d5dde8"))
+			_rect(img, cx - 10, b - 3, 21, 3, Color("1f3f8f"))
+			_rect(img, cx - 10, b - 1, 21, 1, Color("2f6fd6"))
+			_rect(img, cx - 13, b - 2, 3, 2, Color("1f3f8f"))   # 리본 꼬리
+			_rect(img, cx - 14, b, 2, 3, Color("1f3f8f"))
+			_rect(img, cx + 4, b - 3, 1, 3, Color("ffd23f"))    # 닻
+			_rect(img, cx + 3, b - 3, 3, 1, Color("ffd23f"))
+		"mini_crown":                           # 미니 황금 왕관: 작고 동그란 왕관 + 빨간 보석 (벨벳 망토와 짝)
+			var gold := Color("ffd23f")
+			_rect(img, cx - 6, b - 4, 13, 4, gold)
+			_rect(img, cx - 6, b - 1, 13, 1, Color("c98a12"))
+			_rect(img, cx - 5, b - 4, 11, 1, Color("fff3a8"))
+			for px in [cx - 6, cx, cx + 6]:
+				_rect(img, px, b - 7, 1, 3, gold)
+				_disc(img, px, b - 8, 1, Color("fff3a8") if px == cx else gold)
+			_rect(img, cx - 1, b - 3, 2, 2, Color("e8455a"))
+			_px(img, cx - 4, b - 2, Color("4dabf7"))
+			_px(img, cx + 4, b - 2, Color("4dabf7"))
+
+
+## 망토 목 걸쇠 (세트 장식)
+func _draw_cape_clasp(img: Image, id: String, n: Vector2i, st: Array) -> void:
+	match id:
+		"traveler_cape":                        # 가죽 단추
+			_rect(img, n.x - 1, n.y, 3, 2, st[3])
+			_px(img, n.x, n.y, Color("e8c27a"))
+		"starlight_cape":                       # 금별
+			_rect(img, n.x - 1, n.y + 1, 3, 1, st[3])
+			_rect(img, n.x, n.y, 1, 3, st[3])
+		"petal_cape":                           # 딸기 브로치
+			_rect(img, n.x - 1, n.y, 3, 2, st[3])
+			_px(img, n.x, n.y + 2, st[3])
+			_px(img, n.x, n.y - 1, Color("5cb85c"))
+		"marine_cape":                          # 하얀 세일러 깃 매듭 + 금 단추
+			_rect(img, n.x - 2, n.y, 5, 1, st[2])
+			_px(img, n.x, n.y + 1, st[3])
+		"velvet_cape":                          # 금 걸쇠 + 루비
+			_rect(img, n.x - 1, n.y, 3, 2, st[3])
+			_px(img, n.x, n.y, Color("e8455a"))
+
+
+## 몸 뒤 망토 (frame 0~CAPE_FRAMES-1 = 펄럭임 위상).
+## 바다(수평 헤엄): 목 뒤에서 뒤쪽(왼쪽)·위로 물결치며 흐른다 — 몸·산소통보다 뒤 레이어라 장비를 가리지 않는다.
+## 숲(직립): 어깨에서 등 뒤로 늘어져 아래로 갈수록 뒤로 살짝 퍼지고 밑단이 펄럭인다.
+func create_cape_texture(item_id: String, upright: bool, char_id: String, frame: int = 0) -> ImageTexture:
+	var img := _blank(SPRITE_SIZE, SPRITE_SIZE)
+	if not CAPE_STYLE.has(item_id):
+		return ImageTexture.create_from_image(img)
+	var fit: Dictionary = CHAR_FIT.get(char_id, CHAR_FIT["cat"])
+	var off: Vector2i = fit.cape_offset
+	var k: float = fit.cape_len
+	var ph := TAU * frame / CAPE_FRAMES
+	if upright:
+		var top := 38 + off.y
+		var h := roundi(17.0 * k)
+		for j in h + 1:
+			var u := float(j) / h
+			var left := roundi(36 + off.x - u * 11.0 * k - sin(j * 0.55 - ph) * 1.8 * u)
+			var right := 49 + off.x
+			for x in range(left, right):
+				var cc := _cape_color(item_id, u, float(x - left) / maxf(1.0, right - left), j, x - left)
+				if cc.a > 0.0:
+					_px(img, x, top + j, cc)
+	else:
+		# 물속에선 뒤쪽 위로 둥실 떠올라 산소통 위로 물결이 보인다
+		var length := roundi(25.0 * k)
+		for i in length + 1:
+			var u := float(i) / length
+			var th := 4.0 + u * 8.0 * k
+			var yc := 21.0 + off.y - u * 12.0 * k + sin(i * 0.45 - ph) * 2.2 * u
+			var y0 := roundi(yc - th * 0.5)
+			var y1 := roundi(yc + th * 0.5)
+			for y in range(y0, y1 + 1):
+				var cc := _cape_color(item_id, u, float(y - y0) / maxf(1.0, y1 - y0), i, y - y0)
+				if cc.a > 0.0:
+					_px(img, 31 + off.x - i, y, cc)
+	_outline(img, C_OUTLINE)
+	return ImageTexture.create_from_image(img)
+
+
+## 망토 한 점의 색. u = 목(0)→밑단(1), v = 바깥 주름(0)→몸 쪽(1), a·b = 정수 좌표 (무늬 반복용)
+func _cape_color(id: String, u: float, v: float, a: int, b: int) -> Color:
+	var st: Array = CAPE_STYLE[id]
+	var c: Color = st[1] if v < 0.15 else st[0]
+	if v >= 0.15 and v < 0.3 and u > 0.2:
+		c = st[0].lightened(0.12)                        # 주름 하이라이트
+	match id:
+		"traveler_cape":
+			if u > 0.88:
+				c = st[2]                                  # 모래색 안감 밑단
+		"starlight_cape":
+			if u > 0.92:
+				c = st[2]                                  # 금 테두리
+			elif u > 0.15 and (a * 7 + b * 13) % 19 == 0:
+				c = Color("ffe066")                        # 별
+			elif u > 0.15 and (a * 5 + b * 11) % 29 == 0:
+				c = Color("fff6ea")
+		"petal_cape":
+			if u > 0.9 and b % 4 == 0:
+				return Color(0, 0, 0, 0)                   # 꽃잎 물결 밑단
+			if u > 0.8:
+				c = st[2]
+			elif (a * 3 + b * 7) % 23 == 0:
+				c = Color("fff0f5")                        # 작은 꽃
+		"marine_cape":
+			if (u > 0.74 and u < 0.8) or (u > 0.86 and u < 0.92):
+				c = st[2]                                  # 하얀 세일러 줄무늬
+			elif u >= 0.92:
+				c = st[1]
+		"velvet_cape":
+			if u > 0.82:
+				c = Color("2b2b33") if (a + b * 3) % 5 == 0 else st[2]   # 담비털 밑단
+			elif u > 0.78:
+				c = st[3]                                  # 금실
+	return c
 
 
 ## 16x16 진주 — 흰 바탕에 분홍빛 그늘, 왼쪽 위 하이라이트, 은은한 분홍 반사.

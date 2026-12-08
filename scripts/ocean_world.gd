@@ -537,6 +537,8 @@ func _on_tool_hit(c: LetterCreature, _tool: String) -> void:
 		c.play_capture(_diver)
 		slot_filled[slot] = true
 		_update_next_index()
+		if _save:
+			_save.add_capture()                     # 누적 포획 수 → 모자·망토 세트 순차 해금
 		syllable_captured.emit(current_round.word, slot)
 		DebugInput.trace("slot filled → %s" % debug_slots())
 		if not slot_filled.has(false):

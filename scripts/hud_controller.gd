@@ -106,10 +106,17 @@ const COSTUME_EN := {
 	"archer_tunic": "Archer Tunic", "acorn_pack": "Acorn Pack",
 	"bear_hood": "Teddy Hood", "honey_pack": "Honey Pot Pack", "bunny_ears": "Bunny Ears", "bunny_tail": "Bunny Tail",
 	"dino_hood": "Baby Dino Hood", "dino_tail": "Baby Dino Tail", "shark_hood": "Baby Shark Hood", "shark_fin": "Shark Fin",
+	"tiny_explorer_hat": "Feather Explorer Hat", "traveler_cape": "Green Traveler Cape",
+	"star_wizard_hat": "Starry Wizard Hat", "starlight_cape": "Night Sky Cape",
+	"berry_beret": "Strawberry Beret", "petal_cape": "Pink Petal Cape",
+	"sailor_cap": "White Sailor Cap", "marine_cape": "Blue Marine Cape",
+	"mini_crown": "Mini Gold Crown", "velvet_cape": "Red Velvet Cape",
 }
 const SET_EN := {"joseon_scholar": "Joseon Scholar", "ocean_hero": "Ocean Hero", "royal_angel": "Royal Angel", "archmage": "Archmage",
 	"forest_fairy": "Forest Fairy", "forest_archer": "Forest Archer",
-	"teddy_bear": "Teddy Bear", "bunny": "Bunny", "baby_dino": "Baby Dino", "baby_shark": "Baby Shark"}
+	"teddy_bear": "Teddy Bear", "bunny": "Bunny", "baby_dino": "Baby Dino", "baby_shark": "Baby Shark",
+	"little_explorer": "Little Explorer", "star_wizard": "Star Wizard", "berry_fairy": "Berry Fairy",
+	"little_captain": "Little Captain", "little_crown": "Little Crown"}
 ## UI 문구 사전: key → [한국어, English]. 캠프의 [한국어]/[English] 스위치(학습 언어)를 따라 즉시 바뀐다.
 ## 영어는 미국 어린이 게임 말투로 짧고 신나게.
 const UI_TEXT := {
@@ -126,8 +133,11 @@ const UI_TEXT := {
 	"friend.pick": ["고르기", "Pick"], "friend.on": ["함께해요", "Buddy!"], "friend.progress": ["도감 %d / %d", "Stickers %d/%d"],
 	"friend.new": ["새로운 동물 친구가\n찾아왔어요!", "A new animal friend\nhas come to play!"],
 	"friend.with": ["함께하기", "Play Together"], "friend.ok": ["좋아요!", "Yay!"],
-	"test.title": ["테스트", "Testing"], "test.unlock": ["친구 전체 해금", "Unlock all friends"],
-	"test.reset": ["친구 잠금 초기화", "Re-lock friends"], "test.do": ["실행", "Run"],
+	"test.title": ["테스트", "Testing"], "test.unlock": ["친구·옷 전체 해금", "Unlock friends+outfits"],
+	"test.reset": ["친구·옷 잠금 초기화", "Re-lock friends+outfits"], "test.do": ["실행", "Run"],
+	"cos.progress": ["포획 %d / %d", "Catch %d/%d"],
+	"cos.new": ["새 모자·망토가\n생겼어요!", "New hat & cape\nunlocked!"],
+	"cos.wear": ["입어 보기", "Try It On"],
 	"equip.harpoon": ["버블 작살", "Bubble Harpoon"], "equip.net": ["무지개 뜰채", "Rainbow Net"],
 	"equip.fins": ["터보 오리발", "Turbo Flippers"],
 	"tool.harpoon": ["버블 작살", "Harpoon"], "tool.net": ["무지개 뜰채", "Net"],
@@ -377,6 +387,7 @@ func _ready() -> void:
 		_save.character_changed.connect(func(_c: String) -> void: _refresh_shop())
 		_save.sets_completed.connect(_on_sets_completed)
 		_save.friends_unlocked.connect(_on_friends_unlocked)
+		_save.costume_sets_unlocked.connect(_on_costume_sets_unlocked)
 		_save.words_changed.connect(func(_w: Array[String]) -> void: _refresh_shop())   # 친구 카드 도감 진행도
 	_refresh_pearl_label()
 	_refresh_dex()
@@ -386,6 +397,7 @@ func _ready() -> void:
 	if _save:
 		_save.check_and_award_sets.call_deferred()   # 예전 세이브로 이미 모은 세트가 있으면 지금 축하
 		_save.check_friend_unlocks.call_deferred()   # 예전 세이브로 이미 도감을 모았으면 아기 동물도 지금 축하
+		_save.check_capture_unlocks.call_deferred()  # 포획 수를 이미 채웠으면 모자·망토 세트도 지금 축하
 	_set_diving_ui(false)
 
 
@@ -973,8 +985,10 @@ func _build_settings_test_section(list: VBoxContainer) -> void:
 			if key == "test.unlock":
 				_close_settings()
 				_save.debug_unlock_all_friends()             # 새로 열린 친구는 축하 팝업이 차례로 뜬다
+				_save.debug_unlock_capture_costumes()        # 포획 세트 모자·망토도 (축하 팝업 + NEW)
 			else:
 				_save.debug_reset_friends()
+				_save.debug_reset_capture_costumes()
 				_friend_queue.clear()
 				_sfx_pop.play()
 			_refresh_shop())
@@ -2420,6 +2434,22 @@ func _build_shop_page(page: Control) -> void:
 		card.add_child(btn)
 		_cat_grids[cat].add_child(card)
 		_shop_costume[id] = {"card": card, "btn": btn, "btn_label": btn.get_child(0), "name": name_lb, "preview": pv}
+		if SAVE_SCRIPT.is_capture_item(id):                   # 새로 해금된 포획 세트 아이템: 오른쪽 위 NEW 뱃지
+			var nb := Control.new()
+			nb.name = "NewBadge"
+			nb.position = Vector2(COSTUME_CARD.x - 40, 3)
+			nb.size = Vector2(36, 16)
+			nb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			nb.visible = false
+			nb.draw.connect(func() -> void:
+				_px(nb, 0, 0, 36, 16, C_WOOD_EDGE)
+				_px(nb, 1, 1, 34, 14, Color("ff4d6d"))
+				_px(nb, 1, 1, 34, 2, Color("ff8fa3")))
+			var nl := _make_label("NEW", FONT_S - 3, Color.WHITE, Color(0.4, 0, 0.1, 0.8), 2)
+			nl.size = nb.size
+			nb.add_child(nl)
+			card.add_child(nb)
+			_shop_costume[id]["new"] = nb
 		_set_costume_name(id)
 	# [장비]
 	for type: String in EQUIP_TYPES:
@@ -2535,13 +2565,36 @@ func _body_tex(ch: String, tanks: int) -> Texture2D:
 
 
 ## 옷장 의상 텍스처: 바다 = 수영 자세, 숲 = 직립 자세 (CatDiver 와 같은 규칙)
-func _costume_tex(id: String) -> Texture2D:
+## 포획 세트(모자·망토 걸쇠)는 친구 체형 맞춤 (ch "" = 지금 친구)
+func _costume_tex(id: String, ch: String = "") -> Texture2D:
+	if SAVE_SCRIPT.is_capture_item(id):
+		ch = ch if ch != "" else _current_char()
+		var fk := "fit/%s/%s/%s" % [id, ch, _is_forest_theme()]
+		if not _shop_tex.has(fk):
+			_shop_tex[fk] = PixelArtFactory.new().create_fit_costume_texture(SAVE_SCRIPT.slot_of(id), id, _is_forest_theme(), ch)
+		return _shop_tex[fk]
 	if not _is_forest_theme():
 		return _shop_tex.get(id)
 	var key := "up/" + id
 	if not _shop_tex.has(key):
 		_shop_tex[key] = PixelArtFactory.new().create_slot_costume_texture(SAVE_SCRIPT.slot_of(id), id, true)
 	return _shop_tex[key]
+
+
+## 망토 본체 (몸 뒤 레이어). frame < 0 = 시간에 따라 펄럭이는 프레임.
+func _cape_tex(id: String, ch: String = "", frame: int = -1) -> Texture2D:
+	ch = ch if ch != "" else _current_char()
+	if frame < 0:
+		frame = int(_time * 3.0) % PixelArtFactory.CAPE_FRAMES
+	var key := "cape/%s/%s/%s/%d" % [id, ch, _is_forest_theme(), frame]
+	if not _shop_tex.has(key):
+		_shop_tex[key] = PixelArtFactory.new().create_cape_texture(id, _is_forest_theme(), ch, frame)
+	return _shop_tex[key]
+
+
+## 포획 세트 아이템이 아직 잠겨 있나
+func _costume_locked(id: String) -> bool:
+	return SAVE_SCRIPT.is_capture_item(id) and _save != null and not bool(_save.has_costume(id))
 
 
 ## 마네킹 무대: 바다 = 밝은 바다빛, 숲 = 따뜻한 초록 캠핑 배경 + 조명 원 + 작은 반짝임
@@ -2572,13 +2625,17 @@ func _draw_mannequin() -> void:
 		var back_id := str(_save.equipped_in("back", theme))
 		if back_id != "none" and _shop_tex.has(back_id):
 			layers.append(_costume_tex(back_id))
+		var cape_id := str(_save.equipped_in("outfit", theme))   # 망토 본체: 몸 뒤에서 펄럭
+		if SAVE_SCRIPT.is_cape(cape_id):
+			layers.append(_cape_tex(cape_id))
 	layers.append(_body_tex(_current_char(), tanks))
 	if _save:
 		for slot: String in ["outfit", "face", "hat"]:
 			var id := str(_save.equipped_in(slot, theme))
 			if id == "none" or not _shop_tex.has(id):
 				continue
-			if slot == "outfit" and _is_forest_theme() and not CatDiver._FOREST_OUTFITS.has(id):
+			if slot == "outfit" and _is_forest_theme() and not CatDiver._FOREST_OUTFITS.has(id) \
+					and not SAVE_SCRIPT.is_capture_item(id):
 				continue                                   # 수영복 계열 의상은 숲 직립 자세에선 숨김
 			layers.append(_costume_tex(id))
 	_draw_fitted(_mannequin, Rect2(0, 0, MANNEQUIN, MANNEQUIN), layers, 2.0)
@@ -2724,6 +2781,42 @@ func _on_friends_unlocked(ids: Array[String]) -> void:
 	_show_next_friend_popup()
 
 
+## SaveManager.costume_sets_unlocked: 친구 해금과 같은 축하 팝업 줄에 "set:<id>" 로 넣는다 (탐험 중이면 캠프에서).
+func _on_costume_sets_unlocked(set_ids: Array[String]) -> void:
+	for sid in set_ids:
+		if not _friend_queue.has("set:" + sid):
+			_friend_queue.append("set:" + sid)
+	_refresh_shop()
+	_show_next_friend_popup()
+
+
+## 축하 팝업 무대에 그릴 레이어: 친구 = 그 친구, 세트 = 지금 친구가 모자·망토를 입은 모습
+func _popup_layers() -> Array[Texture2D]:
+	if not _friend_popup_id.begins_with("set:"):
+		return [_body_tex(_friend_popup_id, 1)] as Array[Texture2D]
+	var items: Array = SAVE_SCRIPT.THEME_SETS[_friend_popup_id.trim_prefix("set:")].items
+	var layers: Array[Texture2D] = []
+	for id: String in items:
+		if SAVE_SCRIPT.is_cape(id):
+			layers.append(_cape_tex(id))
+	layers.append(_body_tex(_current_char(), 1))
+	for id: String in items:
+		layers.append(_costume_tex(id))
+	return layers
+
+
+## [함께하기 / 입어 보기]
+func _on_popup_with() -> void:
+	if _save == null:
+		return
+	if _friend_popup_id.begins_with("set:"):
+		for id: String in SAVE_SCRIPT.THEME_SETS[_friend_popup_id.trim_prefix("set:")].items:
+			_save.mark_costume_seen(id)
+			_save.equip_slot_item(SAVE_SCRIPT.slot_of(id), id)
+	else:
+		_save.select_character(_friend_popup_id)
+
+
 func _show_next_friend_popup() -> void:
 	if _diving_ui or _friend_queue.is_empty() or (_friend_popup and _friend_popup.visible):
 		return
@@ -2731,9 +2824,11 @@ func _show_next_friend_popup() -> void:
 		_build_friend_popup()
 	_friend_popup_id = _friend_queue.pop_front()
 	var panel: Control = _friend_popup.get_node("FriendPanel")
-	(panel.get_node("Title") as Label).text = tr_ui("friend.new")
-	(panel.get_node("Name") as Label).text = tr_ui("char." + _friend_popup_id)
-	_set_shop_button(panel.get_node("With"), tr_ui("friend.with"), "green", false)
+	var is_set := _friend_popup_id.begins_with("set:")
+	(panel.get_node("Title") as Label).text = tr_ui("cos.new") if is_set else tr_ui("friend.new")
+	(panel.get_node("Name") as Label).text = _set_name(_friend_popup_id.trim_prefix("set:")) if is_set \
+			else tr_ui("char." + _friend_popup_id)
+	_set_shop_button(panel.get_node("With"), tr_ui("cos.wear") if is_set else tr_ui("friend.with"), "green", false)
 	_set_shop_button(panel.get_node("Ok"), tr_ui("friend.ok"), "blue", false)
 	(panel.get_node("Stage") as Control).queue_redraw()
 	_friend_popup.visible = true
@@ -2781,7 +2876,7 @@ func _build_friend_popup() -> void:
 			var a := TAU * k / 8.0 + _time * 0.6
 			stage.draw_line(Vector2(cx, 68), Vector2(cx, 68) + Vector2(cos(a), sin(a)) * 70.0, Color(1, 0.9, 0.4, 0.35), 6.0)
 		if _friend_popup_id != "":
-			_draw_fitted(stage, Rect2(Vector2(cx - 64, 4), Vector2(128, 128)), [_body_tex(_friend_popup_id, 1)] as Array[Texture2D], 2.0))
+			_draw_fitted(stage, Rect2(Vector2(cx - 64, 4), Vector2(128, 128)), _popup_layers(), 2.0))
 	panel.add_child(stage)
 	var nm := _make_label("", FONT_L, C_TEXT_DARK, Color(1, 1, 1, 0.7), 3)
 	nm.name = "Name"
@@ -2792,8 +2887,7 @@ func _build_friend_popup() -> void:
 	with.name = "With"
 	with.mouse_filter = Control.MOUSE_FILTER_STOP
 	with.pressed.connect(func() -> void:
-		if _save:
-			_save.select_character(_friend_popup_id)
+		_on_popup_with()
 		_close_friend_popup())
 	panel.add_child(with)
 	var ok := _shop_button(Vector2(psz.x - 184, 238), Vector2(160, 40))
@@ -2930,15 +3024,26 @@ func _draw_costume_card(card: Control, id: String) -> void:
 
 
 ## 카드 미리보기 칸: 친구 + 이 아이템 (64x64 를 겹쳐 입힌다)
+## 잠긴 포획 세트 아이템 = 친구는 그대로, 아이템만 까만 실루엣 + 자물쇠
 func _draw_costume_preview(pv: Control, id: String) -> void:
 	var layers: Array[Texture2D] = []
+	var tints: Array[Color] = []
+	var item_tint := Color(0.1, 0.08, 0.16, 0.9) if _costume_locked(id) else Color.WHITE
 	var behind: bool = SAVE_SCRIPT.slot_of(id) == "back"
 	if behind and _shop_tex.has(id):
 		layers.append(_costume_tex(id))
+		tints.append(item_tint)
+	if SAVE_SCRIPT.is_cape(id):
+		layers.append(_cape_tex(id, "", 0))
+		tints.append(item_tint)
 	layers.append(_body_tex(_current_char(), 1))
+	tints.append(Color.WHITE)
 	if not behind and _shop_tex.has(id):
 		layers.append(_costume_tex(id))
-	_draw_fitted(pv, Rect2(Vector2(0, 2), pv.size - Vector2(0, 2)), layers, 1.0)
+		tints.append(item_tint)
+	_draw_fitted(pv, Rect2(Vector2(0, 2), pv.size - Vector2(0, 2)), layers, 1.0, Color.WHITE, tints)
+	if _costume_locked(id):
+		_draw_lock(pv, Vector2i(int(pv.size.x * 0.5), int(pv.size.y * 0.5) + 6))
 
 
 ## 카드 위쪽 미리보기 전용 칸 (clip) — 캐릭터는 이 안에만 그려지고, 이름·버튼은 그 아래에 둔다.
@@ -2973,7 +3078,8 @@ func _layers_used_rect(layers: Array[Texture2D]) -> Rect2:
 ## 바다(수평 자세): 기존처럼 max_scale 배로 칸 위쪽 가운데에.
 ## 숲(수직 자세): 실제 픽셀 영역 기준으로 머리 장식~발끝이 칸 안에 다 들어가도록 스케일을 낮추고(최대 max_scale),
 ## 가로 가운데 + 발끝을 칸 바닥에 맞추는 전용 오프셋을 쓴다.
-func _draw_fitted(ci: CanvasItem, area: Rect2, layers: Array[Texture2D], max_scale: float, tint: Color = Color.WHITE) -> void:
+func _draw_fitted(ci: CanvasItem, area: Rect2, layers: Array[Texture2D], max_scale: float, tint: Color = Color.WHITE,
+		tints: Array[Color] = []) -> void:
 	if layers.is_empty():
 		return
 	var s := max_scale
@@ -2985,8 +3091,8 @@ func _draw_fitted(ci: CanvasItem, area: Rect2, layers: Array[Texture2D], max_sca
 			s = floorf(s * 2.0) / 2.0                        # 1, 1.5, 2 배 — 도트가 덜 뭉개지게
 		pos = Vector2(roundf(area.position.x + area.size.x * 0.5 - u.get_center().x * s),
 				roundf(area.end.y - 1.0 - u.end.y * s))
-	for t in layers:
-		ci.draw_texture_rect(t, Rect2(pos, Vector2(64, 64) * s), false, tint)
+	for i in layers.size():                                  # tints[i] 가 있으면 레이어별 색 (잠긴 아이템 실루엣)
+		ci.draw_texture_rect(layers[i], Rect2(pos, Vector2(64, 64) * s), false, tints[i] if i < tints.size() else tint)
 
 
 func _refresh_shop() -> void:
@@ -3016,9 +3122,14 @@ func _refresh_shop() -> void:
 		(c.card as Control).visible = in_theme                  # 지금 테마(바다/숲) 전용 아이템만 보여 준다
 		if c.has("preview"):
 			(c.preview as Control).queue_redraw()
+		if c.has("new"):
+			(c["new"] as Control).visible = (_save.new_costumes as Array).has(id)
 		var btn: Button = c.btn
 		if id == "none":
 			_set_shop_button(btn, tr_ui("btn.equipped") if _costume_worn(id) else tr_ui("btn.undress"), "gold" if _costume_worn(id) else "blue", false)
+		elif _costume_locked(id):                                         # 포획 세트: 누적 포획 진행도
+			var need: int = SAVE_SCRIPT.capture_required(id)
+			_set_shop_button(btn, tr_ui("cos.progress") % [mini(int(_save.total_captures), need), need], "gray", false)
 		elif _costume_worn(id):
 			_set_shop_button(btn, tr_ui("btn.equipped"), "gold", false)        # 한 번 더 누르면 그 부위만 벗는다
 		elif bool(_save.has_costume(id)):
@@ -3033,8 +3144,8 @@ func _refresh_shop() -> void:
 		var items: Array = SAVE_SCRIPT.THEME_SETS[set_id].items
 		var done := (_save.completed_sets as Array).has(set_id)
 		var lb: Label = _set_badges[set_id].label
-		(_set_badges[set_id].ctrl as Control).visible = \
-				str(SAVE_SCRIPT.THEME_SETS[set_id].get("theme", "sea")) == SAVE_SCRIPT.theme_key_of(_theme_id())
+		var set_theme := str(SAVE_SCRIPT.THEME_SETS[set_id].get("theme", "sea"))
+		(_set_badges[set_id].ctrl as Control).visible = set_theme == "all" or set_theme == SAVE_SCRIPT.theme_key_of(_theme_id())
 		lb.text = "%s  %s" % [_set_name(set_id),
 				tr_ui("set.done") if done else "%d/%d" % [int(_save.set_progress(set_id)), items.size()]]
 		(_set_badges[set_id].ctrl as Control).queue_redraw()
@@ -3107,7 +3218,10 @@ func _on_costume_pressed(id: String) -> void:
 		_save.unequip_all()                            # 기본 헬멧 = 세 부위 모두 벗기
 		_sfx_pop.play()
 		_pop(c.card)
+	elif _costume_locked(id):
+		_deny(c.btn)                                   # 아직 포획 수가 모자람 (진행도는 버튼에)
 	elif bool(_save.has_costume(id)):
+		_save.mark_costume_seen(id)                    # NEW 뱃지 떼기
 		# 착용 토글: 입고 있으면 그 부위만 벗고, 아니면 그 부위에 입는다 (다른 부위는 그대로)
 		if bool(_save.is_equipped(id)):
 			_save.unequip_slot(slot)

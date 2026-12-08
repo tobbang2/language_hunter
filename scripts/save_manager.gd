@@ -65,13 +65,28 @@ const COSTUMES := {
 	"dino_tail": {"slot": "back", "name": "아기 공룡 꼬리", "price": 4, "theme": "sea"},
 	"shark_hood": {"slot": "hat", "name": "아기 상어 후드", "price": 4, "theme": "sea"},
 	"shark_fin": {"slot": "back", "name": "아기 상어 지느러미", "price": 3, "theme": "sea"},
+	# 포획 보상 모자·망토 5세트: 모든 친구·바다/숲 공용("all"), 누적 음절 포획 수("captures")로만 해금 (구매 불가)
+	"tiny_explorer_hat": {"slot": "hat", "name": "깃털 탐험가 모자", "price": 0, "theme": "all", "captures": 5},
+	"traveler_cape": {"slot": "outfit", "name": "초록 여행자 망토", "price": 0, "theme": "all", "captures": 5},
+	"star_wizard_hat": {"slot": "hat", "name": "별무늬 고깔모자", "price": 0, "theme": "all", "captures": 10},
+	"starlight_cape": {"slot": "outfit", "name": "밤하늘 별빛 망토", "price": 0, "theme": "all", "captures": 10},
+	"berry_beret": {"slot": "hat", "name": "딸기 베레모", "price": 0, "theme": "all", "captures": 15},
+	"petal_cape": {"slot": "outfit", "name": "분홍 꽃잎 망토", "price": 0, "theme": "all", "captures": 15},
+	"sailor_cap": {"slot": "hat", "name": "흰색 세일러 모자", "price": 0, "theme": "all", "captures": 25},
+	"marine_cape": {"slot": "outfit", "name": "파란 마린 망토", "price": 0, "theme": "all", "captures": 25},
+	"mini_crown": {"slot": "hat", "name": "미니 황금 왕관", "price": 0, "theme": "all", "captures": 35},
+	"velvet_cape": {"slot": "outfit", "name": "빨간 벨벳 망토", "price": 0, "theme": "all", "captures": 35},
 }
-const COSTUME_ORDER := ["none", "crown", "explorer_hat", "gat", "goggles", "heart_glasses", "blush",
+## 포획 보상 세트를 맨 앞에 둬 [머리]·[의상] 탭 첫 줄에서 진행도가 바로 보이게 한다
+const COSTUME_ORDER := ["none", "tiny_explorer_hat", "traveler_cape", "star_wizard_hat", "starlight_cape",
+	"berry_beret", "petal_cape", "sailor_cap", "marine_cape", "mini_crown", "velvet_cape", "crown", "explorer_hat", "gat", "goggles", "heart_glasses", "blush",
 	"scarf", "turtle_shell", "angel_wings", "hanbok_vest",
 	"orange_mushroom", "pink_bean", "yeti", "danjin_jar", "warrior_band", "mage_hat", "mage_cape",
 	"snail_shell", "gunner_goggles", "green_mushroom", "slime_hat", "fairy_tunic", "fairy_wings",
 	"pirate_hat", "aqua_crown", "mermaid_suit", "sea_turtle_shell", "horned_cap", "pepe_hood", "archer_tunic", "acorn_pack",
 	"bear_hood", "honey_pack", "bunny_ears", "bunny_tail", "dino_hood", "dino_tail", "shark_hood", "shark_fin"]
+## 망토 (의상 부위지만 몸 뒤 레이어로 펄럭인다 — 앞쪽 의상 레이어엔 목 걸쇠만)
+const CAPE_IDS := ["traveler_cape", "starlight_cape", "petal_cape", "marine_cape", "velvet_cape"]
 ## 테마 세트: 구성품을 모두 모으면(구매) 1회 한정 보너스 (세트 테마의 재화로 지급)
 const SET_BONUS := 3
 const THEME_SETS := {
@@ -85,9 +100,17 @@ const THEME_SETS := {
 	"bunny": {"name": "토끼", "items": ["bunny_ears", "bunny_tail"], "theme": "forest"},
 	"baby_dino": {"name": "아기 공룡", "items": ["dino_hood", "dino_tail"], "theme": "sea"},
 	"baby_shark": {"name": "아기 상어", "items": ["shark_hood", "shark_fin"], "theme": "sea"},
+	# 포획 보상 세트 (해금 자체가 보상이라 세트 보너스 재화는 없다)
+	"little_explorer": {"name": "꼬마 탐험가", "items": ["tiny_explorer_hat", "traveler_cape"], "theme": "all", "captures": 5},
+	"star_wizard": {"name": "별빛 마법사", "items": ["star_wizard_hat", "starlight_cape"], "theme": "all", "captures": 10},
+	"berry_fairy": {"name": "딸기 요정", "items": ["berry_beret", "petal_cape"], "theme": "all", "captures": 15},
+	"little_captain": {"name": "꼬마 바다 선장", "items": ["sailor_cap", "marine_cape"], "theme": "all", "captures": 25},
+	"little_crown": {"name": "작은 왕관", "items": ["mini_crown", "velvet_cape"], "theme": "all", "captures": 35},
 }
+## 누적 포획 수로 차례로 열리는 세트 순서
+const CAPTURE_SET_ORDER := ["little_explorer", "star_wizard", "berry_fairy", "little_captain", "little_crown"]
 const SET_ORDER := ["joseon_scholar", "ocean_hero", "royal_angel", "archmage", "forest_fairy", "forest_archer",
-	"teddy_bear", "bunny", "baby_dino", "baby_shark"]
+	"teddy_bear", "bunny", "baby_dino", "baby_shark"] + CAPTURE_SET_ORDER
 ## 도구(장비) 카탈로그: 소속 테마 + 종류 (ranged = 원거리 발사 / melee = 근거리 채집 / move = 이동)
 ## HUD 도구 선택 메뉴는 지금 테마의 ranged·melee 도구만 보여 준다.
 const EQUIPMENT := {
@@ -125,6 +148,8 @@ signal learning_lang_changed(lang: String)
 signal sets_completed(set_ids: Array[String])
 ## 아기 동물 친구가 새로 해금됨 (도감 단어 수 달성)
 signal friends_unlocked(char_ids: Array[String])
+## 포획 보상 모자·망토 세트가 새로 해금됨 (누적 포획 수 달성)
+signal costume_sets_unlocked(set_ids: Array[String])
 
 var save_path := DEFAULT_PATH
 var total_pearls := 0
@@ -137,6 +162,8 @@ var equipped_sea: Dictionary = DEFAULT_EQUIPPED.duplicate()       # 바다 테�
 var equipped_forest: Dictionary = DEFAULT_EQUIPPED.duplicate()    # 숲 테마 착용 (바다와 완전히 분리)
 var selected_character := "cat"               # CHARACTERS 중 하나 (해금된 친구만)
 var unlocked_friends: Array[String] = []      # 해금된 아기 동물 친구 (축하 팝업은 해금될 때 한 번만)
+var total_captures := 0                       # 누적 정답 음절 포획 수 (모자·망토 세트 해금 조건)
+var new_costumes: Array[String] = []          # 해금됐지만 옷장에서 아직 안 눌러 본 아이템 (NEW 뱃지)
 var upgrade_levels: Dictionary = DEFAULT_UPGRADES.duplicate()
 var unlocked_costumes: Array[String] = ["none"]
 var completed_sets: Array[String] = []        # 보너스를 받은 테마 세트
@@ -310,6 +337,8 @@ func unlock_costume(id: String) -> bool:
 		return false
 	if has_costume(id):
 		return true
+	if is_capture_item(id):
+		return false                              # 포획 보상 아이템은 살 수 없다
 	if not spend_currency(currency_theme_of(id), int(COSTUMES[id].price)):
 		return false
 	unlocked_costumes.append(id)
@@ -328,7 +357,8 @@ func check_and_award_sets() -> Array[String]:
 			continue
 		if set_progress(set_id) >= (THEME_SETS[set_id].items as Array).size():
 			completed_sets.append(set_id)
-			done.append(set_id)
+			if not THEME_SETS[set_id].has("captures"):     # 포획 세트는 해금 팝업이 보상 (보너스·배너 없음)
+				done.append(set_id)
 	if done.is_empty():
 		return done
 	for set_id in done:
@@ -369,7 +399,7 @@ static func theme_id_of_key(key: String) -> String:
 ## 이 테마(id 또는 키, "" = 지금 캠프 테마)의 아이템인가 (공용 "none" 은 어디서나 true)
 static func item_in_theme(id: String, theme: String) -> bool:
 	var t := theme_of(id)
-	return t == "" or t == theme_key_of(theme)
+	return t == "" or t == "all" or t == theme_key_of(theme)
 
 
 ## 테마별 착용 사전 (theme: "ocean"/"forest"/"sea", "" = 지금 캠프 테마). 돌려준 사전을 고치면 그 테마 착용이 바뀐다.
@@ -513,6 +543,83 @@ func debug_reset_friends() -> void:
 	character_changed.emit(selected_character)
 
 
+# ───────────────────────── 포획 보상 모자·망토 ─────────────────────────
+
+## 누적 포획 수로 해금되는 아이템인가 (친구 체형 맞춤으로 그린다)
+static func is_capture_item(id: String) -> bool:
+	return COSTUMES.get(id, {}).has("captures")
+
+
+static func is_cape(id: String) -> bool:
+	return CAPE_IDS.has(id)
+
+
+## 해금에 필요한 누적 포획 수 (포획 아이템이 아니면 0)
+static func capture_required(id: String) -> int:
+	return int(COSTUMES.get(id, {}).get("captures", 0))
+
+
+## 정답 음절을 잡을 때마다 (OceanWorld) — 조건을 채운 세트를 해금한다.
+func add_capture(n: int = 1) -> void:
+	total_captures += n
+	if check_capture_unlocks().is_empty():
+		save_data()
+
+
+## 누적 포획 수로 새로 조건을 채운 세트의 모자·망토를 해금하고 costume_sets_unlocked 를 알린다.
+func check_capture_unlocks() -> Array[String]:
+	var done: Array[String] = []
+	for set_id: String in CAPTURE_SET_ORDER:
+		if total_captures < int(THEME_SETS[set_id].captures):
+			continue
+		var fresh := false
+		for id: String in THEME_SETS[set_id].items:
+			if not unlocked_costumes.has(id):
+				unlocked_costumes.append(id)
+				if not new_costumes.has(id):
+					new_costumes.append(id)
+				fresh = true
+		if fresh:
+			done.append(set_id)
+	if done.is_empty():
+		return done
+	check_and_award_sets()
+	save_data()
+	costume_changed.emit(equipped_for(), unlocked_costumes)
+	costume_sets_unlocked.emit(done)
+	return done
+
+
+## 옷장에서 눌러 봤으면 NEW 뱃지를 뗀다.
+func mark_costume_seen(id: String) -> void:
+	if new_costumes.has(id):
+		new_costumes.erase(id)
+		save_data()
+
+
+## (설정 · 테스트) 포획 세트 5종을 모두 해금 (누적 포획 수를 마지막 조건까지 채운다 — 축하 팝업도 뜬다).
+func debug_unlock_capture_costumes() -> void:
+	total_captures = maxi(total_captures, capture_required(CAPE_IDS[-1]))
+	if check_capture_unlocks().is_empty():
+		save_data()
+
+
+## (설정 · 테스트) 포획 세트를 다시 잠그고 누적 포획 수를 0 으로 (입고 있던 것도 벗긴다).
+func debug_reset_capture_costumes() -> void:
+	total_captures = 0
+	for set_id: String in CAPTURE_SET_ORDER:
+		completed_sets.erase(set_id)
+		for id: String in THEME_SETS[set_id].items:
+			unlocked_costumes.erase(id)
+			new_costumes.erase(id)
+			for eq: Dictionary in [equipped_sea, equipped_forest]:
+				for slot: String in SLOTS:
+					if str(eq[slot]) == id:
+						eq[slot] = "none"
+	save_data()
+	costume_changed.emit(equipped_for(), unlocked_costumes)
+
+
 func select_character(char_id: String) -> bool:
 	if not CHARACTERS.has(char_id) or not is_character_unlocked(char_id):
 		return false
@@ -537,6 +644,8 @@ func save_data() -> bool:
 		"equipped_forest": equipped_forest,
 		"selected_character": selected_character,
 		"unlocked_friends": unlocked_friends,
+		"total_captures": total_captures,
+		"new_costumes": new_costumes,
 		"upgrade_levels": upgrade_levels,
 		"unlocked_costumes": unlocked_costumes,
 		"completed_sets": completed_sets,
@@ -625,8 +734,10 @@ func load_data() -> void:
 			var key := theme_of(id)
 			if id == "none" or slot_of(id) != slot or not unlocked_costumes.has(id) or key == "":
 				continue
-			if src[1] != "" and src[1] != key:
+			if src[1] != "" and key != "all" and src[1] != key:
 				continue                                   # 다른 테마 사전에 잘못 들어간 아이템은 버린다
+			if key == "all":                               # 공용 아이템은 들어 있던 사전 그대로 (구버전은 바다)
+				key = "sea" if src[1] == "" else str(src[1])
 			var dst := equipped_forest if key == "forest" else equipped_sea
 			if str(dst[slot]) == "none":
 				dst[slot] = id
@@ -636,6 +747,13 @@ func load_data() -> void:
 		for c: Variant in fr:
 			if c is String and FRIEND_UNLOCK_WORDS.has(c) and not unlocked_friends.has(c):
 				unlocked_friends.append(c)
+	total_captures = maxi(0, int(d.get("total_captures", 0)))
+	new_costumes.clear()
+	var nc: Variant = d.get("new_costumes", [])
+	if nc is Array:
+		for c: Variant in nc:
+			if c is String and unlocked_costumes.has(c) and not new_costumes.has(c):
+				new_costumes.append(c)
 	selected_character = str(d.get("selected_character", "cat"))
 	if not CHARACTERS.has(selected_character) or not is_character_unlocked(selected_character):
 		selected_character = "cat"

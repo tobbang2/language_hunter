@@ -180,6 +180,9 @@ var _sweep: Array[Vector2] = []        # 나비채 휘두른 궤적 (월드 좌�
 ## 본체 스프라이트의 자식 OutfitSprite → FaceSprite → HatSprite (기울기·둥실거림은 자식이라 자동)
 var _slot_sprites := {}        # slot → Sprite2D
 var _slot_tex := {}            # "slot/id" → ImageTexture 캐시
+var _cape_sprite: Sprite2D     # 포획 세트 망토 본체 (몸 뒤 레이어 — 산소통·헬멧·지느러미를 덮지 않는다)
+var _cape_frames: Array = []   # 펄럭임 프레임 (PixelArtFactory.CAPE_FRAMES 장)
+var _cape_phase := 0.0         # 펄럭임 진행 (움직임이 빠를수록 빨리 돈다)
 var _dress_tween: Tween
 var _applied_once := false
 var _save: Node                # Autoload "SaveManager" (노드로 찾는다 — 없으면 null)
@@ -200,6 +203,12 @@ func _ready() -> void:
 		layer.visible = false
 		_sprite.add_child(layer)
 		_slot_sprites[slot] = layer
+		if slot == "back":                               # 망토는 등 장식 다음 · 몸 뒤 (앞 레이어엔 목 걸쇠만)
+			_cape_sprite = Sprite2D.new()
+			_cape_sprite.name = "CapeSprite"
+			_cape_sprite.show_behind_parent = true
+			_cape_sprite.visible = false
+			_sprite.add_child(_cape_sprite)
 	_sfx = AudioStreamPlayer.new()
 	_sfx.stream = _audio.create_bubble_sound()
 	_sfx.volume_db = -4.0
@@ -988,16 +997,57 @@ func apply_upgrades_and_costume() -> void:
 		if id == "none":
 			layer.visible = false
 			continue
-		var key := "%s/%s/%s" % [slot, id, environment_mode]
+		var fit := _is_fit_item(id)                       # 포획 세트: 친구 체형 맞춤 (hat_offset / cape_offset)
+		var key := "%s/%s/%s/%s" % [slot, id, environment_mode, character if fit else ""]
 		if not _slot_tex.has(key):
-			_slot_tex[key] = _factory.create_slot_costume_texture(slot, id, is_forest())
+			_slot_tex[key] = _factory.create_fit_costume_texture(slot, id, is_forest(), character) if fit \
+					else _factory.create_slot_costume_texture(slot, id, is_forest())
 		layer.texture = _slot_tex[key]
-		# 옷 레이어는 수영 자세용 → 숲 직립 자세에선 숨김 (숲 전용 의상·장식은 직립 버전 텍스처로 표시)
-		layer.visible = not (slot == "outfit" and is_forest() and not _FOREST_OUTFITS.has(id))
+		# 옷 레이어는 수영 자세용 → 숲 직립 자세에선 숨김 (숲 전용 의상·장식·포획 세트는 직립 버전 텍스처로 표시)
+		layer.visible = not (slot == "outfit" and is_forest() and not _FOREST_OUTFITS.has(id) and not fit)
+	_apply_cape(str(eq.outfit))
 	_sync_layers()
 	if changed and _applied_once:
 		play_dressup_reaction()
 	_applied_once = true
+
+
+func _is_fit_item(id: String) -> bool:
+	return _save != null and bool(_save.is_capture_item(id))
+
+
+## 망토 본체 프레임을 (친구·바다/숲별로) 만들어 몸 뒤 레이어에 건다. 망토가 아니면 숨긴다.
+func _apply_cape(outfit_id: String) -> void:
+	if _cape_sprite == null:
+		return
+	if _save == null or not bool(_save.is_cape(outfit_id)):
+		_cape_sprite.visible = false
+		_cape_frames = []
+		return
+	var key := "cape/%s/%s/%s" % [outfit_id, environment_mode, character]
+	if not _slot_tex.has(key):
+		var frames: Array = []
+		for fr in PixelArtFactory.CAPE_FRAMES:
+			frames.append(_factory.create_cape_texture(outfit_id, is_forest(), character, fr))
+		_slot_tex[key] = frames
+	_cape_frames = _slot_tex[key]
+	_cape_sprite.texture = _cape_frames[0]
+	_cape_sprite.visible = true
+
+
+## 망토 펄럭임: 숲 = 걷기·대기·채집 속도에 맞춰 프레임 + 1px 들썩임, 바다 = 물속에서 느긋하게 일렁임.
+func _update_cape(delta: float) -> void:
+	if _cape_sprite == null or not _cape_sprite.visible or _cape_frames.is_empty():
+		return
+	var move := clampf(velocity.length() / 80.0, 0.0, 1.0)
+	var rate := 2.0 + move * 6.0                    # 초당 프레임 (대기 2 → 전속력 8)
+	if is_attacking:
+		rate = 10.0                                  # 채집·발사 순간엔 휙 펄럭
+	if not is_forest():
+		rate *= 0.6                                  # 물속은 더 부드럽게
+	_cape_phase = fposmod(_cape_phase + delta * rate, float(_cape_frames.size()))
+	_cape_sprite.texture = _cape_frames[int(_cape_phase)]
+	_cape_sprite.position.y = roundf(sin(_time * (3.0 + move * 4.0)) * 0.6) if is_forest() else 0.0
 
 
 ## 옷을 입거나 친구가 바뀌면: 반짝임과 함께 찌그러졌다 통통 튀어 돌아온다.
@@ -1020,6 +1070,8 @@ func _sync_layers() -> void:
 	_sprite.position.x = 0.0 if not is_forest() else (FOREST_SHIFT if _sprite.flip_h else -FOREST_SHIFT)
 	for slot: String in COSTUME_SLOTS:
 		(_slot_sprites[slot] as Sprite2D).flip_h = _sprite.flip_h
+	if _cape_sprite:
+		_cape_sprite.flip_h = _sprite.flip_h
 
 
 ## 도구의 현재 강화 레벨 ("harpoon" / "net" / 숲 "bugnet" / "bow")
@@ -1124,6 +1176,7 @@ func _process(delta: float) -> void:
 		_apply_walk_motion(delta, 1.0)            # 숲길 입장: 총총 걸어 들어간다
 	elif not _entering:
 		_rest_on_boat(delta)
+	_update_cape(delta)
 	_update_effects(delta)
 	_update_depth_light(delta)
 	queue_redraw()
