@@ -109,9 +109,97 @@ body {
 			<div id="status-notice"></div>
 		</div>
 
-		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"mainPack":"index-5474ac97.pck","args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index-5474ac97.pck":2057728,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+// ── 캐시 버스팅 (tools/deploy_web.sh 가 f0b8dc62 를 빌드 해시로 바꾼다) ──
+// 온라인이면 시작 전에 version.json 을 서버에서 직접 확인하고, 빌드가 바뀌었으면
+// 모든 Cache Storage·Service Worker 를 지운 뒤 새 버전으로 다시 연다.
+const LH_BUILD = 'f0b8dc62';
+const LH_DEV = LH_BUILD.indexOf('__') === 0; // 로컬 /ipad 빌드(치환 전)는 검사 생략
+
+async function lhPurgeAll() {
+	try {
+		if ('caches' in window) {
+			const keys = await caches.keys();
+			await Promise.all(keys.map((k) => caches.delete(k)));
+		}
+		if ('serviceWorker' in navigator) {
+			const regs = await navigator.serviceWorker.getRegistrations();
+			await Promise.all(regs.map((r) => r.unregister()));
+		}
+	} catch (err) {
+		console.warn('[LH] cache purge failed', err);
+	}
+}
+
+async function lhServerBuild() {
+	if (LH_DEV || !navigator.onLine) {
+		return null;
+	}
+	const ctrl = new AbortController();
+	const timer = setTimeout(() => ctrl.abort(), 4000);
+	try {
+		const res = await fetch('version.json?t=' + Date.now(), { cache: 'no-store', signal: ctrl.signal });
+		if (!res.ok) {
+			return null;
+		}
+		return (await res.json()).build || null;
+	} catch (err) {
+		return null; // 오프라인·타임아웃이면 지금 버전(캐시)으로 계속
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+// 새 빌드면 캐시를 비우고 새로 불러온다 (같은 빌드로 두 번 연속 새로고침하지 않게 sessionStorage 로 막는다).
+async function lhReloadIfStale() {
+	const build = await lhServerBuild();
+	if (!build || build === LH_BUILD) {
+		return false;
+	}
+	const key = 'lh-reloaded-' + build;
+	if (sessionStorage.getItem(key)) {
+		return false;
+	}
+	sessionStorage.setItem(key, '1');
+	console.log('[LH] new build', build, '(running', LH_BUILD + ') → purge & reload');
+	await lhPurgeAll();
+	location.replace(location.pathname + '?v=' + build);
+	return true;
+}
+
+function lhRegisterServiceWorker() {
+	if (LH_DEV || !('serviceWorker' in navigator)) {
+		return;
+	}
+	navigator.serviceWorker.getRegistrations().then((regs) => {
+		// 예전 Godot 서비스 워커(index.service.worker.js 등)는 제거
+		regs.forEach((r) => {
+			const sw = r.active || r.waiting || r.installing;
+			if (sw && sw.scriptURL.indexOf('/sw.js') === -1) {
+				r.unregister();
+			}
+		});
+	}).catch(() => {});
+	navigator.serviceWorker.register('sw.js?v=' + LH_BUILD, { updateViaCache: 'none' })
+		.then((reg) => reg.update())
+		.catch((err) => console.warn('[LH] service worker', err));
+}
+
+// 홈 화면 앱은 종료되지 않고 백그라운드에서 다시 열리는 경우가 많다:
+// 10분 이상 숨겨져 있다가 돌아오면 새 빌드를 확인한다.
+let lhHiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+	if (document.visibilityState === 'hidden') {
+		lhHiddenAt = Date.now();
+	} else if (lhHiddenAt && Date.now() - lhHiddenAt > 10 * 60 * 1000) {
+		lhHiddenAt = 0;
+		lhReloadIfStale();
+	}
+});
+		</script>
+		<script src="index.js?v=f0b8dc62"></script>
+		<script>
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.wasm":39514754,"index-f0b8dc62.pck":2057728},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"mainPack":"index-f0b8dc62.pck"};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
@@ -199,6 +287,16 @@ const engine = new Engine(GODOT_CONFIG);
 		}
 	} else {
 		setStatusMode('progress');
+		lhReloadIfStale().then((reloading) => {
+			if (reloading) {
+				return;
+			}
+			lhRegisterServiceWorker();
+			startEngine();
+		});
+	}
+
+	function startEngine() {
 		engine.startGame({
 			'onProgress': function (current, total) {
 				if (current > 0 && total > 0) {
