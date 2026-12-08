@@ -10,7 +10,7 @@ extends Node
 ##   cue(stream, opts)         — 큐 안에서 짧은 효과음(축하 차임)을 순서대로 울린다.
 ##   clear() / cancel_group(g) / is_busy() / wait_idle(max)
 ##
-## 재생 원본: res://audio/<lang>/<text>.ogg|.mp3 가 있으면 그 파일(Voice 버스), 없으면 DisplayServer TTS.
+## 재생 원본: VoiceMap(scripts/voice_map.gd)에 등록된 res://audio/<lang>/<file>.ogg 녹음(Voice 버스), 없으면 DisplayServer TTS.
 ## 발음이 나는 동안 BgmManager 덕킹(0.2) + 효과음(SFX) 버스를 살짝(SFX_DUCK_DB) 낮춘다.
 
 const SPEAK_LEAD := 0.06          # tts_stop 직후 바로 말하면 사파리가 앞소리를 삼킨다
@@ -38,6 +38,7 @@ var _cue_player: AudioStreamPlayer
 var _voices := {}                 # lang → voice id
 var _sfx_tween: Tween
 var _chime: AudioStream
+var _streams := {}                # 녹음 파일 경로 → AudioStream (null = 불러오기 실패, 다시 시도하지 않음)
 
 
 func _ready() -> void:
@@ -218,7 +219,8 @@ func _begin(item: Dictionary) -> void:
 		if _tts_available():
 			DisplayServer.tts_stop()
 		_player.stream = stream
-		_player.pitch_scale = clampf(speed() * pitch, 0.5, 1.5)
+		# 녹음은 pitch_scale 로 늦추면 음높이까지 내려가므로 속도 설정은 적용하지 않는다 (오답 톤 pitch 만)
+		_player.pitch_scale = clampf(pitch, 0.5, 1.5)
 		_player.play()
 		_fail_t = stream.get_length() / _player.pitch_scale + 0.3
 		item["mode"] = "file"
@@ -289,14 +291,16 @@ func _tween_sfx(to_db: float, time: float) -> void:
 
 # ───────────────────────── 음원 ─────────────────────────
 
+## 녹음 파일(VoiceMap 에 등록된 .ogg)을 먼저 쓴다. 등록이 없거나 불러오지 못하면 null → 기본 TTS.
 func _voice_file(text: String, lang: String) -> AudioStream:
-	for ext in ["ogg", "mp3"]:
-		var path := "res://audio/%s/%s.%s" % [lang, text, ext]
-		if ResourceLoader.exists(path):
-			var s := load(path) as AudioStream
-			if s:
-				return s
-	return null
+	var path := VoiceMap.path_for(text, lang)
+	if path == "":
+		return null
+	if _streams.has(path):
+		return _streams[path]
+	var s: AudioStream = load(path) as AudioStream if ResourceLoader.exists(path) else null
+	_streams[path] = s
+	return s
 
 
 func _voice_for(lang: String) -> String:
