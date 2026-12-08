@@ -50,6 +50,9 @@ const MAP_CELL := 16                     # (90 - 5*2) / 5
 const FONT_S := 13
 const FONT_L := 24
 const FONT_LEARN := 30                    # 상단 목표 단어 슬롯 글자
+const DEX_DETAIL_SIZE := Vector2(460, 270)  # 도감 상세(쪼개 듣기) 팝업
+const DEX_LETTER := 56                    # 도감 상세 글자 카드 최대 크기
+const DEX_HI_TIME := 0.5                  # 글자 하이라이트 최소 유지 시간
 const FONT_DEX := 26                      # 도감 카드 단어 (긴 영어 단어는 자동 축소)
 const LEARN_FONT: FontVariation = preload("res://fonts/learn_font.tres")   # ExtraBold + 자간 2px
 const C_OUTLINE_NAVY := Color("16213e")   # 검정 대신 쓰는 어두운 네이비 외곽선
@@ -175,6 +178,7 @@ const UI_TEXT := {
 	"dex.tier.2": ["2단계 · 두 글자", "Level 2 · 4-5 letters"], "dex.tier.3": ["3단계 · 세 글자·받침", "Level 3 · 6+ letters"],
 	"voice.ko": ["한글 발음", "Korean Voice"], "voice.en": ["영어 발음", "English Voice"],
 	"dex.locked": ["바다에서 단어를 잡아보세요!", "Catch words to unlock!"],
+	"dex.listen": ["전체 듣기", "Listen All"],
 }
 ## 코스튬 카탈로그 등 저장 상수는 스크립트를 preload 해서 읽는다 (Autoload 전역 이름 없이도 컴파일됨)
 const SAVE_SCRIPT := preload("res://scripts/save_manager.gd")
@@ -263,6 +267,13 @@ var _dex_flash := {}                    # 단어 → 남은 반짝임 시간
 var _dex_icons := {}                    # 단어 → 28x28 그림 ImageTexture
 var _dex_halo := {}                     # 단어 → 흰 스티커 테두리 실루엣
 var _dex_dark := {}                     # 단어 → 검은 실루엣 (미획득)
+var _dex_detail: Control                 # 도감 상세 팝업 (쪼개 듣기)
+var _dex_detail_word := ""
+var _dex_detail_lang := "ko"
+var _dex_detail_letters: Array = []
+var _dex_detail_hi := -1                  # 하이라이트 글자 (-2 = 전체)
+var _dex_detail_hi_t := 0.0
+var _panel_press_pos := Vector2(-999, -999)   # 단어판 마지막 누른 곳 (슬롯 쪼개 듣기)
 var _dex_lang := "ko"                   # 카드를 누르면 들려줄 발음: "ko" / "en"
 var _dex_lang_btns := {}                # "ko"/"en" → Button
 var _dex_count_label: Label
@@ -427,6 +438,7 @@ func _process(delta: float) -> void:
 		if _start_btn:
 			_start_btn.queue_redraw()            # 반짝이는 테두리
 		_update_dex_flash(delta)
+		_update_dex_detail(delta)
 		_update_shop_fx(delta)
 		return
 	_hint_flash = maxf(0.0, _hint_flash - delta)
@@ -1617,18 +1629,46 @@ func _draw_word_panel() -> void:
 			_px(_word_panel, x + 2, y + 2, sz - 4, sz - 4, C_SLOT_LATER)
 
 
-## 패널을 터치하면 목표 단어 전체 발음을 다시 들려준다.
+## 패널 터치: 이미 채운 칸을 누르면 그 한 글자만, 그 밖(빈 칸·단어판 여백)은 목표 단어 전체 발음 ('쪼개 듣기').
+## 같은 칸/단어를 다시 누르면 발음 큐가 기다리지 않고 즉시 새로 읽는다 (source).
 func _on_word_panel_pressed() -> void:
 	if _world == null or _diver == null or _world.current_round.is_empty():
 		return
 	if _time - _panel_forward_t < 0.4:
 		return                                             # 이 터치는 단어판 아래 생물 조준으로 넘겼다
+	var i := _slot_at(_panel_press_pos)
+	if i >= 0 and _slot_done(i):
+		var syl: String = str(_world.current_round.syllables[i])
+		_diver.speak_syllable(syl, "ko", {"source": "slot:%d" % i})
+		_pop_slot(i)
+		return
 	var word: String = _world.current_round.word
 	if str(_world.current_round.get("lang", "ko")) == "en":
-		_diver.speak_syllable(WordDatabase.english_for(word), "en")
+		_diver.speak_syllable(WordDatabase.english_for(word), "en", {"source": "panel"})
 	else:
-		_diver.speak_syllable(word, "ko")
+		_diver.speak_syllable(word, "ko", {"source": "panel"})
 	_hint_flash = 0.5
+
+
+## 단어판 안 좌표 → 슬롯 번호 (칸 사이 틈의 절반까지 그 칸으로 친다). 없으면 -1.
+func _slot_at(local: Vector2) -> int:
+	var n := _slot_labels.size()
+	if n == 0:
+		return -1
+	var x0 := _slot_x0(int(_word_panel.size.x), n)
+	var y := _slot_y()
+	if local.y < y - 6 or local.y > y + _slot_size + 6:
+		return -1
+	var pitch := _slot_size + _slot_gap
+	var i := floori((local.x - x0 + _slot_gap * 0.5) / pitch)
+	return i if i >= 0 and i < n else -1
+
+
+func _pop_slot(i: int) -> void:
+	var lb := _slot_labels[i]
+	lb.pivot_offset = lb.size * 0.5
+	lb.scale = Vector2(1.3, 1.3)
+	create_tween().tween_property(lb, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 ## 단어판(상단) 바로 아래로 날아든 글자 생물(숲 나비 등)은 단어판에 가려 터치가 안 먹던 문제:
@@ -1639,7 +1679,8 @@ func _on_word_panel_gui_input(ev: InputEvent) -> void:
 				and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT)
 	if not pressed or _diver == null or not _diver.is_diving:
 		return
-	var screen: Vector2 = _word_panel.get_global_transform() * (ev.get("position") as Vector2)
+	_panel_press_pos = ev.get("position") as Vector2
+	var screen: Vector2 = _word_panel.get_global_transform() * _panel_press_pos
 	var c := _diver.creature_at(_diver.get_canvas_transform().affine_inverse() * screen)
 	if c == null:
 		return
@@ -3342,15 +3383,222 @@ func _on_dex_card_pressed(card: Button, word: String) -> void:
 			sh.tween_property(card, "rotation", ang, 0.06)
 		_show_banner(tr_ui("dex.locked"), FONT_L)
 		return
-	if _diver:
-		if _dex_lang == "en" and WordDatabase.english_for(word) != "":
-			_diver.speak_syllable(WordDatabase.english_for(word), "en")
-		else:
-			_diver.speak_syllable(word, "ko")
 	_dex_flash[word] = 0.7
+	_open_dex_detail(word)
 	card.scale = Vector2(1.18, 1.18)
 	var tw := create_tween()
 	tw.tween_property(card, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+
+# ───────────────────────── 도감 상세: 쪼개 듣기 ─────────────────────────
+
+## 해금 단어 상세: 큰 스티커 + 글자 카드(누르면 한 글자씩) + [전체 듣기](한 글자씩 하이라이트하며 이어 읽고 → 단어 전체).
+## 열 때 단어 전체를 한 번 읽어 준다. 발음 언어는 도감 머리줄의 [한글 발음]/[영어 발음] 전환을 따른다.
+func _open_dex_detail(word: String) -> void:
+	if _dex_detail == null:
+		_build_dex_detail()
+	VoiceManager.cancel_group("dex")
+	_dex_detail_word = word
+	_dex_detail_hi = -1
+	var entry := WordDatabase.get_word(word)
+	var en := WordDatabase.english_for(word)
+	_dex_detail_lang = "en" if _dex_lang == "en" and en != "" else "ko"
+	_dex_detail_letters = WordDatabase.letters_for(entry, _dex_detail_lang).duplicate()
+	var panel: Control = _dex_detail.get_node("DexDetailPanel")
+	var main := en if _dex_detail_lang == "en" else word
+	(panel.get_node("Word") as Label).text = main
+	(panel.get_node("Sub") as Label).text = word if _dex_detail_lang == "en" else en
+	_set_shop_button(panel.get_node("Listen"), tr_ui("dex.listen"), "green", false)
+	# 글자 카드: 긴 영어 단어(8자)도 한 줄에 들도록 크기를 줄인다
+	var row: Control = panel.get_node("Letters")
+	for c in row.get_children():
+		c.queue_free()
+	var n := _dex_detail_letters.size()
+	var gap := 8 if n <= 5 else 5
+	var sz := mini(DEX_LETTER, floori((row.size.x - gap * (n - 1)) / n))
+	var x0 := roundf((row.size.x - (n * sz + (n - 1) * gap)) * 0.5)
+	for i in n:
+		var b := _make_button(Vector2(sz, sz))
+		b.name = "L%d" % i
+		b.position = Vector2(x0 + i * (sz + gap), roundf((row.size.y - sz) * 0.5))
+		b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+		b.draw.connect(_draw_dex_letter.bind(b, i))
+		b.pressed.connect(_on_dex_letter_pressed.bind(i))
+		var lb := _make_label(str(_dex_detail_letters[i]), maxi(18, roundi(FONT_LEARN * sz / float(DEX_LETTER))),
+				Color.WHITE, Color.BLACK, 0)
+		lb.add_theme_font_override("font", LEARN_FONT)
+		lb.size = Vector2(sz, sz)
+		b.add_child(lb)
+		row.add_child(b)
+	(panel.get_node("Icon") as Control).queue_redraw()
+	_dex_detail.visible = true
+	_root.move_child(_dex_detail, -1)
+	panel.position = ((_dex_detail.size - panel.size) * 0.5).round()
+	panel.pivot_offset = panel.size * 0.5
+	panel.scale = Vector2(0.7, 0.7)
+	create_tween().tween_property(panel, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	VoiceManager.speak(main, _dex_detail_lang, {"source": "dex:word", "group": "dex",
+			"on_start": _dex_highlight.bind(-2)})
+
+
+func _build_dex_detail() -> void:
+	var sh := Control.new()
+	sh.name = "DexDetail"
+	sh.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sh.mouse_filter = Control.MOUSE_FILTER_STOP
+	sh.visible = false
+	sh.draw.connect(func() -> void: sh.draw_rect(Rect2(Vector2.ZERO, sh.size), Color(0.02, 0.05, 0.12, 0.6)))
+	sh.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.is_pressed():     # 바깥(어두운 막) 탭 → 닫기 (설정 팝업과 같은 이유로 마우스만)
+			_close_dex_detail()
+		sh.accept_event())
+	_root.add_child(sh)
+	_dex_detail = sh
+	var psz := DEX_DETAIL_SIZE
+	var panel := Control.new()
+	panel.name = "DexDetailPanel"
+	panel.size = psz
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.draw.connect(func() -> void:
+		_draw_wood_panel(panel, Rect2i(0, 0, int(psz.x), int(psz.y)))
+		_px(panel, 12, 12, int(psz.x) - 24, int(psz.y) - 74, Color(0.95, 0.88, 0.72, 0.96)))
+	sh.add_child(panel)
+	sh.resized.connect(func() -> void: panel.position = ((sh.size - panel.size) * 0.5).round())
+	var icon := Control.new()                                 # 큰 스티커 (28x28 → 3배)
+	icon.name = "Icon"
+	icon.position = Vector2(24, 20)
+	icon.size = Vector2(92, 92)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.draw.connect(func() -> void:
+		var halo: Texture2D = _dex_halo.get(_dex_detail_word)
+		var tex: Texture2D = _dex_icons.get(_dex_detail_word)
+		if halo and tex:
+			icon.draw_texture_rect(halo, Rect2(0, 0, 92, 92), false)
+			icon.draw_texture_rect(tex, Rect2(4, 4, 84, 84), false))
+	panel.add_child(icon)
+	var word_btn := _make_button(Vector2(psz.x - 190, 60))     # 큰 단어: 누르면 단어 전체 다시 듣기
+	word_btn.name = "WordBtn"
+	word_btn.position = Vector2(128, 24)
+	word_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	word_btn.pressed.connect(func() -> void:
+		VoiceManager.cancel_group("dex")
+		VoiceManager.speak(_dex_detail_main(), _dex_detail_lang, {"source": "dex:word", "group": "dex",
+				"on_start": _dex_highlight.bind(-2)}))
+	panel.add_child(word_btn)
+	var wl := _make_label("", FONT_L + 8, Color.WHITE, Color.BLACK, 0)
+	wl.name = "Word"
+	wl.add_theme_font_override("font", LEARN_FONT)
+	wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	wl.position = Vector2(128, 24)
+	wl.size = Vector2(psz.x - 190, 44)
+	panel.add_child(wl)
+	var sub := _make_label("", FONT_S + 3, C_TEXT_DARK, Color(1, 1, 1, 0), 0)
+	sub.name = "Sub"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	sub.position = Vector2(130, 70)
+	sub.size = Vector2(psz.x - 190, 24)
+	panel.add_child(sub)
+	var row := Control.new()
+	row.name = "Letters"
+	row.position = Vector2(20, 120)
+	row.size = Vector2(psz.x - 40, DEX_LETTER + 8)
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	panel.add_child(row)
+	var listen := _shop_button(Vector2((psz.x - 180) * 0.5, psz.y - 52), Vector2(180, 40))
+	listen.name = "Listen"
+	listen.mouse_filter = Control.MOUSE_FILTER_STOP
+	listen.pressed.connect(_dex_listen_all)
+	panel.add_child(listen)
+	var close := _make_button(Vector2(38, 38))
+	close.name = "DexDetailClose"
+	close.position = Vector2(psz.x - 48, 8)
+	close.draw.connect(func() -> void:
+		_draw_wood_panel(close, Rect2i(0, 0, 38, 38))
+		for i in 12:
+			_px(close, 12 + i, 12 + i, 3, 3, Color("fff3d6"))
+			_px(close, 23 - i, 12 + i, 3, 3, Color("fff3d6")))
+	close.pressed.connect(_close_dex_detail)
+	panel.add_child(close)
+
+
+func _dex_detail_main() -> String:
+	return WordDatabase.english_for(_dex_detail_word) if _dex_detail_lang == "en" else _dex_detail_word
+
+
+func _close_dex_detail() -> void:
+	if _dex_detail == null or not _dex_detail.visible:
+		return
+	VoiceManager.cancel_group("dex")
+	_dex_detail.visible = false
+	_dex_detail_hi = -1
+	_sfx_pop.play()
+
+
+## 글자 카드 한 장: 한 글자 발음 (같은 카드를 다시 누르면 즉시 새로)
+func _on_dex_letter_pressed(i: int) -> void:
+	VoiceManager.cancel_group("dex")
+	VoiceManager.speak(str(_dex_detail_letters[i]), _dex_detail_lang, {"source": "dexl:%d" % i, "group": "dex",
+			"on_start": _dex_highlight.bind(i)})
+	_bounce_dex_letter(i)
+
+
+## [전체 듣기]: 글자를 하나씩 하이라이트하며 이어 읽고 → 단어 전체 (모든 카드 하이라이트)
+func _dex_listen_all() -> void:
+	VoiceManager.cancel_group("dex")
+	for i in _dex_detail_letters.size():
+		VoiceManager.speak(str(_dex_detail_letters[i]), _dex_detail_lang, {"group": "dex",
+				"on_start": _dex_highlight.bind(i)})
+	VoiceManager.speak(_dex_detail_main(), _dex_detail_lang, {"group": "dex", "delay": 0.25,
+			"on_start": _dex_highlight.bind(-2)})
+
+
+## i 번째 카드 하이라이트 (-2 = 전부, -1 = 없음). 이어 읽기 중 지금 소리 나는 글자가 통통 튄다.
+func _dex_highlight(i: int) -> void:
+	if _dex_detail == null or not _dex_detail.visible:
+		return
+	_dex_detail_hi = i
+	_dex_detail_hi_t = DEX_HI_TIME
+	var row: Control = _dex_detail.get_node("DexDetailPanel/Letters")
+	for c in row.get_children():
+		(c as Control).queue_redraw()
+	if i >= 0:
+		_bounce_dex_letter(i)
+	elif i == -2:
+		var wl: Label = _dex_detail.get_node("DexDetailPanel/Word")
+		wl.pivot_offset = Vector2(40, wl.size.y * 0.5)
+		wl.scale = Vector2(1.15, 1.15)
+		create_tween().tween_property(wl, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _bounce_dex_letter(i: int) -> void:
+	var b := _dex_detail.get_node_or_null("DexDetailPanel/Letters/L%d" % i) as Control
+	if b == null:
+		return
+	b.pivot_offset = b.size * 0.5
+	b.scale = Vector2(1.2, 1.2)
+	create_tween().tween_property(b, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _draw_dex_letter(b: Button, i: int) -> void:
+	var w := int(b.size.x)
+	var on := _dex_detail_hi == i or _dex_detail_hi == -2
+	var dy := 1 if b.get_draw_mode() == BaseButton.DRAW_PRESSED else 0
+	_px(b, 0, dy, w, w, Color("16424a"))
+	_px(b, 2, 2 + dy, w - 4, w - 4, Color("ffe066") if on else C_SLOT_DONE)
+	_px(b, 2, 2 + dy, w - 4, 3, Color("fff6c0") if on else C_SLOT_DONE_HI)
+
+
+func _update_dex_detail(delta: float) -> void:
+	if _dex_detail_hi_t <= 0.0:
+		return
+	_dex_detail_hi_t -= delta
+	if _dex_detail_hi_t <= 0.0 and not VoiceManager.is_speaking_now():
+		_dex_detail_hi = -1
+		if _dex_detail and _dex_detail.visible:
+			for c in _dex_detail.get_node("DexDetailPanel/Letters").get_children():
+				(c as Control).queue_redraw()
+	elif _dex_detail_hi_t <= 0.0:
+		_dex_detail_hi_t = 0.1                              # 아직 읽는 중 → 조금 더 유지
 
 
 func _set_dex_lang(lang: String) -> void:

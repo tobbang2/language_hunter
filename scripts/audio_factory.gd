@@ -176,6 +176,23 @@ func create_forest_chime_sound() -> AudioStreamWAV:
 	return _synth(1.1, breeze)
 
 
+## "딩-동!" — 단어 완성 축하 짧은 차임벨 (0.55초). 높은 솔→도 두 음이 종처럼 울려 바로 다음 단어 발음으로 넘어간다.
+func create_word_chime_sound() -> AudioStreamWAV:
+	var notes := [[0.0, 1568.0, 0.2], [0.12, 2093.0, 0.18]]
+	var bell := func(t: float) -> float:
+		var s := 0.0
+		for n in notes:
+			var lt: float = t - float(n[0])
+			if lt < 0.0:
+				continue
+			var f: float = n[1]
+			var env := minf(1.0, lt / 0.003) * exp(-lt * 7.0)
+			s += (sin(TAU * f * lt) + 0.4 * sin(TAU * f * 2.0 * lt) * exp(-lt * 6.0) + 0.15 * sin(TAU * f * 3.01 * lt)) \
+					* env * float(n[2])
+		return s
+	return _synth(0.55, bell)
+
+
 ## "통~" — 오답 튕김. 낮은 음이 고무공처럼 살짝 올라가며 떨리다(비브라토) 잦아든다.
 func create_bounce_sound() -> AudioStreamWAV:
 	var phase := [0.0]

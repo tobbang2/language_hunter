@@ -36,14 +36,26 @@ const SCHEMA := {
 	"sfx_volume": {"section": "sound", "type": "slider", "default": 1.0,
 		"label": ["효과음", "Sound FX"]},
 	"voice_volume": {"section": "sound", "type": "slider", "default": 1.0,
-		"label": ["단어 발음", "Word voice"]},
+		"label": ["발음 (학습 음성)", "Voice (learning)"]},
+	"voice_speed": {"section": "sound", "type": "choice", "default": 1.0, "options": [0.85, 1.0],
+		"label": ["발음 속도", "Voice speed"],
+		"option_labels": [["천천히", "Slow"], ["보통", "Normal"]]},
+	"voice_wrong": {"section": "sound", "type": "toggle", "default": true,
+		"label": ["오답 글자 읽어주기", "Read wrong letters"]},
 	"hint_bubbles": {"section": "more", "type": "toggle", "default": true,
 		"label": ["가만히 있으면 힌트 기포", "Hint bubbles when idle"]},
 }
-const ORDER := ["difficulty", "letter_density", "muted", "bgm_volume", "sfx_volume", "voice_volume", "hint_bubbles"]
+const ORDER := ["difficulty", "letter_density", "muted", "bgm_volume", "sfx_volume", "voice_volume", "voice_speed", "voice_wrong",
+		"hint_bubbles"]
 
 ## 저장된 볼륨이 이보다 낮으면(예전 단위 버그로 0 이 저장된 경우 등) 켤 때 기본값으로 되돌린다
 const MIN_SANE_VOLUME := 0.05
+
+## 발음이 나는 동안 VoiceManager 가 효과음 버스를 살짝 낮춘다 (dB, 0 = 그대로). 설정 값은 건드리지 않는다.
+var sfx_duck_db := 0.0:
+	set(v):
+		sfx_duck_db = v
+		_apply_bus_volumes()
 
 var _values := {}
 var _cfg := ConfigFile.new()
@@ -126,7 +138,13 @@ func _coerce(key: String, v: Variant) -> Variant:
 			return bool(v)
 		_:
 			var opts: Array = spec.options
-			return v if opts.has(v) else (int(v) if opts.has(int(v)) else spec.default)
+			if opts.has(v):
+				return v
+			for o: Variant in opts:                       # 저장 파일의 int/float 차이 (1 ↔ 1.0)
+				if typeof(o) in [TYPE_INT, TYPE_FLOAT] and typeof(v) in [TYPE_INT, TYPE_FLOAT] \
+						and is_equal_approx(float(o), float(v)):
+					return o
+			return spec.default
 
 
 ## 처음 실행: 예전 세이브(save_data.json)의 BGM 볼륨·음소거를 그대로 가져온다.
@@ -167,7 +185,8 @@ func _apply_bus_volumes() -> void:
 			continue
 		var v := float(get_value(pair[1]))
 		AudioServer.set_bus_mute(idx, v <= 0.01)
-		AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(v, 0.001)))
+		var duck := sfx_duck_db if pair[0] == SFX_BUS else 0.0
+		AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(v, 0.001)) + duck)
 
 
 ## 새로 생긴 효과음 플레이어를 SFX 버스로 (BGM 그룹은 제외, 발음 플레이어는 CatDiver 가 Voice 로 옮긴다)

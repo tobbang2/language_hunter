@@ -2,7 +2,7 @@ extends Node
 ## 전역 BGM 매니저 (Autoload "BgmManager"). 게임 전체 BGM 은 이 노드의 AudioStreamPlayer 하나만 쓴다.
 ##
 ##   play_bgm("bgm_lobby" | "bgm_ocean" | "bgm_forest")  — 같은 곡이 재생 중이면 그대로 둔다 (재시작·중복 재생 없음)
-##   duck_for_voice()       — 단어·음절 발음이 시작될 때 부른다 → BGM 이 0.15초 동안 25% 로 내려간다
+##   duck_for_voice()       — 단어·음절 발음이 시작될 때 부른다 → BGM 이 0.15초 동안 20% 로 내려간다
 ##   register_voice_player() — 발음 플레이어의 finished 를 받아 발음이 끝나면 0.3초 동안 원래 볼륨으로
 ##
 ## 최종 볼륨 = 설정 슬라이더(bgm_volume·muted) × duck_multiplier × 곡 시작 페이드. 덕킹은 설정 값을 건드리지 않는다.
@@ -16,7 +16,7 @@ const TRACKS := {
 }
 const GROUP := &"bgm_player"         # = GameSettings.BGM_GROUP (효과음 버스로 옮기지 않는다)
 const HEADROOM_DB := -15.0           # 기본 BGM 음량 약 -15 dB — 단어 학습 발음을 가리지 않게
-const DUCK_LEVEL := 0.25
+const DUCK_LEVEL := 0.2
 const DUCK_IN := 0.15
 const DUCK_OUT := 0.3
 const DUCK_MIN_HOLD := 0.35          # TTS 는 SPEAK_LEAD 뒤에야 말하기 시작하므로 그 틈에 복구되지 않게
@@ -52,9 +52,7 @@ func _ready() -> void:
 	GameSettings.changed.connect(func(key: String, _v: Variant) -> void:
 		if key == "bgm_volume" or key == "muted":
 			_apply_volume())
-	if _tts_available():
-		DisplayServer.tts_set_utterance_callback(DisplayServer.TTS_UTTERANCE_ENDED, _on_tts_event)
-		DisplayServer.tts_set_utterance_callback(DisplayServer.TTS_UTTERANCE_CANCELED, _on_tts_event)
+	# TTS 끝 신호 콜백은 VoiceManager 가 갖는다 (이벤트당 콜백이 하나뿐) — 여기선 _process 에서 상태를 본다.
 
 
 ## 곡 이름("bgm_ocean" 또는 "ocean")으로 재생. 이미 그 곡이 재생 중이면 아무것도 하지 않는다.
@@ -151,11 +149,10 @@ func _try_release() -> void:
 	_tween_duck(1.0, DUCK_OUT)
 
 
-func _on_tts_event(_id: int) -> void:
-	_try_release.call_deferred()
-
-
 func _voice_active() -> bool:
+	var vm := get_node_or_null(^"/root/VoiceManager")
+	if vm and vm.is_busy():
+		return true
 	for p in _voice_players:
 		if is_instance_valid(p) and p.playing:
 			return true

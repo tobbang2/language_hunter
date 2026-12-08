@@ -24,6 +24,7 @@ general/text_to_speech=true
 SaveManager="*res://scripts/save_manager.gd"
 GameSettings="*res://scripts/game_settings.gd"
 BgmManager="*res://scripts/bgm_manager.gd"
+VoiceManager="*res://scripts/voice_manager.gd"
 
 [display]
 

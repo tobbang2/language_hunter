@@ -49,7 +49,7 @@ var jelly_palette: Array[Color] = [
 
 # 탐험 코스: 출항 때 고른 난이도(tier)에서 목표 단어 수(싱글 1 / 더블 3)만큼 단어를 차례로
 const CELEBRATE_TIME := 1.5     # 단어 완성 축하 연출 시간(초) — 그 뒤 다음 단어 또는 완주
-const SPEAK_WORD_DELAY := 0.7   # 팡파르가 어느 정도 울린 뒤 낱말을 읽는다
+const COMPLETE_VOICE_MAX := 7.0 # 단어 완성 발음(차임·단어·뜻)을 기다리는 최대 시간
 const COURSE_REWARD := {1: 2, 3: 5}   # 완주 기본 진주 (싱글 1단어 2개 / 더블 3단어 5개)
 const NEW_WORD_BONUS := 1       # 이번 탐험에서 처음 완성한(도감에 없던) 단어마다 +1
 # 더블 코스 탐험 유도: n번째 단어는 이 깊이 쪽으로 스폰 방향을 기울인다 (여울·산호 → 다시마·난파선 → 해구)
@@ -549,7 +549,7 @@ func _on_tool_hit(c: LetterCreature, _tool: String) -> void:
 		wrong_captured.emit(c.syllable, expected_syllable())
 
 
-## 단어 완성: 남은 방해 생물을 흐리게 지우고, 팡파르 → 낱말 전체 발음, 축하 연출 1.5초 뒤
+## 단어 완성: 남은 방해 생물을 흐리게 지우고, 차임 → 낱말 전체 → 뜻 발음이 끝난 뒤(최소 1.5초)
 ## 남은 단어가 있으면 다음 단어를 스폰하고, 목표를 채웠으면 완주(진주 정산 대기).
 func _on_word_completed() -> void:
 	var word: String = current_round.word
@@ -563,18 +563,16 @@ func _on_word_completed() -> void:
 	course_pearls += 1                              # 단어 패널의 진주 아이콘 (완성한 단어 수)
 	for c in get_tree().get_nodes_in_group(LetterCreature.GROUP):
 		(c as LetterCreature).fade_out()
-	_diver.play_fanfare()
 	_diver.celebrate(CELEBRATE_TIME)
 	word_completed.emit(word, words_done, course_goal)
+	# 발음 큐: 마지막 글자 발음이 끝나면 축하 차임 → 완성 단어 전체 → 한/영 뜻이 순서대로 이어진다
+	VoiceManager.speak_word_complete(word, WordDatabase.english_for(word), lang)
 	var gen := _round_gen
-	await get_tree().create_timer(SPEAK_WORD_DELAY).timeout
-	if gen != _round_gen or not _diver.is_diving:
-		return
-	if lang == "en":
-		_diver.speak_syllable(WordDatabase.english_for(word), "en")
-	else:
-		_diver.speak_syllable(word, "ko")
-	await get_tree().create_timer(CELEBRATE_TIME - SPEAK_WORD_DELAY).timeout
+	var t0 := Time.get_ticks_msec()
+	await VoiceManager.wait_idle(COMPLETE_VOICE_MAX)   # 다음 단어 글자 발음과 섞이지 않게 다 읽을 때까지
+	var left := CELEBRATE_TIME - (Time.get_ticks_msec() - t0) / 1000.0
+	if left > 0.0:
+		await get_tree().create_timer(left).timeout
 	if gen != _round_gen or not _diver.is_diving:
 		return
 	if words_done < course_goal:

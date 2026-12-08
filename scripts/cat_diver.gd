@@ -49,7 +49,8 @@ const HAND := Vector2(6, 13)   # 스프라이트 중심 기준 앞발 (오른쪽
 const _FOREST_OUTFITS := ["fairy_tunic", "archer_tunic", "mermaid_suit"]
 const COSTUME_SLOTS := ["back", "outfit", "face", "hat"]   # 아래에서 위로 겹치는 순서 (back 은 몸 뒤)
 const ROPE_COLOR := Color("f3e2bd")
-const SPEAK_LEAD := 0.06       # 발음 전 아주 짧은 쉼 (앞소리 잘림 방지)
+const CAPTURE_VOICE_DELAY := 0.1   # 포획 효과음 직후 글자 발음까지 쉼
+const WRONG_VOICE_PITCH := 0.85    # 오답 글자는 살짝 낮고 차분한 톤으로
 # 길잡이 황금 기포
 const HINT_COUNT := 4
 const HINT_TRAVEL := 1.6       # 한 기포가 흘러가는 시간(초)
@@ -141,9 +142,6 @@ var tool_mode := "ranged"
 ## 입력 없이 가만히 있은 시간 (OceanWorld 가 5초 넘으면 길잡이 황금 기포를 띄운다)
 var idle_time := 0.0
 var _hints: Array[Dictionary] = []     # 길잡이 황금 기포 {pos, vel, t, delay}
-var _en_voice := ""
-var _voice_player: AudioStreamPlayer
-var _speak_token := 0                  # 연속 발음 요청 중 마지막 것만 말하기
 var _tool_tween: Tween
 var _tool_kind := ""
 var _tool_creature: LetterCreature
@@ -154,7 +152,6 @@ var _capture_sfx: AudioStreamPlayer
 var _bounce_sfx: AudioStreamPlayer
 var _fanfare_sfx: AudioStreamPlayer
 var _celebrate_fx: CPUParticles2D
-var _ko_voice := ""            # 한국어 TTS 음성 ID ("" = 없음 → 효과음만)
 
 ## 현재 장비 성능 (apply_upgrades_and_costume 가 채운다)
 var harpoon_range: float = HARPOON_RANGES[0]
@@ -248,7 +245,6 @@ func _ready() -> void:
 	_star_arrow.top_level = true
 	_star_arrow.visible = false
 	add_child(_star_arrow)
-	_ko_voice = _find_korean_voice()
 	environment_mode = OceanWorld.current_theme.environment_mode
 	set_tank_count(tank_count)
 	_save = get_node_or_null(^"/root/SaveManager")
@@ -887,83 +883,35 @@ func debug_state() -> Dictionary:
 
 # ───────────────────────── 피드백: 효과음 & 음절 발음 ─────────────────────────
 
-## 정답(포획) "띠링" / 오답(튕김) "통~" 효과음과 함께 그 음절 한 글자만 발음한다.
+## 정답(포획) "띠링" / 오답(튕김) "통~" 효과음 — 정답이면 0.1초 뒤 그 음절 한 글자를 발음 큐로 또렷하게.
 func play_feedback(correct: bool, syllable: String) -> void:
 	(_capture_sfx if correct else _bounce_sfx).play()
-	speak_syllable(syllable)
+	if correct and syllable != "":
+		VoiceManager.speak(syllable, _lang_of(syllable), {"delay": CAPTURE_VOICE_DELAY})
 
 
-## 오답 비교: 경고음 없이 잡은 글자 발음을 또렷하게 먼저 들려주고, 방울이 머리 위에서 터질 때 "퐁".
+## 오답: 반동 "통~" + 잘못 잡은 글자를 낮고 부드러운 톤으로 읽어 준다 (설정 [오답 글자 읽어주기]).
+## 방울이 머리 위에서 터질 때 "퐁". 같은 글자를 연달아 잘못 잡으면 대기 없이 새로 읽는다.
 func play_wrong_feedback(syllable: String) -> void:
-	speak_syllable(syllable, "en" if syllable.unicode_at(0) < 0x80 else "ko")
+	_bounce_sfx.play()
+	if bool(GameSettings.get_value("voice_wrong")):
+		VoiceManager.speak(syllable, _lang_of(syllable),
+				{"delay": CAPTURE_VOICE_DELAY, "pitch": WRONG_VOICE_PITCH, "source": "wrong:" + syllable})
 	get_tree().create_timer(LetterCreature.WRONG_HOLD_TIME).timeout.connect(_sfx.play)
 
 
-## 음절(또는 낱말)을 읽는다. lang: "ko" / "en".
-## 1) res://audio/<lang>/<text>.ogg|.mp3 가 있으면 그 음성 파일을 재생하고, 2) 없으면 TTS 로 읽는다.
-## 음성 엔진이 없으면 조용히 넘어간다.
-func speak_syllable(text: String, lang: String = "ko") -> void:
-	if text.is_empty():
-		return
-	if text.unicode_at(0) < 0x80:
-		lang = "en"                           # 알파벳(영어 탐험 글자·단어)은 영어로 읽는다
-	if _play_voice_file(text, lang):
-		return
-	if not _tts_available():
-		return
-	var voice := _ko_voice if lang == "ko" else _en_voice
-	if voice == "":
-		voice = _find_voice(lang)             # 웹은 음성 목록이 늦게 채워질 수 있어 다시 찾는다
-		if voice == "":
-			return
-		if lang == "ko":
-			_ko_voice = voice
-		else:
-			_en_voice = voice
-	# 앞소리 잘림 보정: 이전 발음을 끊고 아주 잠깐 쉰 뒤, 앞에 공백을 하나 붙여 읽는다.
-	# 빠르게 연달아 부르면 마지막 요청만 말한다.
-	DisplayServer.tts_stop()
-	_speak_token += 1
-	var token := _speak_token
-	await get_tree().create_timer(SPEAK_LEAD).timeout
-	if token != _speak_token:
-		return
-	var vol := GameSettings.tts_volume()                # 설정의 [단어 발음] 볼륨 (음소거면 0)
-	if vol <= 0:
-		return
-	BgmManager.duck_for_voice()                         # 발음하는 동안 BGM 을 살짝 줄인다 (끝나면 자동 복구)
-	DisplayServer.tts_speak(" " + text, voice, vol, 1.05, 0.85)
+## 음절(또는 낱말)을 발음 큐로 읽는다 (VoiceManager). opts 는 VoiceManager.speak 와 같다.
+func speak_syllable(text: String, lang: String = "ko", opts: Dictionary = {}) -> void:
+	VoiceManager.speak(text, lang, opts)
 
 
-## 준비된 음성 파일(res://audio/<lang>/<text>.ogg|.mp3)이 있으면 재생하고 true.
-func _play_voice_file(text: String, lang: String) -> bool:
-	for ext in ["ogg", "mp3"]:
-		var path := "res://audio/%s/%s.%s" % [lang, text, ext]
-		if ResourceLoader.exists(path):
-			var stream := load(path) as AudioStream
-			if stream == null:
-				continue
-			if _voice_player == null:
-				_voice_player = _make_player(stream, 0.0)
-				_voice_player.bus = GameSettings.VOICE_BUS     # 설정의 [단어 발음] 볼륨을 따른다
-				BgmManager.register_voice_player(_voice_player)   # finished → BGM 볼륨 복구
-			DisplayServer.tts_stop()
-			_speak_token += 1                 # 대기 중인 TTS 요청 취소
-			_voice_player.stream = stream
-			BgmManager.duck_for_voice()
-			_voice_player.play()
-			return true
-	return false
+func _lang_of(text: String) -> String:
+	return "en" if not text.is_empty() and text.unicode_at(0) < 0x80 else "ko"
 
 
 ## iPad 사파리는 사용자 터치 안에서 한 번 말해야 음성 엔진이 풀린다 — [잠수 시작!] 순간에 빈 문장으로 깨워 둔다.
 func prime_tts() -> void:
-	if not _tts_available():
-		return
-	if _ko_voice == "":
-		_ko_voice = _find_korean_voice()
-	if _ko_voice != "":
-		DisplayServer.tts_speak(" ", _ko_voice, 0)   # 빈 문자열은 웹에서 무시되므로 공백 한 칸 (볼륨 0)
+	VoiceManager.prime()
 
 
 ## 단어 완성 팡파르 "띠리링~"
@@ -1115,22 +1063,6 @@ func _make_celebrate_particles() -> CPUParticles2D:
 	g.add_point(0.5, Color("ffd6ec"))
 	p.color_ramp = g
 	return p
-
-
-func _tts_available() -> bool:
-	return bool(ProjectSettings.get_setting("audio/general/text_to_speech", false)) \
-			and DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH)
-
-
-func _find_korean_voice() -> String:
-	return _find_voice("ko")
-
-
-func _find_voice(lang: String) -> String:
-	if not _tts_available():
-		return ""
-	var voices := DisplayServer.tts_get_voices_for_language(lang)
-	return voices[0] if voices.size() > 0 else ""
 
 
 func _make_player(stream: AudioStream, db: float) -> AudioStreamPlayer:
