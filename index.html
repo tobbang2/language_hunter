@@ -110,11 +110,52 @@ body {
 		</div>
 
 		<script>
-// ── 캐시 버스팅 (tools/deploy_web.sh 가 9b32913a 를 빌드 해시로 바꾼다) ──
+// ── 캐시 버스팅 (tools/deploy_web.sh 가 0661b095 를 빌드 해시로 바꾼다) ──
 // 온라인이면 시작 전에 version.json 을 서버에서 직접 확인하고, 빌드가 바뀌었으면
 // 모든 Cache Storage·Service Worker 를 지운 뒤 새 버전으로 다시 연다.
-const LH_BUILD = '9b32913a';
+const LH_BUILD = '0661b095';
 const LH_DEV = LH_BUILD.indexOf('__') === 0; // 로컬 /ipad 빌드(치환 전)는 검사 생략
+
+// ── BGM 한 곡만 보장 ──
+// 홈 화면 앱(iPad)은 첫 터치 전에도 소리가 나서, 실행 때 시작한 BGM 위에 같은/다른 BGM 이 겹쳐 들리는 일이 있었다.
+// 10초가 넘는 오디오 버퍼(= BGM 루프, 효과음·발음은 짧다)는 새로 시작될 때 이전 것을 모두 멈춘다 (새 곡 우선).
+// window.lhBgmStats() → { playing, starts, killed } 는 설정 [테스트] 줄에 표시된다.
+(function () {
+	if (typeof AudioBufferSourceNode === 'undefined') {
+		return;
+	}
+	const BGM_MIN_SEC = 10;
+	const live = new Set();
+	let starts = 0;
+	let killed = 0;
+	const proto = AudioBufferSourceNode.prototype;
+	const origStart = proto.start;
+	const origStop = proto.stop;
+	proto.start = function (...args) {
+		if (this.buffer && this.buffer.duration > BGM_MIN_SEC) {
+			for (const old of live) {
+				try {
+					origStop.call(old);
+				} catch (err) { /* 이미 멈춤 */ }
+				killed++;
+			}
+			live.clear();
+			live.add(this);
+			starts++;
+			this.addEventListener('ended', () => live.delete(this));
+		}
+		return origStart.apply(this, args);
+	};
+	proto.stop = function (...args) {
+		live.delete(this);
+		try {
+			return origStop.apply(this, args);
+		} catch (err) {
+			return undefined; // 두 번 멈춰도 엔진이 죽지 않게 (구형 WebKit 은 InvalidStateError)
+		}
+	};
+	window.lhBgmStats = () => ({ playing: live.size, starts: starts, killed: killed });
+}());
 
 async function lhPurgeAll() {
 	try {
@@ -197,9 +238,9 @@ document.addEventListener('visibilitychange', () => {
 	}
 });
 		</script>
-		<script src="index.js?v=9b32913a"></script>
+		<script src="index.js?v=0661b095"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.wasm":39514754,"index-9b32913a.pck":2058336},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"mainPack":"index-9b32913a.pck"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.wasm":39514754,"index-0661b095.pck":2059040},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"mainPack":"index-0661b095.pck"};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
