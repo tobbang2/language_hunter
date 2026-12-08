@@ -219,7 +219,7 @@ func _begin(item: Dictionary) -> void:
 		if _tts_available():
 			DisplayServer.tts_stop()
 		_player.stream = stream
-		# 녹음은 pitch_scale 로 늦추면 음높이까지 내려가므로 속도 설정은 적용하지 않는다 (오답 톤 pitch 만)
+		# 녹음은 pitch_scale 로 늦추면 음높이까지 내려가므로 속도는 0.85x 파일로 고른다 (여기선 오답 톤 pitch 만)
 		_player.pitch_scale = clampf(pitch, 0.5, 1.5)
 		_player.play()
 		_fail_t = stream.get_length() / _player.pitch_scale + 0.3
@@ -292,8 +292,16 @@ func _tween_sfx(to_db: float, time: float) -> void:
 # ───────────────────────── 음원 ─────────────────────────
 
 ## 녹음 파일(VoiceMap 에 등록된 .ogg)을 먼저 쓴다. 등록이 없거나 불러오지 못하면 null → 기본 TTS.
+## 속도 설정이 1.0 미만(0.85 천천히)이면 미리 늘려 둔 0.85x 녹음(음높이 그대로)을 쓰고, 없으면 보통 녹음.
 func _voice_file(text: String, lang: String) -> AudioStream:
-	var path := VoiceMap.path_for(text, lang)
+	if speed() < 0.95:
+		var slow := _load_voice(VoiceMap.path_for(text, lang, true))
+		if slow:
+			return slow
+	return _load_voice(VoiceMap.path_for(text, lang))
+
+
+func _load_voice(path: String) -> AudioStream:
 	if path == "":
 		return null
 	if _streams.has(path):
