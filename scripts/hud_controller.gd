@@ -120,11 +120,11 @@ const UI_TEXT := {
 	"cat.3": ["의상", "Outfits"], "cat.4": ["장식", "Extras"], "cat.5": ["장비", "Gear"],
 	"char.cat": ["고양이", "Cat"], "char.rabbit": ["토끼", "Bunny"], "char.otter": ["수달", "Otter"],
 	"char.koala": ["코알라", "Koala"], "char.bear": ["곰", "Bear"],
-	"char.baby_fox": ["아기 여우", "Baby Fox"], "char.baby_tiger": ["아기 호랑이", "Baby Tiger"],
-	"char.baby_lion": ["아기 사자", "Baby Lion"], "char.baby_quokka": ["아기 쿼카", "Baby Quokka"],
-	"char.baby_penguin": ["아기 펭귄", "Baby Penguin"], "char.baby_panda": ["아기 판다", "Baby Panda"],
+	"char.baby_fox": ["여우", "Fox"], "char.baby_tiger": ["호랑이", "Tiger"],
+	"char.baby_lion": ["사자", "Lion"], "char.baby_quokka": ["쿼카", "Quokka"],
+	"char.baby_penguin": ["펭귄", "Penguin"], "char.baby_panda": ["판다", "Panda"],
 	"friend.pick": ["고르기", "Pick"], "friend.on": ["함께해요", "Buddy!"], "friend.progress": ["도감 %d / %d", "Stickers %d/%d"],
-	"friend.new": ["새로운 아기 동물 친구가\n찾아왔어요!", "A new baby animal friend\nhas come to play!"],
+	"friend.new": ["새로운 동물 친구가\n찾아왔어요!", "A new animal friend\nhas come to play!"],
 	"friend.with": ["함께하기", "Play Together"], "friend.ok": ["좋아요!", "Yay!"],
 	"test.title": ["테스트", "Testing"], "test.unlock": ["친구 전체 해금", "Unlock all friends"],
 	"test.reset": ["친구 잠금 초기화", "Re-lock friends"], "test.do": ["실행", "Run"],
@@ -871,8 +871,11 @@ func _build_settings_popup() -> void:
 	sh.visible = false
 	sh.draw.connect(func() -> void: sh.draw_rect(Rect2(Vector2.ZERO, sh.size), Color(0.02, 0.05, 0.12, 0.55)))
 	sh.gui_input.connect(func(e: InputEvent) -> void:
-		if (e is InputEventMouseButton or e is InputEventScreenTouch) and e.is_pressed():
-			_close_settings())                                # 바깥(어두운 막)을 누르면 닫힌다
+		# 바깥(어두운 막)을 누르면 닫힌다. 마우스 누름만 본다: 아이패드 탭은 '에뮬레이션 마우스 누름 → 원래 터치'
+		# 순서로 오는데, 마우스 누름으로 톱니 버튼이 팝업을 연 직후 같은 탭의 터치가 이 막에 닿아 바로 닫혔었다.
+		if e is InputEventMouseButton and e.is_pressed():
+			_close_settings()
+		sh.accept_event())
 	_root.add_child(sh)
 	_settings_shield = sh
 
