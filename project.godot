@@ -22,6 +22,7 @@ general/text_to_speech=true
 [autoload]
 
 SaveManager="*res://scripts/save_manager.gd"
+GameSettings="*res://scripts/game_settings.gd"
 
 [display]
 

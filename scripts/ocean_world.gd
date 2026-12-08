@@ -72,8 +72,15 @@ const PLAY_STEER := 3.0             # 완충 구간 선회 세기 (1/초)
 const TIER_GRID := {1: Vector2i(2, 2), 2: Vector2i(3, 3), 3: Vector2i(5, 4)}
 const DEEP_ROW_Y := 2048.0       # 5번째 행(심해 야광 해구) 시작 — 확장팩 전용
 const SAND_H := 28.0             # 활성 영역 바닥 모래 띠 두께
-const CREATURE_GAP := 75.0      # 생물끼리 이보다 가까우면 부드럽게 밀어낸다
-const SEPARATE_SPEED := 60.0    # 밀어내는 속도 (px/s)
+const CREATURE_GAP := 88.0      # 생물끼리 이보다 가까우면 부드럽게 밀어낸다 (글자 방울 52px + 터치 반경 여유)
+const SEPARATE_SPEED := 90.0    # 밀어내는 속도 (px/s)
+## 화면 글자 수 단계 (GameSettings "letter_density": 0 보통 / 1 많음(기본) / 2 매우 많음) → 단계별 오답 글자 수.
+## 한글은 난이도(tier)별, 영어는 단어 철자가 길어 조금 적게.
+const DISTRACTOR_CAPS := {
+	"ko": [{1: 2, 2: 4, 3: 6}, {1: 5, 2: 7, 3: 9}, {1: 8, 2: 10, 3: 12}],
+	"en": [{1: 2, 2: 3, 3: 4}, {1: 4, 2: 6, 3: 7}, {1: 6, 2: 8, 3: 10}],
+}
+const ENSURE_INTERVAL := 0.5    # 정답 글자 보장 검사 주기 (초)
 # 길잡이 황금 기포
 const HINT_IDLE := 5.0          # 이만큼 가만히 있으면 힌트
 const HINT_REPEAT := 4.0
@@ -172,10 +179,17 @@ var slot_filled: Array[bool] = []
 ## 아직 안 채워진 첫 칸 (HUD 안내·힌트용). 다 채웠으면 음절 수.
 var next_index := 0
 var time_left := -1.0              # 숲 탐험 남은 시간 (-1 = 제한 없음: 바다)
+var ui_paused := false            # 설정 창이 열려 있으면 숲 제한 시간을 멈춘다
+var letter_density := 1          # 화면 글자 수 단계 (0 보통 / 1 많음 / 2 매우 많음) — set_letter_density()
+var _ensure_t := 0.0
 var _round_gen := 0               # 판이 바뀌면 증가 — 지난 판의 지연 콜백을 무시하기 위함
 
 
 func _ready() -> void:
+	letter_density = int(GameSettings.get_value("letter_density"))
+	GameSettings.changed.connect(func(key: String, v: Variant) -> void:
+		if key == "letter_density":
+			set_letter_density(int(v)))
 	_rng.seed = 20261202
 	_spawn_rng.randomize()
 	_save = get_node_or_null(^"/root/SaveManager")
@@ -207,13 +221,17 @@ func _process(delta: float) -> void:
 	_update_forest_life(delta)
 	_update_pals(delta)
 	_separate_creatures(delta)
+	_ensure_t -= delta
+	if _ensure_t <= 0.0:
+		_ensure_t = ENSURE_INTERVAL
+		_ensure_needed_letters()
 	_update_hint(delta)
 	_update_time_limit(delta)
 	queue_redraw()
 
 
 func _update_time_limit(delta: float) -> void:
-	if time_left < 0.0 or course_done or _diver == null or not _diver.is_diving:
+	if time_left < 0.0 or course_done or ui_paused or _diver == null or not _diver.is_diving:
 		return
 	time_left = maxf(0.0, time_left - delta)
 	if time_left <= 0.0:
@@ -251,7 +269,7 @@ func _update_hint(delta: float) -> void:
 	_hint_cooldown = maxf(0.0, _hint_cooldown - delta)
 	if _diver == null or not _diver.is_diving or current_round.is_empty() or _hint_cooldown > 0.0:
 		return
-	if _diver.idle_time < HINT_IDLE:
+	if _diver.idle_time < HINT_IDLE or not bool(GameSettings.get_value("hint_bubbles")):
 		return
 	var goal := hint_target()
 	if goal == null:
@@ -399,7 +417,8 @@ func _start_next_word(center: Vector2) -> void:
 		pool = all                                   # 다 썼으면 다시 처음부터
 	var entry: Dictionary = pool[_spawn_rng.randi() % pool.size()]
 	_used_words.append(entry.word)
-	spawn_word_creatures(make_similar_round(entry, course_tier, course_lang), center, _guide_dir(words_done, center))
+	spawn_word_creatures(make_similar_round(entry, course_tier, course_lang, letter_density), center,
+			_guide_dir(words_done, center))
 	round_started.emit(current_round, words_done + 1, course_goal)
 
 
@@ -426,7 +445,7 @@ func expected_syllable() -> String:
 ## lang "en": 정답 = en_syllables(알파벳), 오답 = 글자마다 모양·소리가 닮은 알파벳 (B↔P/D, M↔N …).
 ## 영어 단어는 글자 수가 많아 오답은 2/3/4개로 줄여 화면이 너무 붐비지 않게 한다.
 ## 반환 word = 단어 id(한글, 도감 해금용), display = 화면에 보일 단어(영어면 대문자 철자)
-static func make_similar_round(entry: Dictionary, tier: int, lang: String = "ko") -> Dictionary:
+static func make_similar_round(entry: Dictionary, tier: int, lang: String = "ko", density: int = 1) -> Dictionary:
 	var en := lang == "en" and entry.has("en_syllables")
 	var syllables: Array = WordDatabase.letters_for(entry, "en" if en else "ko")
 	var wrong: Array[String] = []
@@ -438,16 +457,17 @@ static func make_similar_round(entry: Dictionary, tier: int, lang: String = "ko"
 				continue
 			for d in WordDatabase.generate_similar_distractors(s, "en", 1, syllables + wrong):
 				wrong.append(d)
-		wrong = wrong.slice(0, {1: 2, 2: 3, 3: 4}.get(tier, 3))
+		wrong = wrong.slice(0, distractor_cap(tier, "en", density))
 	else:
 		var specs: Array = {1: [["vowel", randi_range(1, 2)]], 2: [["vowel", 1], ["onset", 1]],
 				3: [["mixed", 2]]}.get(tier, [["mixed", 1]])
-		var cap: int = {1: 2, 2: 4, 3: 6}.get(tier, 4)
+		var cap := distractor_cap(tier, "ko", density)
 		for s: String in syllables:
 			for spec: Array in specs:
 				for d in WordDatabase.generate_similar_distractors(s, "ko", spec[1], syllables + wrong, spec[0]):
 					wrong.append(d)
 		wrong = wrong.slice(0, cap)
+	_top_up_distractors(wrong, syllables, "en" if en else "ko", distractor_cap(tier, "en" if en else "ko", density))
 	var choices: Array[Dictionary] = []
 	for s in syllables:
 		if s != " ":                               # 띄어쓰기는 잡을 생물이 없다
@@ -457,6 +477,27 @@ static func make_similar_round(entry: Dictionary, tier: int, lang: String = "ko"
 	choices.shuffle()
 	return {"word": entry.word, "syllables": syllables.duplicate(), "tier": entry.tier, "choices": choices,
 		"lang": "en" if en else "ko", "display": "".join(PackedStringArray(syllables)) if en else str(entry.word)}
+
+
+## 단계별 오답 글자 수
+static func distractor_cap(tier: int, lang: String, density: int) -> int:
+	var caps: Array = DISTRACTOR_CAPS["en" if lang == "en" else "ko"]
+	return int((caps[clampi(density, 0, caps.size() - 1)] as Dictionary).get(clampi(tier, 1, 3), 4))
+
+
+## 오답이 cap 보다 적으면 글자마다 닮은 글자를 한 개씩 더 뽑아 채운다 (중복·정답 글자 제외).
+static func _top_up_distractors(wrong: Array[String], syllables: Array, lang: String, cap: int) -> void:
+	for pass_i in 6:
+		if wrong.size() >= cap:
+			break
+		var before := wrong.size()
+		for s: String in syllables:
+			if s == " " or wrong.size() >= cap:
+				continue
+			for d in WordDatabase.generate_similar_distractors(s, lang, 1, syllables + wrong, "mixed"):
+				wrong.append(d)
+		if wrong.size() == before:
+			break
 
 
 ## 디버그: "B A N A _ _ next=4 expect=N left=6" 형태의 진행 상태 (채운 칸은 글자, 빈 칸은 _)
@@ -710,22 +751,136 @@ func spawn_word_creatures(word_data: Dictionary, center: Vector2 = CatDiver.DIVE
 	var rock_spots: Array[Vector2] = []
 	if not forest:
 		rock_spots = _rock_tops_near(center, guide)
+	choices = _fit_choices(choices)
 	for i in choices.size():
 		var ch: Dictionary = choices[i]
-		var bottom := i % 2 == 1
+		# 바다: 3마리 중 1마리만 바위 위 조개, 나머지는 물속 동물(해파리·거북이·복어·해마) / 숲: 공중·땅 번갈아
+		var bottom := (i % 2 == 1) if forest else (i % 3 == 2)
 		var pos := _find_spawn_spot(center, placed, rock_spots if bottom else [], guide)
 		if forest:
 			pos = _forest_layer_spot(pos, center, bottom)
 		placed.append(pos)
-		var c := LetterCreature.new()
-		c.creature_type = "bottom" if bottom else "floating"
-		c.syllable = ch.syllable
-		c.is_correct = ch.correct
-		c.forest = forest
-		c.position = pos
-		_creature_layer.add_child(c)
-		out.append(c)
+		out.append(_spawn_creature(str(ch.syllable), bool(ch.correct), bottom, pos))
 	return out
+
+
+## 글자 생물 한 마리 — 테마 스폰 풀(CreatureCatalog)에서 자리 타입에 맞는 동물을 가중치로 고른다.
+func _spawn_creature(syl: String, correct: bool, bottom: bool, pos: Vector2) -> LetterCreature:
+	var c := LetterCreature.new()
+	c.kind = CreatureCatalog.pick("forest" if is_forest() else "ocean", "bottom" if bottom else "floating", _spawn_rng)
+	c.creature_type = "bottom" if bottom else "floating"
+	c.syllable = syl
+	c.is_correct = correct
+	c.forest = is_forest()
+	c.position = pos
+	_creature_layer.add_child(c)
+	return c
+
+
+## 플레이 영역에 간격(SPAWN_GAP)을 지키며 들어갈 수 있는 수만큼만 남긴다 — 넘치면 오답부터 뺀다 (정답은 절대 안 뺀다).
+func _fit_choices(choices: Array) -> Array:
+	var pr := playable_rect()
+	var max_n := maxi(6, int(pr.get_area() / (SPAWN_GAP * SPAWN_GAP * 0.85)))
+	if choices.size() <= max_n:
+		return choices
+	var out: Array = []
+	var wrong_left := max_n
+	for ch: Dictionary in choices:
+		if ch.correct:
+			wrong_left -= 1
+	for ch: Dictionary in choices:
+		if ch.correct:
+			out.append(ch)
+		elif wrong_left > 0:
+			out.append(ch)
+			wrong_left -= 1
+	return out
+
+
+## 살아 있는(포획 중 아닌) 글자 생물들
+func _live_creatures() -> Array[LetterCreature]:
+	var out: Array[LetterCreature] = []
+	for n in get_tree().get_nodes_in_group(LetterCreature.GROUP):
+		var c := n as LetterCreature
+		if c and not c.captured and not c.is_queued_for_deletion():
+			out.append(c)
+	return out
+
+
+func _live_positions() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for c in _live_creatures():
+		out.append(c.position)
+	return out
+
+
+## 정답 보장: 아직 빈 칸에 필요한 글자마다 살아 있는 생물 수가 모자라면, 다이버 둘레 플레이 영역 안에 새로 띄운다.
+func _ensure_needed_letters() -> void:
+	if current_round.is_empty() or course_done or _diver == null or not _diver.is_diving:
+		return
+	var need := {}
+	var syl: Array = current_round.syllables
+	for i in mini(syl.size(), slot_filled.size()):
+		if not slot_filled[i]:
+			need[syl[i]] = int(need.get(syl[i], 0)) + 1
+	if need.is_empty():
+		return
+	for c in _live_creatures():
+		if need.has(c.syllable):
+			need[c.syllable] = int(need[c.syllable]) - 1
+	var placed := _live_positions()
+	for letter: String in need:
+		for k in int(need[letter]):
+			var pos := _find_spawn_spot(_diver.global_position, placed, [])
+			placed.append(pos)
+			var c := _spawn_creature(letter, true, false, pos)
+			c.modulate.a = 0.0
+			c.create_tween().tween_property(c, "modulate:a", 1.0, 0.4)
+			DebugInput.trace("ensure: respawned needed letter '%s'" % letter)
+
+
+## 화면 글자 수 단계 변경 — 진행 중인 판에도 즉시 반영 (오답을 더 띄우거나 남는 오답을 흐리게 지운다).
+func set_letter_density(d: int) -> void:
+	letter_density = clampi(d, 0, 2)
+	if current_round.is_empty() or course_done:
+		return
+	var lang: String = current_round.get("lang", "ko")
+	var syl: Array = current_round.syllables
+	var target := distractor_cap(course_tier, lang, letter_density)
+	var wrong_live: Array[LetterCreature] = []
+	var labels: Array = syl.duplicate()
+	for c in _live_creatures():
+		labels.append(c.syllable)
+		if not c.is_correct:
+			wrong_live.append(c)
+	if wrong_live.size() > target:
+		for i in range(target, wrong_live.size()):
+			wrong_live[i].fade_out(0.4)            # 터치 그룹에서 빠지고 서서히 사라진다
+		return
+	var extra: Array[String] = []
+	for pass_i in 6:
+		if wrong_live.size() + extra.size() >= target:
+			break
+		for s: String in syl:
+			if s == " " or wrong_live.size() + extra.size() >= target:
+				continue
+			for dd in WordDatabase.generate_similar_distractors(s, lang, 1, labels + extra, "mixed"):
+				extra.append(dd)
+	var placed := _live_positions()
+	var center := _diver.global_position if _diver else playable_rect().get_center()
+	var i := 0
+	for letter in extra:
+		if placed.size() >= int(playable_rect().get_area() / (SPAWN_GAP * SPAWN_GAP * 0.85)):
+			break
+		var bottom := is_forest() and i % 2 == 1
+		var pos := _find_spawn_spot(center, placed, [])
+		if is_forest():
+			pos = _forest_layer_spot(pos, center, bottom)
+		placed.append(pos)
+		var c := _spawn_creature(letter, false, bottom, pos)
+		c.modulate.a = 0.0
+		c.create_tween().tween_property(c, "modulate:a", 1.0, 0.4)
+		i += 1
 
 
 ## 숲: 나비는 중·상층(공중), 다람쥐는 중·하단으로 — center 기준 위아래로 뒤집어 거리는 유지한다.

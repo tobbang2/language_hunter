@@ -56,12 +56,22 @@ const COSTUMES := {
 	"pepe_hood": {"slot": "hat", "name": "페페 펭귄 후드", "price": 4, "theme": "forest"},
 	"archer_tunic": {"slot": "outfit", "name": "숲의 궁수 튜닉", "price": 4, "theme": "forest"},
 	"acorn_pack": {"slot": "back", "name": "왕도토리 배낭", "price": 5, "theme": "forest"},
+	# 동물 코스튬 세트 (머리 + 등 장식). 새 동물 옷 = 여기 한 줄 + COSTUME_ORDER + PixelArtFactory 그림 + (세트면) THEME_SETS
+	"bear_hood": {"slot": "hat", "name": "곰돌이 후드", "price": 4, "theme": "forest"},
+	"honey_pack": {"slot": "back", "name": "곰돌이 꿀단지", "price": 4, "theme": "forest"},
+	"bunny_ears": {"slot": "hat", "name": "토끼 귀 머리띠", "price": 3, "theme": "forest"},
+	"bunny_tail": {"slot": "back", "name": "토끼 솜꼬리", "price": 3, "theme": "forest"},
+	"dino_hood": {"slot": "hat", "name": "아기 공룡 후드", "price": 4, "theme": "sea"},
+	"dino_tail": {"slot": "back", "name": "아기 공룡 꼬리", "price": 4, "theme": "sea"},
+	"shark_hood": {"slot": "hat", "name": "아기 상어 후드", "price": 4, "theme": "sea"},
+	"shark_fin": {"slot": "back", "name": "아기 상어 지느러미", "price": 3, "theme": "sea"},
 }
 const COSTUME_ORDER := ["none", "crown", "explorer_hat", "gat", "goggles", "heart_glasses", "blush",
 	"scarf", "turtle_shell", "angel_wings", "hanbok_vest",
 	"orange_mushroom", "pink_bean", "yeti", "danjin_jar", "warrior_band", "mage_hat", "mage_cape",
 	"snail_shell", "gunner_goggles", "green_mushroom", "slime_hat", "fairy_tunic", "fairy_wings",
-	"pirate_hat", "aqua_crown", "mermaid_suit", "sea_turtle_shell", "horned_cap", "pepe_hood", "archer_tunic", "acorn_pack"]
+	"pirate_hat", "aqua_crown", "mermaid_suit", "sea_turtle_shell", "horned_cap", "pepe_hood", "archer_tunic", "acorn_pack",
+	"bear_hood", "honey_pack", "bunny_ears", "bunny_tail", "dino_hood", "dino_tail", "shark_hood", "shark_fin"]
 ## 테마 세트: 구성품을 모두 모으면(구매) 1회 한정 보너스 (세트 테마의 재화로 지급)
 const SET_BONUS := 3
 const THEME_SETS := {
@@ -71,8 +81,13 @@ const THEME_SETS := {
 	"archmage": {"name": "마도학자", "items": ["mage_hat", "mage_cape"], "theme": "sea"},
 	"forest_fairy": {"name": "숲의 요정", "items": ["fairy_tunic", "fairy_wings"], "theme": "forest"},
 	"forest_archer": {"name": "숲의 궁수", "items": ["archer_tunic", "acorn_pack", "explorer_hat"], "theme": "forest"},
+	"teddy_bear": {"name": "곰돌이", "items": ["bear_hood", "honey_pack"], "theme": "forest"},
+	"bunny": {"name": "토끼", "items": ["bunny_ears", "bunny_tail"], "theme": "forest"},
+	"baby_dino": {"name": "아기 공룡", "items": ["dino_hood", "dino_tail"], "theme": "sea"},
+	"baby_shark": {"name": "아기 상어", "items": ["shark_hood", "shark_fin"], "theme": "sea"},
 }
-const SET_ORDER := ["joseon_scholar", "ocean_hero", "royal_angel", "archmage", "forest_fairy", "forest_archer"]
+const SET_ORDER := ["joseon_scholar", "ocean_hero", "royal_angel", "archmage", "forest_fairy", "forest_archer",
+	"teddy_bear", "bunny", "baby_dino", "baby_shark"]
 ## 도구(장비) 카탈로그: 소속 테마 + 종류 (ranged = 원거리 발사 / melee = 근거리 채집 / move = 이동)
 ## HUD 도구 선택 메뉴는 지금 테마의 ranged·melee 도구만 보여 준다.
 const EQUIPMENT := {

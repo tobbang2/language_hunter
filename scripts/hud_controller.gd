@@ -101,9 +101,12 @@ const COSTUME_EN := {
 	"pirate_hat": "Pirate Hat", "aqua_crown": "Aqua Crown", "mermaid_suit": "Mermaid Suit",
 	"sea_turtle_shell": "Sea Turtle Shell", "horned_cap": "Horned Cap", "pepe_hood": "Pepe Hood",
 	"archer_tunic": "Archer Tunic", "acorn_pack": "Acorn Pack",
+	"bear_hood": "Teddy Hood", "honey_pack": "Honey Pot Pack", "bunny_ears": "Bunny Ears", "bunny_tail": "Bunny Tail",
+	"dino_hood": "Baby Dino Hood", "dino_tail": "Baby Dino Tail", "shark_hood": "Baby Shark Hood", "shark_fin": "Shark Fin",
 }
 const SET_EN := {"joseon_scholar": "Joseon Scholar", "ocean_hero": "Ocean Hero", "royal_angel": "Royal Angel", "archmage": "Archmage",
-	"forest_fairy": "Forest Fairy", "forest_archer": "Forest Archer"}
+	"forest_fairy": "Forest Fairy", "forest_archer": "Forest Archer",
+	"teddy_bear": "Teddy Bear", "bunny": "Bunny", "baby_dino": "Baby Dino", "baby_shark": "Baby Shark"}
 ## UI 문구 사전: key → [한국어, English]. 캠프의 [한국어]/[English] 스위치(학습 언어)를 따라 즉시 바뀐다.
 ## 영어는 미국 어린이 게임 말투로 짧고 신나게.
 const UI_TEXT := {
@@ -260,7 +263,11 @@ var _current_bgm_id := ""               # 지금 재생 중인 곡 (bgm_type) �
 var _bgm_fade: Tween                    # 곡 시작 페이드인
 var _audio_unlocked := false            # 웹: 첫 터치 오디오 잠금 해제는 한 번만
 var _mute_btn: Button                   # 미니맵 옆 소리 켜기/끄기
-var _bgm_btn: Button                    # 음표 버튼 → BGM 볼륨 바 열기/닫기
+var _bgm_btn: Button                    # 톱니바퀴 [설정] 버튼 → 통합 설정 팝업 (예전 음표·BGM 바 자리)
+var _settings_shield: Control           # 설정 팝업 (화면 전체 반투명 막 + 가운데 나무 패널)
+var _settings_widgets := {}             # 설정 key → {"type", 컨트롤들} (값이 바뀌면 _refresh_settings 가 다시 그린다)
+var _settings_title: Label
+var _settings_panel: Control
 var _sound_bar: Control
 var _bgm_slider: HSlider
 var _bgm_pct: Label
@@ -307,6 +314,8 @@ func _ready() -> void:
 	_diver = get_node_or_null(diver_path) as CatDiver
 	_world = get_node_or_null(world_path) as OceanWorld
 	_save = get_node_or_null(^"/root/SaveManager")
+	_tier = int(GameSettings.get_value("difficulty"))      # 난이도는 설정 파일과 양방향 동기화
+	GameSettings.changed.connect(_on_setting_changed)
 	_pearl_tex = PixelArtFactory.new().create_pearl_texture()
 	_acorn_tex = PixelArtFactory.new().create_acorn_texture()
 
@@ -327,6 +336,7 @@ func _ready() -> void:
 	_build_finish_button()
 	_build_camp()
 	_build_debug_overlay()
+	_build_settings_popup()
 	_raise_tool_ui()                                         # 나중에 만든 단어판·팁 등이 도구 버튼 터치를 가리지 않게
 	if _diver:
 		_diver.tool_used.connect(_on_tool_used)
@@ -652,12 +662,13 @@ func _exit_tree() -> void:
 
 
 func _is_muted() -> bool:
-	return _save != null and bool(_save.is_muted)
+	return bool(GameSettings.get_value("muted"))
 
 
 ## 전체 오디오 버스(Master)를 즉시 끄고 켠다 (설정은 저장)
 func _set_muted(m: bool) -> void:
 	AudioServer.set_bus_mute(AudioServer.get_bus_index("Master"), m)
+	GameSettings.set_value("muted", m)                     # 설정 파일 (팝업 토글과 동기화)
 	if _save and bool(_save.is_muted) != m:
 		_save.set_muted(m)
 	_mute_btn.queue_redraw()
@@ -665,7 +676,7 @@ func _set_muted(m: bool) -> void:
 
 
 func _bgm_volume() -> float:
-	return float(_save.bgm_volume) if _save else 0.5
+	return float(GameSettings.get_value("bgm_volume"))
 
 
 ## BGM 플레이어의 volume_db 만 바꾼다 (효과음·발음은 각자 플레이어/TTS 라 그대로).
@@ -689,11 +700,9 @@ func _build_sound_bar() -> void:
 	_bgm_btn = _make_button(Vector2(34, 34))
 	_bgm_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	_bgm_btn.position = _mute_btn.position - Vector2(40, 0)
-	_bgm_btn.draw.connect(_draw_bgm_button)
-	_bgm_btn.pressed.connect(func() -> void:
-		_sound_bar.visible = not _sound_bar.visible
-		_sound_bar_t = 4.0
-		_bgm_btn.queue_redraw())
+	_bgm_btn.name = "SettingsButton"
+	_bgm_btn.draw.connect(_draw_gear_button)
+	_bgm_btn.pressed.connect(_open_settings)
 	_root.add_child(_bgm_btn)
 	_sound_bar = Control.new()
 	_sound_bar.size = SOUND_BAR
@@ -704,13 +713,26 @@ func _build_sound_bar() -> void:
 		_draw_wood_panel(_sound_bar, Rect2i(0, 0, int(SOUND_BAR.x), int(SOUND_BAR.y)))
 		_draw_note(_sound_bar, Vector2i(9, 15)))
 	_root.add_child(_sound_bar)
+	var sl := _make_slider()
+	sl.position = Vector2(32, 10)
+	sl.size = Vector2(150, 32)
+	sl.value = roundf(_bgm_volume() * 100.0)
+	sl.value_changed.connect(_on_bgm_slider)
+	_sound_bar.add_child(sl)
+	_bgm_slider = sl
+	_bgm_pct = _make_label("%d%%" % int(sl.value), FONT_S + 4, Color("fff3d6"), C_WOOD_EDGE, 4)
+	_bgm_pct.position = Vector2(184, 10)
+	_bgm_pct.size = Vector2(42, 32)
+	_sound_bar.add_child(_bgm_pct)
+
+
+## 굵은 나무 트랙 + 초록 채움 + 큼직한 금색 손잡이 슬라이더 (0~100, 손가락으로 잡기 쉽게)
+func _make_slider() -> HSlider:
 	var sl := HSlider.new()
 	sl.min_value = 0
 	sl.max_value = 100
 	sl.step = 1
 	sl.focus_mode = Control.FOCUS_NONE
-	sl.position = Vector2(32, 10)
-	sl.size = Vector2(150, 32)
 	var track := StyleBoxFlat.new()
 	track.bg_color = C_WOOD_EDGE
 	track.content_margin_top = 6
@@ -731,18 +753,12 @@ func _build_sound_bar() -> void:
 	var knob_tex := ImageTexture.create_from_image(knob)
 	sl.add_theme_icon_override("grabber", knob_tex)
 	sl.add_theme_icon_override("grabber_highlight", knob_tex)
-	sl.value = roundf(_bgm_volume() * 100.0)
-	sl.value_changed.connect(_on_bgm_slider)
-	_sound_bar.add_child(sl)
-	_bgm_slider = sl
-	_bgm_pct = _make_label("%d%%" % int(sl.value), FONT_S + 4, Color("fff3d6"), C_WOOD_EDGE, 4)
-	_bgm_pct.position = Vector2(184, 10)
-	_bgm_pct.size = Vector2(42, 32)
-	_sound_bar.add_child(_bgm_pct)
+	return sl
 
 
 ## 슬라이더를 움직이는 즉시 BGM 볼륨 반영, 저장은 손을 멈추고 0.5초 뒤 한 번
 func _on_bgm_slider(v: float) -> void:
+	GameSettings.set_value("bgm_volume", v / 100.0, false)
 	if _save:
 		_save.set_bgm_volume(v / 100.0, false)
 	_apply_bgm_volume()
@@ -795,6 +811,267 @@ func _draw_mute_button() -> void:
 	else:
 		_px(_mute_btn, 20, 14, 2, 6, c)
 		_px(_mute_btn, 24, 11, 2, 12, c)
+
+
+# ───────────────────────── 통합 설정 (톱니바퀴 → 팝업) ─────────────────────────
+## 섹션·항목은 GameSettings.SECTIONS / SCHEMA / ORDER 데이터로 자동 생성된다.
+## 새 항목 = GameSettings 스키마 한 줄. 새 컨트롤 종류 = _build_setting_<type>() + _refresh_setting_<type>() 함수 한 쌍.
+
+const SETTINGS_PANEL := Vector2(460, 384)
+const SETTINGS_ROW_H := 40
+const SETTINGS_NAME_W := 150
+
+
+## 목재 버튼 위 도트 톱니바퀴 (밝은 크림색, 가운데 구멍)
+func _draw_gear_button() -> void:
+	_draw_wood_panel(_bgm_btn, Rect2i(0, 0, 34, 34))
+	if _settings_shield and _settings_shield.visible:
+		_px(_bgm_btn, 0, 0, 34, 2, C_HILITE)
+	_draw_gear(_bgm_btn, Vector2i(17, 17), Color("fff3d6"))
+
+
+func _draw_gear(ci: CanvasItem, c: Vector2i, col: Color) -> void:
+	for d: Vector2i in [Vector2i(0, -9), Vector2i(0, 9), Vector2i(-9, 0), Vector2i(9, 0)]:
+		_px(ci, c.x + d.x - 2, c.y + d.y - 2, 4, 4, col)            # 위아래좌우 톱니
+	for d: Vector2i in [Vector2i(-6, -6), Vector2i(6, -6), Vector2i(-6, 6), Vector2i(6, 6)]:
+		_px(ci, c.x + d.x - 2, c.y + d.y - 2, 4, 4, col)            # 대각선 톱니
+	_px(ci, c.x - 6, c.y - 4, 12, 8, col)                           # 몸통 (모서리 깎은 원)
+	_px(ci, c.x - 4, c.y - 6, 8, 12, col)
+	_px(ci, c.x - 2, c.y - 2, 4, 4, C_WOOD)                          # 가운데 구멍
+
+
+func _settings_text(pair: Array) -> String:
+	return str(pair[1] if _ui_en() else pair[0])
+
+
+func _build_settings_popup() -> void:
+	var sh := Control.new()
+	sh.name = "SettingsPopup"
+	sh.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sh.mouse_filter = Control.MOUSE_FILTER_STOP             # 팝업이 열린 동안 다이버·월드로 터치가 새지 않게
+	sh.visible = false
+	sh.draw.connect(func() -> void: sh.draw_rect(Rect2(Vector2.ZERO, sh.size), Color(0.02, 0.05, 0.12, 0.55)))
+	sh.gui_input.connect(func(e: InputEvent) -> void:
+		if (e is InputEventMouseButton or e is InputEventScreenTouch) and e.is_pressed():
+			_close_settings())                                # 바깥(어두운 막)을 누르면 닫힌다
+	_root.add_child(sh)
+	_settings_shield = sh
+
+	var panel := Control.new()
+	panel.name = "SettingsPanel"
+	panel.size = SETTINGS_PANEL
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP          # 패널 안을 눌러도 닫히지 않게
+	panel.draw.connect(func() -> void:
+		_draw_wood_panel(panel, Rect2i(0, 0, int(SETTINGS_PANEL.x), int(SETTINGS_PANEL.y)))
+		_px(panel, 12, 50, int(SETTINGS_PANEL.x) - 24, int(SETTINGS_PANEL.y) - 62, Color(0.95, 0.88, 0.72, 0.96))
+		_draw_gear(panel, Vector2i(30, 26), C_GOLD))
+	sh.add_child(panel)
+	_settings_panel = panel
+	sh.resized.connect(_center_settings_panel)
+	_settings_title = _make_label("", FONT_L, Color("fff3d6"), C_WOOD_EDGE, 4)
+	_settings_title.position = Vector2(48, 8)
+	_settings_title.size = Vector2(300, 36)
+	_settings_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	panel.add_child(_settings_title)
+	var close := _make_button(Vector2(38, 38))
+	close.name = "SettingsClose"
+	close.position = Vector2(SETTINGS_PANEL.x - 48, 6)
+	close.draw.connect(func() -> void:
+		_draw_wood_panel(close, Rect2i(0, 0, 38, 38))
+		for i in 12:                                         # 굵은 X
+			_px(close, 12 + i, 12 + i, 3, 3, Color("fff3d6"))
+			_px(close, 23 - i, 12 + i, 3, 3, Color("fff3d6")))
+	close.pressed.connect(_close_settings)
+	panel.add_child(close)
+
+	var scroll := ScrollContainer.new()
+	scroll.name = "SettingsScroll"
+	scroll.position = Vector2(18, 54)
+	scroll.size = Vector2(SETTINGS_PANEL.x - 36, SETTINGS_PANEL.y - 70)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.name = "SettingsList"
+	list.custom_minimum_size = Vector2(scroll.size.x - 14, 0)
+	list.add_theme_constant_override("separation", 6)
+	list.mouse_filter = Control.MOUSE_FILTER_PASS
+	scroll.add_child(list)
+	for sec: Dictionary in GameSettings.SECTIONS:
+		var keys: Array[String] = GameSettings.keys_in(str(sec.id))
+		if keys.is_empty():
+			continue
+		var head := _make_label("", FONT_S + 3, Color("fff3d6"), C_WOOD_EDGE, 3)
+		head.custom_minimum_size = Vector2(list.custom_minimum_size.x, 26)
+		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		head.set_meta("section_title", sec.title)
+		var head_bg := Control.new()                         # 섹션 머리띠 (진한 나무색)
+		head_bg.custom_minimum_size = head.custom_minimum_size
+		head_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		head_bg.draw.connect(func() -> void: _px(head_bg, 0, 0, int(head_bg.size.x), 26, C_WOOD_GRAIN))
+		head.position = Vector2(10, 0)
+		head_bg.add_child(head)
+		list.add_child(head_bg)
+		_settings_widgets["@" + str(sec.id)] = {"type": "section", "label": head}
+		for key in keys:
+			list.add_child(_build_setting_row(key))
+	_refresh_settings()
+
+
+## 설정 한 줄: [이름 | 컨트롤]. 컨트롤은 스키마 type 으로 _build_setting_<type>() 을 불러 만든다.
+func _build_setting_row(key: String) -> Control:
+	var spec: Dictionary = GameSettings.SCHEMA[key]
+	var row := HBoxContainer.new()
+	row.name = "Setting_" + key
+	row.custom_minimum_size = Vector2(0, SETTINGS_ROW_H)
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_theme_constant_override("separation", 6)
+	var name_lb := _make_label("", FONT_S + 1, C_TEXT_DARK, Color(1, 1, 1, 0), 0)
+	name_lb.custom_minimum_size = Vector2(SETTINGS_NAME_W, SETTINGS_ROW_H)
+	name_lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	name_lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	row.add_child(name_lb)
+	var w := {"type": str(spec.type), "name": name_lb}
+	_settings_widgets[key] = w
+	var m := "_build_setting_" + str(spec.type)
+	if has_method(m):
+		call(m, key, row, w)
+	return row
+
+
+func _build_setting_choice(key: String, row: HBoxContainer, w: Dictionary) -> void:
+	var opts: Array = GameSettings.SCHEMA[key].options
+	var btns: Array[Button] = []
+	var bw := floorf((SETTINGS_PANEL.x - 36 - 14 - SETTINGS_NAME_W - 6 - 4 * (opts.size() - 1)) / opts.size())
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	box.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_child(box)
+	for i in opts.size():
+		var b := _shop_button(Vector2.ZERO, Vector2(bw, 32))
+		b.custom_minimum_size = Vector2(bw, 32)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.pressed.connect(func() -> void:
+			GameSettings.set_value(key, opts[i])
+			_sfx_pop.play())
+		box.add_child(b)
+		btns.append(b)
+	w["buttons"] = btns
+
+
+func _build_setting_slider(key: String, row: HBoxContainer, w: Dictionary) -> void:
+	var sl := _make_slider()
+	sl.custom_minimum_size = Vector2(176, 32)
+	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sl.value_changed.connect(func(v: float) -> void:
+		if key == "bgm_volume":
+			_on_bgm_slider(v)                                 # 예전 BGM 바와 같은 경로 (저장·표시 동기화)
+		else:
+			GameSettings.set_value(key, v / 100.0, false)
+		(w.pct as Label).text = "%d%%" % int(v))
+	row.add_child(sl)
+	var pct := _make_label("", FONT_S + 2, C_TEXT_DARK, Color(1, 1, 1, 0), 0)
+	pct.custom_minimum_size = Vector2(46, 32)
+	row.add_child(pct)
+	w["slider"] = sl
+	w["pct"] = pct
+
+
+func _build_setting_toggle(key: String, row: HBoxContainer, w: Dictionary) -> void:
+	var b := _shop_button(Vector2.ZERO, Vector2(110, 32))
+	b.custom_minimum_size = Vector2(110, 32)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.pressed.connect(func() -> void:
+		if key == "muted":
+			_set_muted(not _is_muted())                       # 미니맵 옆 스피커 버튼과 같은 경로
+		else:
+			GameSettings.set_value(key, not bool(GameSettings.get_value(key)))
+		_sfx_pop.play())
+	row.add_child(b)
+	w["button"] = b
+
+
+## 모든 설정 줄을 지금 값·언어로 다시 쓴다
+func _refresh_settings() -> void:
+	if _settings_title == null:
+		return
+	_settings_title.text = _settings_text(["설정", "Settings"])
+	for key: String in _settings_widgets:
+		var w: Dictionary = _settings_widgets[key]
+		if w.type == "section":
+			(w.label as Label).text = _settings_text((w.label as Label).get_meta("section_title"))
+			continue
+		(w.name as Label).text = _settings_text(GameSettings.SCHEMA[key].label)
+		var m := "_refresh_setting_" + str(w.type)
+		if has_method(m):
+			call(m, key, w)
+
+
+func _refresh_setting_choice(key: String, w: Dictionary) -> void:
+	var spec: Dictionary = GameSettings.SCHEMA[key]
+	var cur: Variant = GameSettings.get_value(key)
+	var btns: Array = w.buttons
+	for i in btns.size():
+		var on: bool = spec.options[i] == cur
+		_set_shop_button(btns[i], _settings_text(spec.option_labels[i]), "gold" if on else "blue", false)
+
+
+func _refresh_setting_slider(key: String, w: Dictionary) -> void:
+	var v := roundf(float(GameSettings.get_value(key)) * 100.0)
+	(w.slider as HSlider).set_value_no_signal(v)
+	(w.pct as Label).text = "%d%%" % int(v)
+
+
+func _refresh_setting_toggle(key: String, w: Dictionary) -> void:
+	var on := bool(GameSettings.get_value(key))
+	_set_shop_button(w.button, _settings_text(["켜짐", "ON"] if on else ["꺼짐", "OFF"]),
+			("gray" if key == "muted" else "green") if on else ("green" if key == "muted" else "gray"), false)
+
+
+func _open_settings() -> void:
+	if _diver and _diver.has_method("force_reset_input"):
+		_diver.force_reset_input()                           # 헤엄치던 손가락 상태가 남지 않게
+	if _world:
+		_world.ui_paused = true                              # 숲 제한 시간 멈춤
+	_refresh_settings()
+	_settings_shield.visible = true
+	_center_settings_panel()
+	_root.move_child(_settings_shield, -1)                   # 캠프 패널·도구 메뉴보다 위
+	_bgm_btn.queue_redraw()
+	_sfx_pop.play()
+
+
+func _center_settings_panel() -> void:
+	if _settings_panel:
+		_settings_panel.position = ((_screen_size() - SETTINGS_PANEL) * 0.5).round().max(Vector2.ZERO)
+
+
+func _close_settings() -> void:
+	if _settings_shield == null or not _settings_shield.visible:
+		return
+	_settings_shield.visible = false
+	if _world:
+		_world.ui_paused = false
+	GameSettings.save()
+	_bgm_btn.queue_redraw()
+
+
+## 설정이 바뀌면(팝업·캠프 난이도·스피커 버튼 어디서든) 관련 UI·소리를 맞춘다
+func _on_setting_changed(key: String, v: Variant) -> void:
+	match key:
+		"difficulty":
+			_tier = int(v)
+			for b in _tier_btns:
+				b.queue_redraw()
+		"muted":
+			AudioServer.set_bus_mute(AudioServer.get_bus_index("Master"), bool(v))
+			if _mute_btn:
+				_mute_btn.queue_redraw()
+			_apply_bgm_volume()
+		"bgm_volume":
+			_apply_bgm_volume()
+			if _bgm_slider:
+				_bgm_slider.set_value_no_signal(roundf(float(v) * 100.0))
+	_refresh_settings()
 
 
 # ───────────────────────── 보트 복귀 버튼 ─────────────────────────
@@ -1699,6 +1976,7 @@ func _set_fit_text(lb: Label, text: String) -> void:
 func _apply_ui_lang() -> void:
 	for e: Array in _loc_labels:
 		_set_fit_text(e[0], tr_ui(e[1]))
+	_refresh_settings()
 	_biome = -1                                              # 바이옴 뱃지 이름 다시 쓰기
 	if _title_plate:
 		_title_plate.size = Vector2(ceilf(_text_w(_title_label)) + 20, LANG_BTN.y)
@@ -1975,16 +2253,25 @@ func _build_shop_page(page: Control) -> void:
 	undress.pressed.connect(_on_undress_pressed)
 	col.add_child(undress)
 	undress.set_meta("undress", true)                       # 문구는 _refresh_shop 이 언어에 맞춰 쓴다
+	# 세트 뱃지는 남은 높이 안에서 세로 스크롤 (세트가 늘어나도 아래로 넘치지 않는다)
+	var badge_scroll := ScrollContainer.new()
+	badge_scroll.name = "SetBadgeScroll"
+	badge_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	badge_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	badge_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	badge_scroll.custom_minimum_size = Vector2(SHOP_LEFT_W, 0)
+	col.add_child(badge_scroll)
 	var badge_box := VBoxContainer.new()
 	badge_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	badge_box.add_theme_constant_override("separation", 2)
-	badge_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	col.add_child(badge_box)
+	badge_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	badge_scroll.add_child(badge_box)
 	for i in SAVE_SCRIPT.SET_ORDER.size():
 		var set_id: String = SAVE_SCRIPT.SET_ORDER[i]
 		var badge := Control.new()
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		badge.custom_minimum_size = Vector2(180, 24)
+		badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		badge.draw.connect(_draw_set_badge.bind(badge, set_id))
 		var lb := _shop_label("", FONT_S, C_TEXT_DARK, Vector2(26, 0), Vector2(150, 24), HORIZONTAL_ALIGNMENT_LEFT)
 		lb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -2848,6 +3135,7 @@ func _draw_tier_button(b: Button, t: int) -> void:
 
 func _on_tier_pressed(t: int) -> void:
 	_tier = t
+	GameSettings.set_value("difficulty", t)               # 설정 팝업의 [난이도] 와 양방향 동기화
 	for b in _tier_btns:
 		b.queue_redraw()
 

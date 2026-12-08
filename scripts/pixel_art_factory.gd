@@ -731,6 +731,83 @@ func create_slot_costume_texture(slot: String, item_id: String, upright: bool = 
 			_rect(img, ac.x - 4, ac.y - 7, 4, 1, Color("c48a4e"))
 			_rect(img, ac.x, ac.y - 11, 2, 3, Color("5a3418"))      # 꼭지
 			_rect(img, ac.x - 3, ac.y + 6, 7, 1, Color("c98a12"))
+		# ── 동물 코스튬 세트 (머리 후드/귀 + 등 뒤 꼬리·장식) — 바다·숲 자세 모두 같은 머리 좌표, 등 장식만 직립 좌표 분리 ──
+		["hat", "bear_hood"]:                # 곰돌이 후드: 갈색 후드 + 동그란 귀 + 주둥이 얼굴
+			var br := Color("a0652f")
+			_dome(img, c.x, 17, 13, 12, br)
+			_rect(img, c.x - 13, 15, 27, 2, Color("6b4423"))
+			for sgn in [-1, 1]:
+				_disc(img, c.x + sgn * 10, 6, 3, br)
+				_disc(img, c.x + sgn * 10, 6, 1, Color("e89a8a"))
+			_px(img, c.x - 4, 9, C_EYE)
+			_px(img, c.x + 4, 9, C_EYE)
+			_ellipse(img, c.x, 12, 3, 2, Color("e0b883"), Color(0, 0, 0, 0))
+			_rect(img, c.x - 1, 11, 2, 1, Color("3a1f10"))
+		["hat", "bunny_ears"]:               # 토끼 귀 머리띠: 분홍 머리띠 + 길쭉한 흰 귀 (한쪽은 살짝 접힘)
+			_rect(img, c.x - 12, 14, 25, 2, Color("ff8fc8"))
+			_rect(img, c.x - 8, 1, 4, 13, Color("f4f1ec"))
+			_rect(img, c.x - 7, 3, 2, 10, Color("ffb3c6"))
+			_rect(img, c.x + 4, 5, 4, 9, Color("f4f1ec"))
+			_rect(img, c.x + 5, 7, 2, 7, Color("ffb3c6"))
+			_rect(img, c.x + 6, 2, 4, 4, Color("f4f1ec"))           # 접힌 귀 끝
+			_px(img, c.x + 7, 4, Color("ffb3c6"))
+			_disc(img, c.x + 10, 14, 2, Color("ff5fa8"))            # 리본
+		["hat", "dino_hood"]:                # 아기 공룡 후드: 연두 후드 + 주황 등가시 + 큰 눈 + 하얀 이빨
+			var gr := Color("6fd46a")
+			_dome(img, c.x, 17, 14, 12, gr)
+			_rect(img, c.x - 14, 15, 29, 2, Color("3f9a3a"))
+			for k in 5:
+				var sx := c.x - 10 + k * 5
+				var sy := 5 if k in [1, 2, 3] else 8
+				_rect(img, sx, sy - 2, 3, 2, Color("ffb347"))
+				_px(img, sx + 1, sy - 3, Color("ffb347"))
+			for sgn in [-1, 1]:
+				_disc(img, c.x + sgn * 5, 10, 2, Color.WHITE)
+				_px(img, c.x + sgn * 5, 10, C_EYE)
+			for tx in range(c.x - 11, c.x + 12, 3):
+				_px(img, tx, 17, Color.WHITE)
+		["hat", "shark_hood"]:               # 아기 상어 후드: 파란 후드 + 우뚝 등지느러미 + 톱니 이빨
+			var bl := Color("5b9bd5")
+			_dome(img, c.x, 17, 14, 12, bl)
+			_rect(img, c.x - 12, 12, 25, 4, Color("dbeeff"))       # 하얀 배 쪽 띠
+			_rect(img, c.x - 14, 15, 29, 2, Color("2f6fb0"))
+			for k in 6:                                              # 지느러미 (뒤로 기운 삼각형)
+				_rect(img, c.x - 3 + (k >> 1), k, 6 - k, 1, Color("3f7fc0"))
+			for tx in range(c.x - 11, c.x + 12, 3):
+				_px(img, tx, 16, Color.WHITE)
+				_px(img, tx + 1, 17, Color.WHITE)
+			_px(img, c.x - 6, 9, C_EYE)
+			_px(img, c.x + 6, 9, C_EYE)
+		["back", "honey_pack"]:              # 곰돌이 꿀단지 배낭: 통통한 꿀단지 + 흘러내린 꿀 (등 뒤 레이어)
+			var hp: Vector2i = Vector2i(30, 47) if upright else Vector2i(18, 30)
+			_ellipse(img, hp.x, hp.y + 1, 7, 7, Color("e8b030"), Color("c98a12"))
+			_rect(img, hp.x - 6, hp.y - 6, 13, 3, Color("8a5426"))
+			_rect(img, hp.x - 5, hp.y - 7, 11, 1, Color("c48a4e"))
+			_rect(img, hp.x - 3, hp.y - 3, 2, 4, Color("ffe680"))   # 꿀 방울
+			_px(img, hp.x - 2, hp.y + 2, Color("ffe680"))
+			_rect(img, hp.x - 4, hp.y + 1, 9, 3, Color("fff3d6"))   # 라벨
+			_rect(img, hp.x - 1, hp.y + 2, 3, 1, Color("c98a12"))
+		["back", "bunny_tail"]:              # 토끼 솜꼬리: 동글동글 흰 솜뭉치
+			var bt: Vector2i = Vector2i(35, 50) if upright else Vector2i(13, 36)
+			_disc(img, bt.x, bt.y, 4, Color("f4f1ec"))
+			_disc(img, bt.x - 1, bt.y - 1, 2, Color.WHITE)
+			_px(img, bt.x + 2, bt.y + 2, Color("ffd6e0"))
+		["back", "dino_tail"]:               # 아기 공룡 꼬리: 연두 꼬리 + 주황 가시 (몸 뒤로 쭉)
+			var pts: Array = ([Vector2i(36, 50), Vector2i(32, 53), Vector2i(28, 56), Vector2i(25, 58)] if upright
+					else [Vector2i(15, 36), Vector2i(11, 38), Vector2i(7, 40), Vector2i(3, 41)])
+			for k in pts.size():
+				var pt: Vector2i = pts[k]
+				_disc(img, pt.x, pt.y, 3 - (k >> 1), Color("6fd46a"))
+				_rect(img, pt.x - 1, pt.y - 4 + (k >> 1), 2, 2, Color("ffb347"))
+		["back", "shark_fin"]:               # 아기 상어 등지느러미: 등 위로 솟은 파란 지느러미
+			if upright:
+				for k in 7:
+					_rect(img, 33 - k, 40 + k, 2 + k, 1, Color("3f7fc0"))
+				_rect(img, 27, 47, 8, 1, Color("2f6fb0"))
+			else:
+				for k in 8:
+					_rect(img, 20 - (k >> 1), 17 + k, 2 + k, 1, Color("3f7fc0"))
+				_px(img, 20, 17, Color("dbeeff"))
 		_:
 			return ImageTexture.create_from_image(img)
 	if outline:

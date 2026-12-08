@@ -919,7 +919,10 @@ func speak_syllable(text: String, lang: String = "ko") -> void:
 	await get_tree().create_timer(SPEAK_LEAD).timeout
 	if token != _speak_token:
 		return
-	DisplayServer.tts_speak(" " + text, voice, 100, 1.05, 0.85)
+	var vol := GameSettings.tts_volume()                # 설정의 [단어 발음] 볼륨 (음소거면 0)
+	if vol <= 0:
+		return
+	DisplayServer.tts_speak(" " + text, voice, vol, 1.05, 0.85)
 
 
 ## 준비된 음성 파일(res://audio/<lang>/<text>.ogg|.mp3)이 있으면 재생하고 true.
@@ -932,6 +935,7 @@ func _play_voice_file(text: String, lang: String) -> bool:
 				continue
 			if _voice_player == null:
 				_voice_player = _make_player(stream, 0.0)
+				_voice_player.bus = GameSettings.VOICE_BUS     # 설정의 [단어 발음] 볼륨을 따른다
 			DisplayServer.tts_stop()
 			_speak_token += 1                 # 대기 중인 TTS 요청 취소
 			_voice_player.stream = stream

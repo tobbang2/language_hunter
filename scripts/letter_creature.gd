@@ -6,6 +6,8 @@ extends Area2D
 ## 숲 테마(forest = true)에서는 같은 두 타입이 숲 생물로 바뀐다 (판정·도구 흐름은 공통):
 ## - "floating": 글자 나비 — 날개를 팔랑이며 사인파로 날고, 아래에 이슬방울 글자를 매단다. 노드 위치 = 몸 중심.
 ## - "bottom": 글자 다람쥐 — 꼬리를 흔들며 통통 뛰다 멈춰 서서 황금 도토리 글자를 든다. 노드 위치 = 발 중앙.
+## 실제 종류(해파리·아기 거북이·복어·해마·조개 / 나비·부엉이·다람쥐·아기 여우·고슴도치)는 kind 로 정하고,
+## 텍스처·기준점·움직임은 모두 CreatureCatalog.KINDS 데이터에서 읽는다 (새 동물 = 카탈로그 한 줄).
 ## 자식 노드는 모두 _ready() 에서 코드로 만든다. 텍스처는 종류별로 한 번만 만들어 공유한다.
 ## 터치 판정은 CatDiver 가 GROUP 의 생물들에 touch_distance() 로 직접 묻는다.
 
@@ -24,10 +26,8 @@ const WRONG_LIFT := Vector2(0, -64)
 ## 숲 정답 포획: 잡은 글자를 머리 위로 들어 올려 보여 주는 시간 → 그 뒤 상단 단어판 쪽으로 날아간다
 const CAPTURE_LIFT_TIME := 0.45
 const FOREST_SCALE := 1.5      # 20px 대 숲 생물을 해파리·조개 크기로
-const BUTTERFLY_SPEED := 26.0
-const SQUIRREL_SPEED := 70.0
 const SQUIRREL_CYCLE := 2.2
-const DRIFT_SPEED := 9.0       # 해파리가 플레이 영역 안을 천천히 떠도는 속도 (px/초)    # 0.5초 통통 뛰기 + 나머지 멈춰 서서 도토리 들기
+const DRIFT_SPEED := 9.0       # 바다 생물이 플레이 영역 안을 천천히 떠도는 속도 (px/초)
 
 @export_enum("floating", "bottom") var creature_type := "floating"
 @export var syllable := "가":
@@ -37,12 +37,12 @@ const DRIFT_SPEED := 9.0       # 해파리가 플레이 영역 안을 천천히 
 			_label.text = v
 ## 정답 음절인지 (스폰할 때 정해진다)
 var is_correct := false
-## 숲 생물(나비·다람쥐)로 그릴지 — 스폰할 때 OceanWorld 가 정한다
+## 숲 생물로 그릴지 — kind 가 숲 종류면 자동으로 true (스폰할 때 OceanWorld 가 정한다)
 var forest := false
+## CreatureCatalog.KINDS 의 종류 id ("" = creature_type·forest 로 기본 종류: 해파리/조개/나비/다람쥐)
+var kind := ""
 ## 포획되어 사라지는 중이면 true (더 이상 터치·명중 대상이 아니다)
 var captured := false
-
-static var _tex := {}          # "jelly" / "clam" / "orb" → ImageTexture
 
 var _visual: Node2D            # 몸 + 방울 (유영 오프셋을 받는다)
 var _body: Sprite2D
@@ -56,49 +56,43 @@ var _targeted := false
 var _t := 0.0
 var _phase := 0.0
 var _dir := 1.0                # 숲 생물 이동 방향
-var _drift := Vector2.ZERO     # 해파리 배회 속도 (playable_rect 안에서 선회·반사)
-var _wing := 0                 # 나비 날개 색 (0 노랑 / 1 분홍 / 2 하늘)
+var _drift := Vector2.ZERO     # 바다 생물 배회 속도 (playable_rect 안에서 선회·반사)
+var _variant := 0              # 색 변형 (나비 날개 0 노랑 / 1 분홍 / 2 하늘)
+var _motion := "drift"
+var _frames := 1
+var _fps := 2.0
+var _speed := 0.0
+var _flip := false
+var _thread := false
 
 
 func _ready() -> void:
 	add_to_group(GROUP)
 	_phase = randf() * TAU
 	_t = randf() * 10.0
-	var factory := PixelArtFactory.new()
-	if _tex.is_empty():
-		_tex["jelly"] = factory.create_jellyfish_texture()
-		_tex["clam"] = factory.create_clam_texture()
-		_tex["orb"] = factory.create_letter_orb_texture()
-		for c in 3:
-			for up in [true, false]:
-				_tex["fly%d%s" % [c, up]] = factory.create_butterfly_texture(c, up)
-		_tex["squirrel0"] = factory.create_squirrel_texture(0)
-		_tex["squirrel1"] = factory.create_squirrel_texture(1)
-		_tex["dew"] = factory.create_dewdrop_orb_texture()
-		_tex["acorn"] = factory.create_acorn_orb_texture()
+	if kind == "" or not CreatureCatalog.KINDS.has(kind):
+		kind = ({"floating": "butterfly", "bottom": "squirrel"} if forest
+				else {"floating": "jelly", "bottom": "clam"})[creature_type]
+	var spec: Dictionary = CreatureCatalog.KINDS[kind]
+	forest = spec.theme == "forest"
+	creature_type = spec.type
+	_motion = spec.motion
+	_frames = int(spec.get("frames", 1))
+	_fps = float(spec.get("fps", 2.0))
+	_speed = float(spec.get("speed", 0.0))
+	_flip = bool(spec.get("flip", false))
+	_thread = bool(spec.get("thread", false))
+	_variant = randi() % int(spec.get("variants", 1))
+	_body_center = spec.body
+	_orb_home = spec.orb
 	_dir = 1.0 if randf() < 0.5 else -1.0
-	_wing = randi() % 3
 
 	_visual = Node2D.new()
 	add_child(_visual)
 
 	_body = Sprite2D.new()
-	if forest:
-		_body.scale = Vector2.ONE * FOREST_SCALE
-		if creature_type == "bottom":
-			_body.texture = _tex["squirrel0"]
-			_body_center = Vector2(0, -14)       # 20x18 x1.5, 발이 노드 위치
-			_orb_home = Vector2(0, -54)          # 머리 위로 든 도토리
-		else:
-			_body.texture = _tex["fly%d%s" % [_wing, true]]
-			_orb_home = Vector2(0, 42)           # 실에 매달린 이슬방울
-	elif creature_type == "bottom":
-		_body.texture = _tex["clam"]
-		_body_center = Vector2(0, -12)           # 32x24, 바닥이 노드 위치
-		_orb_home = Vector2(0, -52)
-	else:
-		_body.texture = _tex["jelly"]
-		_orb_home = Vector2(0, -42)              # 32x32 갓 위
+	_body.scale = Vector2.ONE * float(spec.get("scale", 1.0))
+	_body.texture = CreatureCatalog.texture(kind, _variant, 0)
 	_body.position = _body_center
 	_visual.add_child(_body)
 
@@ -106,7 +100,7 @@ func _ready() -> void:
 	_orb_group.position = _orb_home
 	_visual.add_child(_orb_group)
 	var orb := Sprite2D.new()
-	orb.texture = _tex["orb"] if not forest else _tex["acorn" if creature_type == "bottom" else "dew"]
+	orb.texture = CreatureCatalog.orb_texture(str(spec.orb_tex))
 	orb.scale = Vector2(ORB_SCALE, ORB_SCALE)
 	_orb_group.add_child(orb)
 
@@ -116,9 +110,9 @@ func _ready() -> void:
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_label.size = Vector2(56, 44)
-	_label.position = -_label.size * 0.5 + (Vector2(0, 5) if forest and creature_type == "bottom" else Vector2.ZERO)
+	_label.position = -_label.size * 0.5 + (Vector2(0, 5) if spec.orb_tex == "acorn" else Vector2.ZERO)
 	_label.pivot_offset = _label.size * 0.5
-	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE      # 뱃지는 터치·도구 판정을 가로채지 않는다
 	_label.add_theme_font_override("font", LEARN_FONT)
 	_label.add_theme_font_size_override("font_size", FONT_SIZE)
 	_label.add_theme_color_override("font_color", Color.WHITE)
@@ -131,37 +125,42 @@ func _ready() -> void:
 	_orb_group.add_child(_label)
 
 	# 판정 영역 (방울 원 + 몸 원) — touch_distance() 와 같은 크기
-	for spec in [[_orb_home, ORB_TOUCH_R], [_body_center, BODY_TOUCH_R]]:
+	for spec_c in [[_orb_home, ORB_TOUCH_R], [_body_center, BODY_TOUCH_R]]:
 		var shape := CollisionShape2D.new()
 		var circle := CircleShape2D.new()
-		circle.radius = spec[1]
+		circle.radius = spec_c[1]
 		shape.shape = circle
-		shape.position = spec[0]
+		shape.position = spec_c[0]
 		add_child(shape)
 	input_pickable = true
 
 
 func _process(delta: float) -> void:
 	_t += delta
-	if not forest and creature_type == "floating" and not captured:
+	if _motion == "drift" and not captured:
 		_update_drift(delta)
 	# 튕김·밀려남·간격 조정 뒤에도 항상 플레이 영역(playable_rect) 안에
 	position = OceanWorld.clamp_safe(position)
-	if forest:
-		_update_forest_motion(delta)
-	elif creature_type == "bottom":
-		# 대부분 가만히 있다가 가끔 1~2px 들썩
-		var hop := pow(maxf(0.0, sin(_t * 2.4 + _phase)), 12.0)
-		_visual.position = Vector2(0, -roundf(hop * 2.0))
-	else:
-		_visual.position = Vector2(
-			roundf(sin(_t * 0.7 + _phase) * 3.0),
-			roundf(sin(_t * FLOAT_SPEED + _phase) * FLOAT_AMP))
-	if _targeted or forest:
+	match _motion:
+		"flutter", "hop":
+			_update_forest_motion(delta)
+		"sit":
+			# 대부분 가만히 있다가 가끔 1~2px 들썩
+			var hop := pow(maxf(0.0, sin(_t * 2.4 + _phase)), 12.0)
+			_visual.position = Vector2(0, -roundf(hop * 2.0))
+		_:
+			_visual.position = Vector2(
+				roundf(sin(_t * 0.7 + _phase) * 3.0),
+				roundf(sin(_t * FLOAT_SPEED + _phase) * FLOAT_AMP))
+			if _frames > 1:
+				_body.texture = CreatureCatalog.texture(kind, _variant, int(_t * _fps + _phase) % _frames)
+			if _flip and absf(_drift.x) > 0.5:
+				_body.flip_h = _drift.x < 0.0
+	if _targeted or _thread:
 		queue_redraw()
 
 
-## 해파리 배회: 완충 구간에선 중앙 쪽으로 부드럽게 선회(soft steering), 경계를 넘으면 반사 + 클램프(hard clamp).
+## 바다 생물 배회: 완충 구간에선 중앙 쪽으로 부드럽게 선회(soft steering), 경계를 넘으면 반사 + 클램프(hard clamp).
 func _update_drift(delta: float) -> void:
 	if _drift == Vector2.ZERO:
 		_drift = Vector2.from_angle(randf() * TAU) * DRIFT_SPEED
@@ -175,30 +174,32 @@ func _update_drift(delta: float) -> void:
 	_drift = res[1]
 
 
-## 나비: 가로로 천천히 날며 사인파로 오르내리고 날개를 팔랑인다.
-## 다람쥐: 0.5초 통통 뛰어 옮겨 간 뒤 멈춰 서서 도토리를 들고 꼬리를 흔든다.
+## flutter(나비·부엉이): 가로로 천천히 날며 사인파로 오르내리고 날개를 팔랑인다.
+## hop(다람쥐·여우·고슴도치): 0.5초 통통 뛰어 옮겨 간 뒤 멈춰 서서 도토리를 들고 몸을 살랑인다.
 func _update_forest_motion(delta: float) -> void:
 	if captured:
 		return
 	var r := OceanWorld.safe_rect()
-	if creature_type == "bottom":
+	if _motion == "hop":
 		var cyc := fmod(_t + _phase, SQUIRREL_CYCLE)
 		if cyc < 0.5:
-			position.x += _dir * SQUIRREL_SPEED * delta
+			position.x += _dir * _speed * delta
 			_visual.position = Vector2(0, -roundf(sin(cyc / 0.5 * PI) * 9.0))
-			_body.texture = _tex["squirrel1"]
+			_body.texture = CreatureCatalog.texture(kind, _variant, 1)
+			_body.rotation = 0.0
 		else:
 			_visual.position = Vector2.ZERO
-			_body.texture = _tex["squirrel0"]
+			_body.texture = CreatureCatalog.texture(kind, _variant, 0)
 			_body.rotation = sin(_t * 9.0) * 0.04            # 꼬리 살랑 (몸 전체 미세 흔들림)
 			if cyc + delta >= SQUIRREL_CYCLE and randf() < 0.35:
 				_dir = -_dir                                  # 가끔 방향을 바꾼다
-		_body.flip_h = _dir < 0.0
 	else:
-		position.x += _dir * BUTTERFLY_SPEED * delta
+		position.x += _dir * _speed * delta
 		_visual.position = Vector2(roundf(sin(_t * 0.9 + _phase) * 4.0),
 				roundf(sin(_t * 1.8 + _phase) * 12.0))
-		_body.texture = _tex["fly%d%s" % [_wing, fmod(_t * 7.0 + _phase, 2.0) < 1.0]]
+		_body.texture = CreatureCatalog.texture(kind, _variant, int(fmod(_t * _fps + _phase, 2.0)) % _frames)
+	if _flip:
+		_body.flip_h = _dir < 0.0
 	# 완충 구간(경계 안쪽 PLAY_SOFT_BAND)에서 바깥쪽으로 가고 있으면 미리 중앙 쪽으로 돌아선다
 	var band := OceanWorld.PLAY_SOFT_BAND * (0.5 + 0.5 * fmod(_phase, 1.0))
 	if (position.x <= r.position.x + band and _dir < 0.0) or (position.x >= r.end.x - band and _dir > 0.0):
@@ -243,15 +244,15 @@ func set_targeted(on: bool) -> void:
 
 ## 조준 링: 생물 전체를 감싸는 은은한 점선 원이 천천히 돌며 깜빡인다.
 func _draw() -> void:
-	if forest and creature_type == "floating" and not captured:
-		# 나비 몸 → 이슬방울을 잇는 반짝이는 거미줄 실
+	if _thread and not captured:
+		# 나비·부엉이 몸 → 이슬방울을 잇는 반짝이는 거미줄 실
 		var ta := _visual.position + Vector2(0, 8)
 		var tb := _visual.position + _orb_home + Vector2(0, -24)
 		draw_line(ta.round(), tb.round(), Color(1, 1, 1, 0.7), 1.0)
 	if not _targeted:
 		return
 	var center := _visual.position + (_orb_home + _body_center) * 0.5
-	var radius := (_body_center.y - _orb_home.y) * 0.5 + 34.0
+	var radius := absf(_body_center.y - _orb_home.y) * 0.5 + 34.0
 	var a := 0.35 + 0.25 * sin(_t * 5.0)
 	var col := Color(1.0, 0.95, 0.55, a)
 	var n := 20
