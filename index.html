@@ -110,11 +110,58 @@ body {
 		</div>
 
 		<script>
-// ── 캐시 버스팅 (tools/deploy_web.sh 가 0661b095 를 빌드 해시로 바꾼다) ──
+// ── 캐시 버스팅 (tools/deploy_web.sh 가 702f8d2e 를 빌드 해시로 바꾼다) ──
 // 온라인이면 시작 전에 version.json 을 서버에서 직접 확인하고, 빌드가 바뀌었으면
 // 모든 Cache Storage·Service Worker 를 지운 뒤 새 버전으로 다시 연다.
-const LH_BUILD = '0661b095';
+const LH_BUILD = '702f8d2e';
 const LH_DEV = LH_BUILD.indexOf('__') === 0; // 로컬 /ipad 빌드(치환 전)는 검사 생략
+
+// ── 페이지를 떠날 때 소리 끄기 ──
+// 홈 화면 앱(iPad)에서 새로고침(새 버전 확인·[새 버전 받기])하면 이전 페이지의 오디오가 살아남아
+// 새 페이지의 BGM 과 겹쳐 들렸다. 이 페이지가 만든 AudioContext 를 모두 기억해 두었다가 떠날 때 닫는다.
+const lhAudioContexts = [];
+['AudioContext', 'webkitAudioContext'].forEach((name) => {
+	const Base = window[name];
+	if (typeof Base !== 'function') {
+		return;
+	}
+	window[name] = class extends Base {
+		constructor(...args) {
+			super(...args);
+			lhAudioContexts.push(this);
+		}
+	};
+});
+
+function lhSilence() {
+	lhAudioContexts.forEach((ctx) => {
+		try {
+			if (ctx.state !== 'closed') {
+				ctx.close();
+			}
+		} catch (err) { /* 무시 */ }
+	});
+	try {
+		if (window.speechSynthesis) {
+			speechSynthesis.cancel();
+		}
+	} catch (err) { /* 무시 */ }
+}
+
+// 페이지가 내려갈 때(새로고침·이동·앱 종료) 소리를 끈다. bfcache 로 되살아나면 소리가 죽어 있으니 새로 연다.
+window.addEventListener('pagehide', lhSilence);
+window.addEventListener('pageshow', (e) => {
+	if (e.persisted) {
+		location.reload();
+	}
+});
+
+// 캐시·SW 를 비우고, 소리를 끈 뒤 새로 연다 ([새 버전 받기] 버튼과 자동 업데이트가 같이 쓴다)
+async function lhForceReload(build) {
+	lhSilence();
+	await lhPurgeAll();
+	location.replace(location.pathname + '?v=' + (build || Date.now()));
+}
 
 // ── BGM 한 곡만 보장 ──
 // 홈 화면 앱(iPad)은 첫 터치 전에도 소리가 나서, 실행 때 시작한 BGM 위에 같은/다른 BGM 이 겹쳐 들리는 일이 있었다.
@@ -154,7 +201,8 @@ const LH_DEV = LH_BUILD.indexOf('__') === 0; // 로컬 /ipad 빌드(치환 전)�
 			return undefined; // 두 번 멈춰도 엔진이 죽지 않게 (구형 WebKit 은 InvalidStateError)
 		}
 	};
-	window.lhBgmStats = () => ({ playing: live.size, starts: starts, killed: killed });
+	window.lhBgmStats = () => ({ playing: live.size, starts: starts, killed: killed,
+		contexts: lhAudioContexts.filter((c) => c.state !== 'closed').length });
 }());
 
 async function lhPurgeAll() {
@@ -203,8 +251,7 @@ async function lhReloadIfStale() {
 	}
 	sessionStorage.setItem(key, '1');
 	console.log('[LH] new build', build, '(running', LH_BUILD + ') → purge & reload');
-	await lhPurgeAll();
-	location.replace(location.pathname + '?v=' + build);
+	await lhForceReload(build);
 	return true;
 }
 
@@ -238,9 +285,9 @@ document.addEventListener('visibilitychange', () => {
 	}
 });
 		</script>
-		<script src="index.js?v=0661b095"></script>
+		<script src="index.js?v=702f8d2e"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.wasm":39514754,"index-0661b095.pck":2059040},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"mainPack":"index-0661b095.pck"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.wasm":39514754,"index-702f8d2e.pck":2059056},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"mainPack":"index-702f8d2e.pck"};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 

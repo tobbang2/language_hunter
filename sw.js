@@ -1,12 +1,12 @@
 // 〈바닷속 한글 탐험〉 Service Worker — Network-First
-// tools/deploy_web.sh 가 0661b095 를 빌드 해시로 바꿔 build/web/sw.js 로 복사한다.
+// tools/deploy_web.sh 가 702f8d2e 를 빌드 해시로 바꿔 build/web/sw.js 로 복사한다.
 // 온라인이면 항상 서버에서 먼저 받아 오고(HTTP 캐시도 재검증), 오프라인일 때만 캐시를 쓴다.
 // 빌드가 바뀌면 activate 에서 이전 빌드의 캐시(예전 Godot 캐시 포함)를 모두 지운다.
-const BUILD = '0661b095';
+const BUILD = '702f8d2e';
 const CACHE = 'lh-' + BUILD;
 
 // 설치 직후 오프라인이 되어도 열리도록 핵심 파일을 미리 저장 (방금 받은 파일이라 대부분 304 재검증)
-const PRECACHE = ['index.html', 'index.js', 'index.wasm', 'index-0661b095.pck', 'index.png', 'index.icon.png',
+const PRECACHE = ['index.html', 'index.js', 'index.wasm', 'index-702f8d2e.pck', 'index.png', 'index.icon.png',
 	'index.audio.worklet.js', 'index.audio.position.worklet.js'];
 
 self.addEventListener('install', (event) => {
