@@ -15,7 +15,7 @@ const TRACKS := {
 	"bgm_forest": "res://audio/bgm/bgm_forest.wav",
 }
 const GROUP := &"bgm_player"         # = GameSettings.BGM_GROUP (효과음 버스로 옮기지 않는다)
-const HEADROOM_DB := -8.0            # 슬라이더 100% 일 때도 발음을 가리지 않게
+const HEADROOM_DB := -15.0           # 기본 BGM 음량 약 -15 dB — 단어 학습 발음을 가리지 않게
 const DUCK_LEVEL := 0.25
 const DUCK_IN := 0.15
 const DUCK_OUT := 0.3
