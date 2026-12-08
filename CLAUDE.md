@@ -26,4 +26,5 @@
 ## Audio & Workflow Rules
 - **Pronunciation:** Check `res://audio/ko/<text>.ogg|.mp3` (or `/en/`) first; fallback to `DisplayServer.tts_speak()`.
 - **Git & Verification:** Check/commit pending git changes first; verify edits via Godot MCP debug run; commit on completion.
+- **Web deploy:** `tools/deploy_web.sh "msg"` (export → hashed `index-<hash>.pck` + `version.json` + network-first `web/sw.js` → `build/gh-pages` worktree commit/push). Preset uses `html/custom_html_shell=res://web/shell.html` (startup gate: server build ≠ `LH_BUILD` → purge caches/SWs → reload).
 - **Token Efficiency:** Read only target scripts; keep edits concise; do not touch deferred Forest theme unless asked.

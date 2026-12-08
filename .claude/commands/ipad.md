@@ -42,7 +42,7 @@ dedicated_server=false
 custom_features=""
 export_filter="all_resources"
 include_filter=""
-exclude_filter="build/*"
+exclude_filter="build/*, web/*, tools/*"
 export_path="build/web/index.html"
 script_export_mode=2
 
@@ -55,7 +55,7 @@ variant/thread_support=false
 vram_texture_compression/for_desktop=true
 vram_texture_compression/for_mobile=false
 html/export_icon=true
-html/custom_html_shell=""
+html/custom_html_shell="res://web/shell.html"
 html/head_include="<meta name=\"apple-mobile-web-app-capable\" content=\"yes\">"
 html/canvas_resize_policy=2
 html/focus_canvas_on_start=true
