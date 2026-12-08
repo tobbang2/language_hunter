@@ -16,7 +16,19 @@ const CHAR_PAL := {
 	"otter": [Color("8a5a3c"), Color("5e3a22"), Color("e9cba7"), Color("d98f7a")],
 	"koala": [Color("9aa3ad"), Color("6e7781"), Color("dfe4ea"), Color("f2c5d0")],
 	"bear": [Color("a0652f"), Color("6b4423"), Color("e0b883"), Color("e89a8a")],
+	# 아기 동물 친구 (도감 보상)
+	"baby_fox": [Color("f07a2a"), Color("b8521a"), Color("fff6ea"), Color("ffb3a0")],
+	"baby_tiger": [Color("f7a531"), Color("c46f17"), Color("fff3dc"), Color("ffb0a0")],
+	"baby_lion": [Color("f2bf5e"), Color("b9822e"), Color("fff0cc"), Color("ffb0a0")],
+	"baby_quokka": [Color("b07a4f"), Color("7d5233"), Color("e8c9a0"), Color("f4a0a0")],
+	"baby_penguin": [Color("2a3550"), Color("161d30"), Color("ffffff"), Color("ffb3c6")],
+	"baby_panda": [Color("f6f6f2"), Color("2b2b33"), Color("ffffff"), Color("ffb3c6")],
 }
+const C_STRIPE := Color("5a3216")      # 아기 호랑이 줄무늬
+const C_MANE := Color("9c5a22")        # 아기 사자 갈기
+const C_MANE_LIGHT := Color("c27a34")
+const C_BEAK := Color("ffc83d")        # 아기 펭귄 부리
+const C_BEAK_DARK := Color("d99a1a")
 
 # 다이버 공용 팔레트 (털 색은 CHAR_PAL)
 const C_OUTLINE := Color("10203a")
@@ -41,7 +53,7 @@ const C_GLINT := Color(1.0, 1.0, 1.0, 0.85)
 
 # ───────────────────────── 다이버 텍스처 (64x64, 5종 캐릭터) ─────────────────────────
 
-## 오른쪽을 보고 수평으로 헤엄치는 64x64 동물 다이버. char_id: cat/rabbit/otter/koala/bear, tank_count: 1 또는 2.
+## 오른쪽을 보고 수평으로 헤엄치는 64x64 동물 다이버. char_id: SaveManager.CHARACTERS (기본 5종 + 아기 동물 6종), tank_count: 1 또는 2.
 ## gear = false (숲 모드): 산소통·헬멧 목 링·유리 헬멧을 빼고 오리발 대신 작은 장화 — 귀와 머리 코스튬이 그대로 드러난다.
 func create_diver_texture(char_id: String, tank_count: int, gear: bool = true) -> ImageTexture:
 	var pal: Array = CHAR_PAL.get(char_id, CHAR_PAL["cat"])
@@ -102,6 +114,21 @@ func _create_upright_explorer(img: Image, char_id: String, pal: Array) -> ImageT
 		_disc(img, 36, 50, 2, pal[2])                    # 동그란 꼬리
 	elif char_id == "otter":
 		_rect(img, 31, 52, 6, 3, dark)
+	elif char_id == "baby_fox":                          # 복슬 꼬리 + 하얀 꼬리 끝
+		_rect(img, 32, 44, 6, 9, fur)
+		_rect(img, 30, 40, 6, 6, fur)
+		_rect(img, 29, 37, 5, 4, pal[2])
+	elif char_id == "baby_tiger":                        # 줄무늬 꼬리
+		for i in 9:
+			_rect(img, 33 - int(i * 0.5), 50 - i, 2, 2, C_STRIPE if i % 3 == 1 else fur)
+	elif char_id == "baby_lion":                         # 가는 꼬리 + 갈기색 꼬리술
+		for i in 7:
+			_rect(img, 34 - int(i * 0.5), 51 - i, 2, 2, fur)
+		_disc(img, 30, 43, 2, C_MANE)
+	elif char_id == "baby_quokka" or char_id == "baby_penguin":
+		_rect(img, 33, 51, 5, 3, dark)                   # 짧은 꼬리
+	elif char_id == "baby_panda":
+		_disc(img, 36, 50, 2, fur)
 	for lx in [39, 47]:                                  # 다리 + 장화
 		_rect(img, lx, 52, 5, 6, C_SUIT_DARK)
 		_rect(img, lx - 1, 58, 7, 5, C_BOOT)
@@ -169,6 +196,35 @@ func _draw_face(img: Image, char_id: String, pal: Array) -> void:
 			for ex in [c.x - 7, c.x + 7]:
 				_disc(img, ex, c.y - 8, 3, fur)
 				_disc(img, ex, c.y - 8, 1, inner)
+		"baby_fox":                          # 크고 뾰족한 여우 귀 — 끝은 y=c.y-13 (헬멧·모자 챙 안쪽) 이라 모자에 깔끔히 덮인다
+			for i in 6:
+				_rect(img, c.x - 10 + i, c.y - 13 + i, 6 - i, 1, fur)
+				_rect(img, c.x + 5, c.y - 13 + i, 6 - i, 1, fur)
+			for i in 3:
+				_rect(img, c.x - 8 + i, c.y - 10 + i, 3 - i, 1, inner)
+				_rect(img, c.x + 6, c.y - 10 + i, 3 - i, 1, inner)
+			_px(img, c.x - 10, c.y - 13, dark)
+			_px(img, c.x + 10, c.y - 13, dark)
+		"baby_tiger":                        # 동글 귀 + 귀 안 크림색
+			for ex in [c.x - 7, c.x + 7]:
+				_disc(img, ex, c.y - 8, 3, fur)
+				_disc(img, ex, c.y - 8, 1, light)
+		"baby_lion":                         # 몽실몽실 갈기: 머리 뒤 동그란 송이 (반지름 13 → 헬멧 안, 모자 챙 아래)
+			_disc(img, c.x, c.y, 12, C_MANE)
+			for k in 10:
+				var a := TAU * k / 10.0
+				_disc(img, c.x + roundi(cos(a) * 11.0), c.y + roundi(sin(a) * 10.5), 2, C_MANE if k % 2 else C_MANE_LIGHT)
+			for ex in [c.x - 7, c.x + 7]:      # 갈기 위로 살짝 보이는 둥근 귀
+				_disc(img, ex, c.y - 8, 2, fur)
+		"baby_quokka":                       # 작고 둥근 귀
+			for ex in [c.x - 7, c.x + 7]:
+				_disc(img, ex, c.y - 8, 2, fur)
+				_px(img, ex, c.y - 8, inner)
+		"baby_panda":                        # 까만 동그란 귀
+			for ex in [c.x - 7, c.x + 7]:
+				_disc(img, ex, c.y - 8, 3, dark)
+		"baby_penguin":                      # 귀 없음
+			pass
 		_:                                   # 고양이: 뾰족한 세모 귀
 			for i in 5:
 				_rect(img, c.x - 9 + i, c.y - 12 + i, 5 - i, 1, fur)
@@ -176,25 +232,50 @@ func _draw_face(img: Image, char_id: String, pal: Array) -> void:
 			_px(img, c.x - 8, c.y - 10, inner)
 			_px(img, c.x + 6, c.y - 10, inner)
 	_disc(img, c.x, c.y, HEAD_R, fur)
+	if char_id == "baby_quokka":                         # 통통한 볼 (얼굴 아래쪽을 옆으로 넓힌다)
+		_disc(img, c.x - 6, c.y + 4, 5, fur)
+		_disc(img, c.x + 6, c.y + 4, 5, fur)
+	if char_id == "baby_penguin":                        # 하트 모양 하얀 얼굴
+		_disc(img, c.x - 3, c.y + 1, 5, light)
+		_disc(img, c.x + 4, c.y + 1, 5, light)
+		_rect(img, c.x - 5, c.y + 3, 11, 4, light)
+	elif char_id == "baby_panda":                        # 동그란 눈 주변 까만 무늬
+		for e: Vector2i in [EYE_L, EYE_R]:
+			_disc(img, e.x + 1, e.y + 1, 3, dark)
 	# 주둥이 (수달은 넓게)
 	if char_id == "otter":
 		_rect(img, c.x - 6, c.y + 1, 13, 6, light)
+	elif char_id == "baby_penguin":
+		pass
 	else:
 		_rect(img, c.x - 4, c.y + 2, 9, 4, light)
 		_rect(img, c.x - 3, c.y + 6, 7, 1, light)
-	# 눈 (2x3 + 반짝임)
+	# 눈 (2x3 + 반짝임). 판다는 까만 무늬 위라 반짝임을 하나 더.
 	for e: Vector2i in [EYE_L, EYE_R]:
 		_rect(img, e.x, e.y, 2, 3, C_EYE)
 		_px(img, e.x, e.y, Color.WHITE)
+		if char_id == "baby_panda":
+			_px(img, e.x + 1, e.y + 1, Color.WHITE)
 	# 코·입
 	if char_id == "koala":
 		_rect(img, c.x - 1, c.y, 3, 4, Color("2b2b33"))
-	elif char_id == "otter" or char_id == "bear":
+	elif char_id in ["otter", "bear", "baby_panda", "baby_lion", "baby_quokka"]:
 		_rect(img, c.x - 1, c.y + 2, 3, 2, Color("2b2b33"))
+	elif char_id == "baby_fox":
+		_rect(img, c.x - 1, c.y + 2, 3, 1, Color("2b2b33"))
+	elif char_id == "baby_penguin":                      # 작은 노란 부리
+		_rect(img, c.x - 2, c.y + 2, 5, 2, C_BEAK)
+		_rect(img, c.x - 1, c.y + 4, 3, 1, C_BEAK_DARK)
 	else:
 		_rect(img, c.x, c.y + 2, 1, 1, inner)
-	_px(img, c.x - 1, c.y + 4, dark)
-	_px(img, c.x + 1, c.y + 4, dark)
+	if char_id == "baby_quokka":                         # 활짝 웃는 입
+		_rect(img, c.x - 2, c.y + 5, 5, 1, dark)
+		_px(img, c.x - 3, c.y + 4, dark)
+		_px(img, c.x + 3, c.y + 4, dark)
+		_rect(img, c.x - 1, c.y + 6, 3, 1, Color("e86a7a"))
+	elif char_id != "baby_penguin":
+		_px(img, c.x - 1, c.y + 4, dark)
+		_px(img, c.x + 1, c.y + 4, dark)
 	# 볼
 	_rect(img, c.x - 8, c.y + 2, 2, 1, inner)
 	_rect(img, c.x + 7, c.y + 2, 2, 1, inner)
@@ -212,6 +293,18 @@ func _draw_face(img: Image, char_id: String, pal: Array) -> void:
 				_rect(img, c.x + 9, wy, 4, 1, Color(1, 1, 1, 0.7))
 		"rabbit":                            # 앞니
 			_rect(img, c.x, c.y + 5, 1, 2, Color.WHITE)
+		"baby_tiger":                        # 이마 王 줄무늬 + 볼 줄무늬
+			for sx in [c.x - 3, c.x, c.x + 3]:
+				_rect(img, sx, c.y - 10, 1, 3 if sx == c.x else 2, C_STRIPE)
+			_rect(img, c.x - 2, c.y - 6, 5, 1, C_STRIPE)
+			for sy in [c.y - 2, c.y + 1]:
+				_rect(img, c.x - 10, sy, 3, 1, C_STRIPE)
+				_rect(img, c.x + 8, sy, 3, 1, C_STRIPE)
+		"baby_fox":                          # 하얀 볼털 (양옆으로 삐죽)
+			for side: int in [-1, 1]:
+				var bx := c.x + side * 8
+				_rect(img, bx - 1, c.y + 2, 3, 3, light)
+				_px(img, bx + side * 2, c.y + 3, light)
 
 
 # ───────────────────────── 글자 생물 ─────────────────────────

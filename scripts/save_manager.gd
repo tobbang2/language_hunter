@@ -105,7 +105,13 @@ const DEFAULT_TOOLS := {
 }
 ## 장비 id → 다이버가 쓰는 도구 종류 (발사/휘두르기 연출 키)
 const TOOL_KIND := {"harpoon": "harpoon", "net": "net", "forest_bow": "bow", "forest_net": "bugnet"}
-const CHARACTERS := ["cat", "rabbit", "otter", "koala", "bear"]
+const CHARACTERS := ["cat", "rabbit", "otter", "koala", "bear",
+	"baby_fox", "baby_tiger", "baby_lion", "baby_quokka", "baby_penguin", "baby_panda"]
+## 처음부터 함께하는 기본 친구 (항상 해금)
+const BASE_CHARACTERS := ["cat", "rabbit", "otter", "koala", "bear"]
+## 아기 동물 친구: 스티커 도감 완성 단어 수 → 순차 해금
+const FRIEND_UNLOCK_WORDS := {"baby_fox": 2, "baby_tiger": 4, "baby_lion": 6,
+	"baby_quokka": 8, "baby_penguin": 10, "baby_panda": 12}
 const DEFAULT_EQUIPPED := {"hat": "none", "face": "none", "outfit": "none", "back": "none"}
 
 signal pearls_changed(total: int)
@@ -117,6 +123,8 @@ signal character_changed(char_id: String)
 signal learning_lang_changed(lang: String)
 ## 테마 세트가 새로 완성됨 (보너스 진주는 이미 지급된 뒤)
 signal sets_completed(set_ids: Array[String])
+## 아기 동물 친구가 새로 해금됨 (도감 단어 수 달성)
+signal friends_unlocked(char_ids: Array[String])
 
 var save_path := DEFAULT_PATH
 var total_pearls := 0
@@ -127,7 +135,8 @@ var forest_shoes_level := 1
 var unlocked_words: Array[String] = []        # 완성한 단어 (WordDatabase 에 있는 것만)
 var equipped_sea: Dictionary = DEFAULT_EQUIPPED.duplicate()       # 바다 테마 착용: 부위 → 아이템 id ("none" = 비움)
 var equipped_forest: Dictionary = DEFAULT_EQUIPPED.duplicate()    # 숲 테마 착용 (바다와 완전히 분리)
-var selected_character := "cat"               # CHARACTERS 중 하나
+var selected_character := "cat"               # CHARACTERS 중 하나 (해금된 친구만)
+var unlocked_friends: Array[String] = []      # 해금된 아기 동물 친구 (축하 팝업은 해금될 때 한 번만)
 var upgrade_levels: Dictionary = DEFAULT_UPGRADES.duplicate()
 var unlocked_costumes: Array[String] = ["none"]
 var completed_sets: Array[String] = []        # 보너스를 받은 테마 세트
@@ -244,6 +253,7 @@ func unlock_word(word: String) -> bool:
 	unlocked_words.append(word)
 	save_data()
 	words_changed.emit(unlocked_words)
+	check_friend_unlocks()
 	return true
 
 
@@ -455,8 +465,56 @@ func set_learning_lang(lang: String) -> void:
 	learning_lang_changed.emit(learning_lang)
 
 
+# ───────────────────────── 친구 해금 ─────────────────────────
+
+## 기본 5종은 항상, 아기 동물은 해금된 뒤에만 true
+func is_character_unlocked(char_id: String) -> bool:
+	return BASE_CHARACTERS.has(char_id) or unlocked_friends.has(char_id)
+
+
+## 해금에 필요한 도감 단어 수 (기본 친구 = 0)
+static func friend_required_words(char_id: String) -> int:
+	return int(FRIEND_UNLOCK_WORDS.get(char_id, 0))
+
+
+## 지금 도감 단어 수로 새로 조건을 채운 아기 동물을 해금하고 friends_unlocked 를 알린다.
+func check_friend_unlocks() -> Array[String]:
+	var done: Array[String] = []
+	for id: String in CHARACTERS:
+		if FRIEND_UNLOCK_WORDS.has(id) and not unlocked_friends.has(id) \
+				and unlocked_words.size() >= friend_required_words(id):
+			unlocked_friends.append(id)
+			done.append(id)
+	if not done.is_empty():
+		save_data()
+		friends_unlocked.emit(done)
+	return done
+
+
+## (설정 · 테스트) 아기 동물 6종을 모두 해금한다. 새로 열린 친구는 축하 팝업도 뜬다.
+func debug_unlock_all_friends() -> void:
+	var done: Array[String] = []
+	for id: String in FRIEND_UNLOCK_WORDS:
+		if not unlocked_friends.has(id):
+			unlocked_friends.append(id)
+			done.append(id)
+	save_data()
+	character_changed.emit(selected_character)
+	if not done.is_empty():
+		friends_unlocked.emit(done)
+
+
+## (설정 · 테스트) 아기 동물 6종을 다시 잠근다 (도감 단어는 그대로 — 다음 단어 완성 때 조건대로 다시 열린다).
+func debug_reset_friends() -> void:
+	unlocked_friends.clear()
+	if not is_character_unlocked(selected_character):
+		selected_character = "cat"
+	save_data()
+	character_changed.emit(selected_character)
+
+
 func select_character(char_id: String) -> bool:
-	if not CHARACTERS.has(char_id):
+	if not CHARACTERS.has(char_id) or not is_character_unlocked(char_id):
 		return false
 	selected_character = char_id
 	save_data()
@@ -478,6 +536,7 @@ func save_data() -> bool:
 		"equipped_sea": equipped_sea,
 		"equipped_forest": equipped_forest,
 		"selected_character": selected_character,
+		"unlocked_friends": unlocked_friends,
 		"upgrade_levels": upgrade_levels,
 		"unlocked_costumes": unlocked_costumes,
 		"completed_sets": completed_sets,
@@ -571,8 +630,14 @@ func load_data() -> void:
 			var dst := equipped_forest if key == "forest" else equipped_sea
 			if str(dst[slot]) == "none":
 				dst[slot] = id
+	unlocked_friends.clear()
+	var fr: Variant = d.get("unlocked_friends", [])
+	if fr is Array:
+		for c: Variant in fr:
+			if c is String and FRIEND_UNLOCK_WORDS.has(c) and not unlocked_friends.has(c):
+				unlocked_friends.append(c)
 	selected_character = str(d.get("selected_character", "cat"))
-	if not CHARACTERS.has(selected_character):
+	if not CHARACTERS.has(selected_character) or not is_character_unlocked(selected_character):
 		selected_character = "cat"
 	upgrade_levels = DEFAULT_UPGRADES.duplicate()
 	var up: Variant = d.get("upgrade_levels", {})

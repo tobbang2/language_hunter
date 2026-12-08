@@ -1846,12 +1846,12 @@ func set_camp_mode(on: bool) -> void:
 	queue_redraw()
 
 
-## 캠프에 나와 있는 동물 친구들 = 지금 탐험하는 친구를 뺀 나머지 (최대 4)
+## 캠프에 나와 있는 동물 친구들 = 지금 탐험하는 친구를 뺀 해금된 친구 (최대 4)
 func _pal_ids() -> Array[String]:
 	var me := str(_save.selected_character) if _save else "cat"
 	var out: Array[String] = []
 	for id: String in SAVE_SCRIPT.CHARACTERS:
-		if id != me:
+		if id != me and (_save == null or _save.is_character_unlocked(id)):
 			out.append(id)
 	return out.slice(0, 4)
 

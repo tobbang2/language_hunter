@@ -70,6 +70,9 @@ const DEX_CARD := Vector2(124, 100)
 # 상점
 const EQUIP_CARD := Vector2(160, 112)
 const COSTUME_CARD := Vector2(104, 132)
+const FRIEND_CARD := Vector2(76, 106)      # [친구] 탭 4열 카드 (11종이 한 화면에 3줄)
+const FRIEND_COLS := 4
+const FRIEND_PREVIEW_H := 58
 const CARD_PREVIEW_H := 66                 # 카드 위쪽 캐릭터 미리보기 칸 (이름·버튼은 그 아래에만)
 const CARD_NAME_Y := 68
 const CARD_BTN_Y := 102
@@ -117,6 +120,14 @@ const UI_TEXT := {
 	"cat.3": ["의상", "Outfits"], "cat.4": ["장식", "Extras"], "cat.5": ["장비", "Gear"],
 	"char.cat": ["고양이", "Cat"], "char.rabbit": ["토끼", "Bunny"], "char.otter": ["수달", "Otter"],
 	"char.koala": ["코알라", "Koala"], "char.bear": ["곰", "Bear"],
+	"char.baby_fox": ["아기 여우", "Baby Fox"], "char.baby_tiger": ["아기 호랑이", "Baby Tiger"],
+	"char.baby_lion": ["아기 사자", "Baby Lion"], "char.baby_quokka": ["아기 쿼카", "Baby Quokka"],
+	"char.baby_penguin": ["아기 펭귄", "Baby Penguin"], "char.baby_panda": ["아기 판다", "Baby Panda"],
+	"friend.pick": ["고르기", "Pick"], "friend.on": ["함께해요", "Buddy!"], "friend.progress": ["도감 %d / %d", "Stickers %d/%d"],
+	"friend.new": ["새로운 아기 동물 친구가\n찾아왔어요!", "A new baby animal friend\nhas come to play!"],
+	"friend.with": ["함께하기", "Play Together"], "friend.ok": ["좋아요!", "Yay!"],
+	"test.title": ["테스트", "Testing"], "test.unlock": ["친구 전체 해금", "Unlock all friends"],
+	"test.reset": ["친구 잠금 초기화", "Re-lock friends"], "test.do": ["실행", "Run"],
 	"equip.harpoon": ["버블 작살", "Bubble Harpoon"], "equip.net": ["무지개 뜰채", "Rainbow Net"],
 	"equip.fins": ["터보 오리발", "Turbo Flippers"],
 	"tool.harpoon": ["버블 작살", "Harpoon"], "tool.net": ["무지개 뜰채", "Net"],
@@ -286,7 +297,10 @@ var _title_label: Label
 var _mannequin: Button
 var _stage: Control                       # 옷장 미리보기 배경 (테마 연동)
 var _mq_flash := 0.0
-var _shop_chars := {}                   # char_id → {card, btn}
+var _shop_chars := {}                   # char_id → {card, name, status, preview}
+var _friend_popup: Control              # 아기 동물 친구 해금 축하 팝업
+var _friend_queue: Array[String] = []   # 탐험 중 해금된 친구는 캠프로 돌아와서 차례로 축하
+var _friend_popup_id := ""
 var _set_badges := {}                   # set_id → {ctrl, label}
 var _word_panel: Button                 # 상단 단어 조립 패널 (터치 → 힌트 다시 듣기)
 var _progress_label: Label
@@ -362,6 +376,8 @@ func _ready() -> void:
 		_save.costume_changed.connect(func(_e: Dictionary, _u: Array[String]) -> void: _refresh_shop())
 		_save.character_changed.connect(func(_c: String) -> void: _refresh_shop())
 		_save.sets_completed.connect(_on_sets_completed)
+		_save.friends_unlocked.connect(_on_friends_unlocked)
+		_save.words_changed.connect(func(_w: Array[String]) -> void: _refresh_shop())   # 친구 카드 도감 진행도
 	_refresh_pearl_label()
 	_refresh_dex()
 	_refresh_shop()
@@ -369,11 +385,14 @@ func _ready() -> void:
 	_raise_tool_ui()                          # 도구 버튼·메뉴는 그보다 더 위 (입력 순서 = 그림 순서)
 	if _save:
 		_save.check_and_award_sets.call_deferred()   # 예전 세이브로 이미 모은 세트가 있으면 지금 축하
+		_save.check_friend_unlocks.call_deferred()   # 예전 세이브로 이미 도감을 모았으면 아기 동물도 지금 축하
 	_set_diving_ui(false)
 
 
 func _process(delta: float) -> void:
 	_time += delta
+	if _friend_popup and _friend_popup.visible:
+		(_friend_popup.get_node("FriendPanel/Stage") as Control).queue_redraw()
 	_update_sound_bar(delta)
 	if _debug_panel and _debug_panel.visible:
 		_update_debug_overlay()
@@ -914,7 +933,51 @@ func _build_settings_popup() -> void:
 		_settings_widgets["@" + str(sec.id)] = {"type": "section", "label": head}
 		for key in keys:
 			list.add_child(_build_setting_row(key))
+	_build_settings_test_section(list)
 	_refresh_settings()
+
+
+## 설정 맨 아래 [테스트]: 아기 동물 친구 6종 전체 해금 / 잠금 초기화 (도감 단어·코스튬은 건드리지 않는다)
+func _build_settings_test_section(list: VBoxContainer) -> void:
+	var head := _make_label("", FONT_S + 3, Color("fff3d6"), C_WOOD_EDGE, 3)
+	head.custom_minimum_size = Vector2(list.custom_minimum_size.x, 26)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	head.set_meta("section_title", UI_TEXT["test.title"])
+	var head_bg := Control.new()
+	head_bg.custom_minimum_size = head.custom_minimum_size
+	head_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head_bg.draw.connect(func() -> void: _px(head_bg, 0, 0, int(head_bg.size.x), 26, C_WOOD_GRAIN))
+	head.position = Vector2(10, 0)
+	head_bg.add_child(head)
+	list.add_child(head_bg)
+	_settings_widgets["@test"] = {"type": "section", "label": head}
+	for key: String in ["test.unlock", "test.reset"]:
+		var row := HBoxContainer.new()
+		row.name = "Setting_" + key
+		row.custom_minimum_size = Vector2(0, SETTINGS_ROW_H)
+		row.mouse_filter = Control.MOUSE_FILTER_PASS
+		row.add_theme_constant_override("separation", 6)
+		var name_lb := _make_label("", FONT_S + 1, C_TEXT_DARK, Color(1, 1, 1, 0), 0)
+		name_lb.custom_minimum_size = Vector2(SETTINGS_NAME_W, SETTINGS_ROW_H)
+		name_lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		row.add_child(name_lb)
+		var b := _shop_button(Vector2.ZERO, Vector2(110, 32))
+		b.custom_minimum_size = Vector2(110, 32)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.pressed.connect(func() -> void:
+			if _save == null:
+				return
+			if key == "test.unlock":
+				_close_settings()
+				_save.debug_unlock_all_friends()             # 새로 열린 친구는 축하 팝업이 차례로 뜬다
+			else:
+				_save.debug_reset_friends()
+				_friend_queue.clear()
+				_sfx_pop.play()
+			_refresh_shop())
+		row.add_child(b)
+		list.add_child(row)
+		_settings_widgets[key] = {"type": "test", "name": name_lb, "button": b}
 
 
 ## 설정 한 줄: [이름 | 컨트롤]. 컨트롤은 스키마 type 으로 _build_setting_<type>() 을 불러 만든다.
@@ -999,6 +1062,10 @@ func _refresh_settings() -> void:
 		var w: Dictionary = _settings_widgets[key]
 		if w.type == "section":
 			(w.label as Label).text = _settings_text((w.label as Label).get_meta("section_title"))
+			continue
+		if w.type == "test":
+			(w.name as Label).text = tr_ui(key)
+			_set_shop_button(w.button, tr_ui("test.do"), "green" if key == "test.unlock" else "gray", false)
 			continue
 		(w.name as Label).text = _settings_text(GameSettings.SCHEMA[key].label)
 		var m := "_refresh_setting_" + str(w.type)
@@ -2302,24 +2369,36 @@ func _build_shop_page(page: Control) -> void:
 	_shop_scroll.add_child(box)
 	for i in SHOP_CAT_COUNT:
 		var grid := GridContainer.new()
-		grid.columns = 2 if i == SHOP_CAT_COUNT - 1 else 3
+		grid.columns = 2 if i == SHOP_CAT_COUNT - 1 else (FRIEND_COLS if i == 0 else 3)
 		grid.add_theme_constant_override("h_separation", 6)
 		grid.add_theme_constant_override("v_separation", 6)
 		box.add_child(grid)
 		_cat_grids.append(grid)
-	# [친구]
+	# [친구] 4열 그리드: 카드 전체가 하나의 큰 버튼 (스크롤 드래그는 통과)
 	for ch: String in SAVE_SCRIPT.CHARACTERS:
-		var card := _shop_card(COSTUME_CARD)
+		var card := _make_button(FRIEND_CARD)
+		card.name = "Friend_" + ch
+		card.custom_minimum_size = FRIEND_CARD
+		card.mouse_filter = Control.MOUSE_FILTER_PASS
 		card.draw.connect(_draw_char_card.bind(card, ch))
-		var pv := _card_preview(card)
+		card.pressed.connect(_on_char_pressed.bind(ch))
+		var pv := Control.new()
+		pv.name = "Preview"
+		pv.size = Vector2(FRIEND_CARD.x, FRIEND_PREVIEW_H)
+		pv.clip_contents = true
+		pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pv.draw.connect(_draw_char_preview.bind(pv, ch))
-		card.add_child(_loc(_shop_label("", FONT_S, C_TEXT_DARK,
-				Vector2(0, CARD_NAME_Y), Vector2(COSTUME_CARD.x, 18), HORIZONTAL_ALIGNMENT_CENTER), "char." + ch))
-		var btn := _shop_button(Vector2(8, CARD_BTN_Y), Vector2(88, 24))
-		btn.pressed.connect(_on_char_pressed.bind(ch))
-		card.add_child(btn)
+		card.add_child(pv)
+		var name_lb := _shop_label("", FONT_S, C_TEXT_DARK, Vector2(2, FRIEND_PREVIEW_H),
+				Vector2(FRIEND_CARD.x - 4, 20), HORIZONTAL_ALIGNMENT_CENTER)
+		card.add_child(name_lb)
+		var status := _shop_label("", FONT_S - 1, Color.WHITE, Vector2(5, FRIEND_PREVIEW_H + 22),
+				Vector2(FRIEND_CARD.x - 10, 20), HORIZONTAL_ALIGNMENT_CENTER)
+		status.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
+		status.add_theme_constant_override("outline_size", 3)
+		card.add_child(status)
 		_cat_grids[0].add_child(card)
-		_shop_chars[ch] = {"card": card, "btn": btn, "preview": pv}
+		_shop_chars[ch] = {"card": card, "name": name_lb, "status": status, "preview": pv}
 	# [머리] [얼굴] [의상]
 	for id: String in SAVE_SCRIPT.COSTUME_ORDER:
 		var slot: String = SAVE_SCRIPT.slot_of(id)
@@ -2545,28 +2624,188 @@ func _draw_set_badge(badge: Control, set_id: String) -> void:
 	_px(badge, 8, 8, 8, 8, star)
 
 
+func _char_unlocked(ch: String) -> bool:
+	return _save == null or bool(_save.is_character_unlocked(ch))
+
+
+## 친구 카드: 고른 친구 = 금테 + 하늘색, 잠긴 친구 = 어두운 바탕. 아래쪽에 상태 알약(고르기/함께해요/도감 진행도).
 func _draw_char_card(card: Control, ch: String) -> void:
-	var w := int(COSTUME_CARD.x)
-	var h := int(COSTUME_CARD.y)
+	var w := int(FRIEND_CARD.x)
+	var h := int(FRIEND_CARD.y)
 	var on := _current_char() == ch
+	var open := _char_unlocked(ch)
 	if on:
 		_px(card, -3, -3, w + 6, h + 6, C_GOLD)
 	_px(card, 0, 0, w, h, C_WOOD_EDGE)
-	_px(card, 1, 1, w - 2, h - 2, Color("d6f2ff") if on else C_CARD)
+	_px(card, 1, 1, w - 2, h - 2, Color("d6f2ff") if on else (C_CARD if open else Color("b9a58a")))
 	_px(card, 1, h - 4, w - 2, 3, C_CARD_SHADE)
+	var pill: Color = C_GOLD if on else (C_BTN_BLUE if open else Color("8a6a4a"))
+	var py := FRIEND_PREVIEW_H + 22
+	if (card as Button).get_draw_mode() == BaseButton.DRAW_PRESSED:
+		pill = pill.darkened(0.2)
+	_px(card, 4, py, w - 8, 20, C_WOOD_EDGE)
+	_px(card, 5, py + 1, w - 10, 18, pill)
+	_px(card, 5, py + 1, w - 10, 2, pill.lightened(0.3))
 
 
+## 미리보기: 해금 = 지금 테마 자세(바다 수영 / 숲 직립), 잠김 = 까만 실루엣 + 자물쇠
 func _draw_char_preview(pv: Control, ch: String) -> void:
 	var layers: Array[Texture2D] = [_body_tex(ch, 1)]
-	_draw_fitted(pv, Rect2(Vector2(0, 2), pv.size - Vector2(0, 2)), layers, 1.0)
+	var open := _char_unlocked(ch)
+	var area := Rect2(Vector2(0, 2), pv.size - Vector2(0, 2))
+	_draw_fitted(pv, area, layers, 1.0, Color.WHITE if open else Color(0.16, 0.13, 0.2, 0.85))
+	if not open:
+		_draw_lock(pv, Vector2i(int(pv.size.x * 0.5), int(pv.size.y * 0.5) + 4))
+
+
+## 픽셀 자물쇠 (중심 c, 약 16x18)
+func _draw_lock(ci: CanvasItem, c: Vector2i) -> void:
+	var gold := Color("ffd23f")
+	_px(ci, c.x - 5, c.y - 10, 10, 3, C_WOOD_EDGE)           # 고리
+	_px(ci, c.x - 6, c.y - 8, 3, 6, C_WOOD_EDGE)
+	_px(ci, c.x + 3, c.y - 8, 3, 6, C_WOOD_EDGE)
+	_px(ci, c.x - 4, c.y - 9, 8, 1, Color("c9ced8"))
+	_px(ci, c.x - 5, c.y - 8, 1, 6, Color("c9ced8"))
+	_px(ci, c.x + 4, c.y - 8, 1, 6, Color("c9ced8"))
+	_px(ci, c.x - 8, c.y - 3, 16, 12, C_WOOD_EDGE)           # 몸통
+	_px(ci, c.x - 7, c.y - 2, 14, 10, gold)
+	_px(ci, c.x - 7, c.y - 2, 14, 2, Color("fff3a8"))
+	_px(ci, c.x - 1, c.y + 1, 2, 4, C_WOOD_EDGE)             # 열쇠 구멍
 
 
 func _on_char_pressed(ch: String) -> void:
-	if _save == null or _current_char() == ch:
+	if _save == null:
+		return
+	if not _char_unlocked(ch):
+		_sfx_no.play()                                     # 아직 잠김: 도리도리 + 진행도 강조
+		var card: Control = _shop_chars[ch].card
+		var x0 := card.position.x
+		var tw := create_tween()
+		for dx in [-4.0, 4.0, -2.0, 2.0, 0.0]:
+			tw.tween_property(card, "position:x", x0 + dx, 0.04)
+		return
+	if _current_char() == ch:
 		return
 	_save.select_character(ch)                              # 보트 위 다이버도 바로 바뀐다
 	_sfx_pop.play()
 	_pop(_shop_chars[ch].card)
+
+
+## 친구 카드 이름·상태 문구 (언어 전환·해금·선택이 바뀔 때)
+func _refresh_friend_cards() -> void:
+	var words := (_save.unlocked_words as Array).size() if _save else 0
+	for ch: String in _shop_chars:
+		var e: Dictionary = _shop_chars[ch]
+		var name_lb: Label = e.name
+		name_lb.text = tr_ui("char." + ch)
+		_fit_font(name_lb, FONT_S, 9, FRIEND_CARD.x - 6)
+		var st: Label = e.status
+		if not _char_unlocked(ch):
+			st.text = tr_ui("friend.progress") % [mini(words, SAVE_SCRIPT.friend_required_words(ch)),
+					SAVE_SCRIPT.friend_required_words(ch)]
+		else:
+			st.text = tr_ui("friend.on") if _current_char() == ch else tr_ui("friend.pick")
+		_fit_font(st, FONT_S - 1, 9, FRIEND_CARD.x - 12)
+		(e.card as Control).queue_redraw()
+		(e.preview as Control).queue_redraw()
+
+
+# ───────────────────────── 아기 동물 친구 해금 축하 팝업 ─────────────────────────
+
+## SaveManager.friends_unlocked: 캠프에 있으면 바로, 탐험 중이면 돌아와서 한 명씩 축하한다.
+func _on_friends_unlocked(ids: Array[String]) -> void:
+	for id in ids:
+		if not _friend_queue.has(id):
+			_friend_queue.append(id)
+	_refresh_shop()
+	_show_next_friend_popup()
+
+
+func _show_next_friend_popup() -> void:
+	if _diving_ui or _friend_queue.is_empty() or (_friend_popup and _friend_popup.visible):
+		return
+	if _friend_popup == null:
+		_build_friend_popup()
+	_friend_popup_id = _friend_queue.pop_front()
+	var panel: Control = _friend_popup.get_node("FriendPanel")
+	(panel.get_node("Title") as Label).text = tr_ui("friend.new")
+	(panel.get_node("Name") as Label).text = tr_ui("char." + _friend_popup_id)
+	_set_shop_button(panel.get_node("With"), tr_ui("friend.with"), "green", false)
+	_set_shop_button(panel.get_node("Ok"), tr_ui("friend.ok"), "blue", false)
+	(panel.get_node("Stage") as Control).queue_redraw()
+	_friend_popup.visible = true
+	_root.move_child(_friend_popup, -1)
+	panel.position = ((_friend_popup.size - panel.size) * 0.5).round()
+	panel.pivot_offset = panel.size * 0.5
+	panel.scale = Vector2(0.5, 0.5)
+	create_tween().tween_property(panel, "scale", Vector2.ONE, 0.35) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_sfx_fanfare.play()
+
+
+func _build_friend_popup() -> void:
+	var sh := Control.new()
+	sh.name = "FriendPopup"
+	sh.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sh.mouse_filter = Control.MOUSE_FILTER_STOP
+	sh.visible = false
+	sh.draw.connect(func() -> void: sh.draw_rect(Rect2(Vector2.ZERO, sh.size), Color(0.02, 0.05, 0.12, 0.6)))
+	_root.add_child(sh)
+	_friend_popup = sh
+	var psz := Vector2(380, 292)
+	var panel := Control.new()
+	panel.name = "FriendPanel"
+	panel.size = psz
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.draw.connect(func() -> void:
+		_draw_wood_panel(panel, Rect2i(0, 0, int(psz.x), int(psz.y)))
+		_px(panel, 12, 64, int(psz.x) - 24, 164, Color(0.95, 0.88, 0.72, 0.96)))
+	sh.add_child(panel)
+	sh.resized.connect(func() -> void: panel.position = ((sh.size - panel.size) * 0.5).round())
+	var title := _make_label("", FONT_L - 4, Color("fff3d6"), C_WOOD_EDGE, 5)
+	title.name = "Title"
+	title.position = Vector2(8, 6)
+	title.size = Vector2(psz.x - 16, 56)
+	panel.add_child(title)
+	var stage := Control.new()                               # 반짝이는 무대 + 2배 크기 친구
+	stage.name = "Stage"
+	stage.position = Vector2(12, 64)
+	stage.size = Vector2(psz.x - 24, 136)
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.draw.connect(func() -> void:
+		var cx := stage.size.x * 0.5
+		for k in 8:                                          # 햇살
+			var a := TAU * k / 8.0 + _time * 0.6
+			stage.draw_line(Vector2(cx, 68), Vector2(cx, 68) + Vector2(cos(a), sin(a)) * 70.0, Color(1, 0.9, 0.4, 0.35), 6.0)
+		if _friend_popup_id != "":
+			_draw_fitted(stage, Rect2(Vector2(cx - 64, 4), Vector2(128, 128)), [_body_tex(_friend_popup_id, 1)] as Array[Texture2D], 2.0))
+	panel.add_child(stage)
+	var nm := _make_label("", FONT_L, C_TEXT_DARK, Color(1, 1, 1, 0.7), 3)
+	nm.name = "Name"
+	nm.position = Vector2(12, 196)
+	nm.size = Vector2(psz.x - 24, 30)
+	panel.add_child(nm)
+	var with := _shop_button(Vector2(24, 238), Vector2(160, 40))
+	with.name = "With"
+	with.mouse_filter = Control.MOUSE_FILTER_STOP
+	with.pressed.connect(func() -> void:
+		if _save:
+			_save.select_character(_friend_popup_id)
+		_close_friend_popup())
+	panel.add_child(with)
+	var ok := _shop_button(Vector2(psz.x - 184, 238), Vector2(160, 40))
+	ok.name = "Ok"
+	ok.mouse_filter = Control.MOUSE_FILTER_STOP
+	ok.pressed.connect(_close_friend_popup)
+	panel.add_child(ok)
+
+
+func _close_friend_popup() -> void:
+	_sfx_pop.play()
+	_friend_popup.visible = false
+	_friend_popup_id = ""
+	_refresh_shop()
+	_show_next_friend_popup.call_deferred()
 
 
 ## 테마 세트 완성: 팡파르 + 축하 배너 (보너스 진주는 SaveManager 가 이미 지급)
@@ -2731,7 +2970,7 @@ func _layers_used_rect(layers: Array[Texture2D]) -> Rect2:
 ## 바다(수평 자세): 기존처럼 max_scale 배로 칸 위쪽 가운데에.
 ## 숲(수직 자세): 실제 픽셀 영역 기준으로 머리 장식~발끝이 칸 안에 다 들어가도록 스케일을 낮추고(최대 max_scale),
 ## 가로 가운데 + 발끝을 칸 바닥에 맞추는 전용 오프셋을 쓴다.
-func _draw_fitted(ci: CanvasItem, area: Rect2, layers: Array[Texture2D], max_scale: float) -> void:
+func _draw_fitted(ci: CanvasItem, area: Rect2, layers: Array[Texture2D], max_scale: float, tint: Color = Color.WHITE) -> void:
 	if layers.is_empty():
 		return
 	var s := max_scale
@@ -2744,7 +2983,7 @@ func _draw_fitted(ci: CanvasItem, area: Rect2, layers: Array[Texture2D], max_sca
 		pos = Vector2(roundf(area.position.x + area.size.x * 0.5 - u.get_center().x * s),
 				roundf(area.end.y - 1.0 - u.end.y * s))
 	for t in layers:
-		ci.draw_texture_rect(t, Rect2(pos, Vector2(64, 64) * s), false)
+		ci.draw_texture_rect(t, Rect2(pos, Vector2(64, 64) * s), false, tint)
 
 
 func _refresh_shop() -> void:
@@ -2786,11 +3025,7 @@ func _refresh_shop() -> void:
 			var cur: String = _save.currency_theme_of(id)          # 바다 코스튬 = 진주, 숲 코스튬 = 도토리
 			_set_shop_button(btn, _price_text(price, cur), "green" if int(_save.get_currency(cur)) >= price else "gray", true, cur)
 		(c.card as Control).queue_redraw()
-	for ch: String in _shop_chars:
-		var on := _current_char() == ch
-		_set_shop_button(_shop_chars[ch].btn, tr_ui("btn.buddy_on") if on else tr_ui("btn.buddy"), "gold" if on else "blue", false)
-		(_shop_chars[ch].card as Control).queue_redraw()
-		(_shop_chars[ch].preview as Control).queue_redraw()
+	_refresh_friend_cards()
 	for set_id: String in _set_badges:
 		var items: Array = SAVE_SCRIPT.THEME_SETS[set_id].items
 		var done := (_save.completed_sets as Array).has(set_id)
@@ -3269,6 +3504,7 @@ func _set_diving_ui(on: bool) -> void:
 	if not on and OceanWorld.current_theme.theme_id != camp_id:
 		_apply_theme(_theme_for(camp_id))                     # 캠프 거점: 마지막으로 고른 테마 (보트 / 캠핑 텐트)
 	if not on:
+		_show_next_friend_popup.call_deferred()             # 탐험 중 해금된 아기 동물 친구 축하
 		_word_panel.visible = false
 		_finish_btn.visible = false
 		_banner.visible = false
