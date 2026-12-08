@@ -82,6 +82,7 @@ func play_bgm(track_name: String) -> void:
 ## 지금 곡이 정해져 있는데 멈춰 있으면 다시 튼다 (웹 오디오 잠금이 풀린 첫 터치에서 HUD 가 부른다).
 func resume() -> void:
 	if _current != "" and _player.stream != null and not _player.playing:
+		_player.stop()                        # 웹: playing 이 false 여도 소리는 나고 있을 수 있다 → 겹치지 않게 먼저 멈춤
 		_start()
 
 
@@ -174,6 +175,7 @@ func _start() -> void:
 	if _fade_tween:
 		_fade_tween.kill()
 	_fade = 0.03
+	_player.stop()                            # 같은 플레이어의 이전 재생이 남지 않게
 	_player.play()
 	_fade_tween = create_tween()
 	_fade_tween.tween_property(self, "_fade", 1.0, FADE_IN)

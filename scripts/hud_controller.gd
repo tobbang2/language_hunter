@@ -917,11 +917,12 @@ func _build_settings_test_section(list: VBoxContainer) -> void:
 	for key: String in ["test.unlock", "test.reset", "test.update"]:
 		var row := HBoxContainer.new()
 		row.name = "Setting_" + key
-		row.custom_minimum_size = Vector2(0, SETTINGS_ROW_H)
+		var row_h := SETTINGS_ROW_H + (28 if key == "test.update" else 0)   # 빌드·BGM 상태 두 줄 더
+		row.custom_minimum_size = Vector2(0, row_h)
 		row.mouse_filter = Control.MOUSE_FILTER_PASS
 		row.add_theme_constant_override("separation", 6)
 		var name_lb := _make_label("", FONT_S + 1, C_TEXT_DARK, Color(1, 1, 1, 0), 0)
-		name_lb.custom_minimum_size = Vector2(SETTINGS_NAME_W, SETTINGS_ROW_H)
+		name_lb.custom_minimum_size = Vector2(SETTINGS_NAME_W, row_h)
 		name_lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		row.add_child(name_lb)
 		var b := _shop_button(Vector2.ZERO, Vector2(110, 32))
@@ -955,6 +956,15 @@ func _web_build_id() -> String:
 	var b: Variant = JavaScriptBridge.eval("typeof LH_BUILD !== 'undefined' ? LH_BUILD : ''", true)
 	var id := str(b) if b != null else ""
 	return "dev" if id == "" or id.begins_with("__") else id
+
+
+## 웹 BGM 소스 상태 (web/shell.html 의 lhBgmStats): "bgm 재생 1 · 시작 3 · 정리 1"
+func _web_bgm_stats() -> String:
+	if not OS.has_feature("web"):
+		return ""
+	var r: Variant = JavaScriptBridge.eval("""(function () { if (!window.lhBgmStats) return ''; const s = lhBgmStats();
+		return 'bgm ' + s.playing + ' / start ' + s.starts + ' / fix ' + s.killed; })()""", true)
+	return str(r) if r != null else ""
 
 
 ## [새 버전 받기]: 캐시·서비스 워커를 모두 지우고 서버에서 새로 불러온다 (홈 화면 앱이 옛 버전에 멈췄을 때)
@@ -1050,6 +1060,8 @@ func _refresh_settings() -> void:
 			continue
 		if w.type == "test":
 			(w.name as Label).text = tr_ui(key) + ("\nbuild " + _web_build_id() if key == "test.update" else "")
+			if key == "test.update" and _web_bgm_stats() != "":
+				(w.name as Label).text += "\n" + _web_bgm_stats()
 			_set_shop_button(w.button, tr_ui("test.do"), "gray" if key == "test.reset" else "green", false)
 			continue
 		(w.name as Label).text = _settings_text(GameSettings.SCHEMA[key].label)
