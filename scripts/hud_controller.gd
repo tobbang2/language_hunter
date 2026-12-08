@@ -674,17 +674,26 @@ func _fade_in_bgm() -> void:
 	_bgm_fade.tween_property(_bgm, "volume_db", target, 0.4)
 
 
-## 웹(아이패드 사파리 등): 첫 터치/클릭에서 오디오 컨텍스트가 깨어날 때 한 번만 처리한다.
-## 이미 재생 중이면 그대로 두고, 멈춰 있을 때만 지금 곡을 다시 튼다 (중복 트리거 잠금).
+## 웹(아이패드 사파리 등): 첫 터치/클릭/키에서 오디오를 깨운다 (한 번만). _input 은 GUI 보다 먼저 불리므로
+## 설정 버튼 같은 UI 가 그 터치를 소비해도 여기서 먼저 처리된다.
+## Master 음소거·0 dB 를 다시 맞추고, BGM 이 멈춰 있으면 다시 틀고, 사파리 TTS 엔진도 이 터치 안에서 깨운다.
 func _input(event: InputEvent) -> void:
 	_debug_input_event(event)
 	if _audio_unlocked:
 		return
-	if not ((event is InputEventScreenTouch or event is InputEventMouseButton) and event.is_pressed()):
+	var pressed := (event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventKey) \
+		and event.is_pressed()
+	if not pressed:
 		return
 	_audio_unlocked = true
-	if OS.has_feature("web") and _bgm and _current_bgm_id != "" and not _bgm.playing:
+	AudioServer.set_bus_volume_db(0, 0.0)
+	AudioServer.set_bus_mute(0, _is_muted())
+	if not OS.has_feature("web"):
+		return
+	if _bgm and _current_bgm_id != "" and not _bgm.playing:
 		_play_bgm(_current_bgm_id, true)
+	if _diver:
+		_diver.prime_tts()
 
 
 ## 종료할 때 반복 재생 중인 BGM 을 멈춰 오디오 서버가 붙잡고 있지 않게 한다 (종료 시 누수 경고 방지)
@@ -1688,6 +1697,12 @@ func _on_word_panel_pressed() -> void:
 		return
 	if _time - _panel_forward_t < 0.4:
 		return                                             # 이 터치는 단어판 아래 생물 조준으로 넘겼다
+	var word: String = _world.current_round.word
+	if str(_world.current_round.get("lang", "ko")) == "en":
+		_diver.speak_syllable(WordDatabase.english_for(word), "en")
+	else:
+		_diver.speak_syllable(word, "ko")
+	_hint_flash = 0.5
 
 
 ## 단어판(상단) 바로 아래로 날아든 글자 생물(숲 나비 등)은 단어판에 가려 터치가 안 먹던 문제:
@@ -1708,12 +1723,6 @@ func _on_word_panel_gui_input(ev: InputEvent) -> void:
 	_panel_forward_t = _time
 	DebugInput.trace("word panel tap forwarded to creature '%s' under panel" % c.syllable)
 	_diver.set_target_creature(c)
-	var word: String = _world.current_round.word
-	if str(_world.current_round.get("lang", "ko")) == "en":
-		_diver.speak_syllable(WordDatabase.english_for(word), "en")
-	else:
-		_diver.speak_syllable(word, "ko")
-	_hint_flash = 0.5
 
 
 ## 글자가 index 칸에 안착: 그 칸 글자가 뿅 커졌다 돌아온다.

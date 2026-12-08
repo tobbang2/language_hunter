@@ -959,7 +959,8 @@ func prime_tts() -> void:
 		return
 	if _ko_voice == "":
 		_ko_voice = _find_korean_voice()
-	DisplayServer.tts_speak("", _ko_voice, 0)
+	if _ko_voice != "":
+		DisplayServer.tts_speak(" ", _ko_voice, 0)   # 빈 문자열은 웹에서 무시되므로 공백 한 칸 (볼륨 0)
 
 
 ## 단어 완성 팡파르 "띠리링~"

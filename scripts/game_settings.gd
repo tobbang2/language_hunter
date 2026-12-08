@@ -31,9 +31,9 @@ const SCHEMA := {
 		"option_labels": [["보통", "Some"], ["많음", "Many"], ["매우 많음", "Lots!"]]},
 	"muted": {"section": "sound", "type": "toggle", "default": false,
 		"label": ["전체 음소거", "Mute all"]},
-	"bgm_volume": {"section": "sound", "type": "slider", "default": 0.5,
+	"bgm_volume": {"section": "sound", "type": "slider", "default": 0.8,
 		"label": ["배경음악", "Music"]},
-	"sfx_volume": {"section": "sound", "type": "slider", "default": 0.8,
+	"sfx_volume": {"section": "sound", "type": "slider", "default": 1.0,
 		"label": ["효과음", "Sound FX"]},
 	"voice_volume": {"section": "sound", "type": "slider", "default": 1.0,
 		"label": ["단어 발음", "Word voice"]},
@@ -41,6 +41,9 @@ const SCHEMA := {
 		"label": ["가만히 있으면 힌트 기포", "Hint bubbles when idle"]},
 }
 const ORDER := ["difficulty", "letter_density", "muted", "bgm_volume", "sfx_volume", "voice_volume", "hint_bubbles"]
+
+## 저장된 볼륨이 이보다 낮으면(예전 단위 버그로 0 이 저장된 경우 등) 켤 때 기본값으로 되돌린다
+const MIN_SANE_VOLUME := 0.05
 
 var _values := {}
 var _cfg := ConfigFile.new()
@@ -57,10 +60,11 @@ func _ready() -> void:
 			_values[key] = _coerce(key, _cfg.get_value(str(SCHEMA[key].section), key, SCHEMA[key].default))
 	else:
 		_migrate_from_save()
+	var repaired := _repair_volumes()
 	_ensure_buses()
 	_apply_bus_volumes()
 	get_tree().node_added.connect(_route_audio)
-	if not had_file:
+	if not had_file or repaired:
 		save()
 
 
@@ -133,6 +137,18 @@ func _migrate_from_save() -> void:
 		_values["muted"] = bool(sm.is_muted)
 
 
+## 비정상적으로 낮은(≈0) 볼륨이 저장돼 있으면 기본값으로 보정 → 고쳤으면 true
+func _repair_volumes() -> bool:
+	var fixed := false
+	for key: String in ["bgm_volume", "sfx_volume", "voice_volume"]:
+		if float(_values[key]) < MIN_SANE_VOLUME:
+			_values[key] = SCHEMA[key].default
+			fixed = true
+	return fixed
+
+
+## 버스는 default_bus_layout.tres 에 미리 정의한다. 웹(샘플 재생)에서 실행 중 add_bus() 를 하면
+## Master 출력이 브라우저 스피커(destination)에서 끊겨 게임 전체가 무음이 되므로, 아래는 비상용일 뿐이다.
 func _ensure_buses() -> void:
 	for bus_name: String in [SFX_BUS, VOICE_BUS]:
 		if AudioServer.get_bus_index(bus_name) < 0:
@@ -143,7 +159,8 @@ func _ensure_buses() -> void:
 
 
 func _apply_bus_volumes() -> void:
-	AudioServer.set_bus_mute(AudioServer.get_bus_index("Master"), bool(get_value("muted")))
+	AudioServer.set_bus_volume_db(0, 0.0)                     # Master 는 항상 0 dB (음소거는 mute 로만)
+	AudioServer.set_bus_mute(0, bool(get_value("muted")))
 	for pair in [[SFX_BUS, "sfx_volume"], [VOICE_BUS, "voice_volume"]]:
 		var idx := AudioServer.get_bus_index(pair[0])
 		if idx < 0:
