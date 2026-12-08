@@ -3,7 +3,7 @@
 
 scripts/word_database.gd 에서 한/영 단어, 정답 음절, 게임이 만들 수 있는 모든 방해 음절
 (ocean_world.make_similar_round → WordDatabase.generate_similar_distractors 의 모음·초성 변형),
-A~Z 를 중복 없이 뽑아 voice_items.json 을 쓰고, voice-helper.template.html 에 넣어
+A~Z 를 중복 없이 뽑아 voice_items.json 을 쓰고, voice-helper.html.in 에 넣어
 voice-helper.html 을 만든다. 이미 audio/<lang>/<file>.ogg 가 있는 항목은 뺀다 (--all 이면 전부).
 
     python3 tools/voice/build_voice_helper.py [--all]
@@ -82,7 +82,7 @@ def main() -> None:
     (HERE / "voice_items.json").write_text(json.dumps(items, ensure_ascii=False, indent=0), encoding="utf-8")
     if "--all" not in sys.argv:
         items = [i for i in items if not (ROOT / "audio" / i["lang"] / (i["file"] + ".ogg")).exists()]
-    tpl = (HERE / "voice-helper.template.html").read_text(encoding="utf-8")
+    tpl = (HERE / "voice-helper.html.in").read_text(encoding="utf-8")
     out = tpl.replace("/*ITEMS*/[]", json.dumps(items, ensure_ascii=False))
     (HERE / "voice-helper.html").write_text(out, encoding="utf-8")
     print("항목 %d개 · %d자 → tools/voice/voice-helper.html" % (len(items), sum(len(i["text"]) for i in items)))
