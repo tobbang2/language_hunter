@@ -40,6 +40,8 @@ var _max_t := 0.0
 var _duck_tween: Tween
 var _fade_tween: Tween
 var _voice_players: Array[AudioStreamPlayer] = []
+var _hidden := false                 # 앱이 백그라운드(웹 visibility hidden / 모바일 일시정지)면 BGM 을 틀지 않는다
+var _js_visibility_cb: JavaScriptObject   # 웹 셸이 부르는 콜백 (참조를 들고 있어야 살아 있다)
 
 
 func _ready() -> void:
@@ -53,6 +55,45 @@ func _ready() -> void:
 		if key == "bgm_volume" or key == "muted":
 			_apply_volume())
 	# TTS 끝 신호 콜백은 VoiceManager 가 갖는다 (이벤트당 콜백이 하나뿐) — 여기선 _process 에서 상태를 본다.
+	if OS.has_feature("web"):
+		# web/shell.html 이 visibilitychange 때 window.lhGodotVisibility(hidden) 을 부른다.
+		_js_visibility_cb = JavaScriptBridge.create_callback(func(args: Array) -> void:
+			set_app_hidden(bool(args[0]) if args.size() > 0 else false))
+		var win := JavaScriptBridge.get_interface("window")
+		if win:
+			win.lhGodotVisibility = _js_visibility_cb
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED:
+			set_app_hidden(true)
+		NOTIFICATION_APPLICATION_RESUMED:
+			set_app_hidden(false)
+
+
+## 앱이 백그라운드로 가면(true) BGM·발음을 완전히 멈추고, 돌아오면(false) 지금 곡을 처음부터 페이드인으로 다시 튼다.
+## 곡 선택(_current)은 남겨 두므로 돌아왔을 때 같은 화면의 곡이 나온다.
+func set_app_hidden(h: bool) -> void:
+	if h == _hidden:
+		return
+	_hidden = h
+	if h:
+		if _fade_tween:
+			_fade_tween.kill()
+			_fade_tween = null
+		_player.stop()
+		var vm := get_node_or_null(^"/root/VoiceManager")
+		if vm:
+			vm.clear()
+		if _tts_available():
+			DisplayServer.tts_stop()
+	elif _current != "" and _player.stream != null:
+		_start()
+
+
+func is_app_hidden() -> bool:
+	return _hidden
 
 
 ## 곡 이름("bgm_ocean" 또는 "ocean")으로 재생. 이미 그 곡이 재생 중이면 아무것도 하지 않는다.
@@ -171,6 +212,9 @@ func _tween_duck(to: float, time: float) -> void:
 
 func _start() -> void:
 	if DisplayServer.get_name() == "headless":     # 소리 장치 없음
+		return
+	if _hidden:                                    # 백그라운드에선 틀지 않는다 (돌아올 때 set_app_hidden 이 튼다)
+		_player.stop()
 		return
 	if _fade_tween:
 		_fade_tween.kill()
