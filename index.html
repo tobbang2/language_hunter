@@ -110,10 +110,10 @@ body {
 		</div>
 
 		<script>
-// ── 캐시 버스팅 (tools/deploy_web.sh 가 ae210417 를 빌드 해시로 바꾼다) ──
+// ── 캐시 버스팅 (tools/deploy_web.sh 가 3ce2c02d 를 빌드 해시로 바꾼다) ──
 // 온라인이면 시작 전에 version.json 을 서버에서 직접 확인하고, 빌드가 바뀌었으면
 // 모든 Cache Storage·Service Worker 를 지운 뒤 새 버전으로 다시 연다.
-const LH_BUILD = 'ae210417';
+const LH_BUILD = '3ce2c02d';
 const LH_DEV = LH_BUILD.indexOf('__') === 0; // 로컬 /ipad 빌드(치환 전)는 검사 생략
 
 // ── 페이지를 떠날 때 소리 끄기 ──
@@ -276,18 +276,74 @@ function lhRegisterServiceWorker() {
 // 홈 화면 앱은 종료되지 않고 백그라운드에서 다시 열리는 경우가 많다:
 // 10분 이상 숨겨져 있다가 돌아오면 새 빌드를 확인한다.
 let lhHiddenAt = 0;
+
+// ── 백그라운드로 가면 소리 완전 정지 ──
+// 홈 화면 앱은 홈으로 나가거나 다른 앱으로 넘어가도 pagehide 없이 visibilitychange 만 오고,
+// 웹 오디오가 계속 재생되어 다른 앱 위로 BGM 이 들렸다. 숨겨지면 모든 AudioContext 를 suspend(닫지 않음)하고
+// TTS 를 취소하며, Godot(BgmManager) 에 알려 BGM 플레이어도 멈춘다. 돌아오면 다시 켜 보고,
+// 사파리가 터치 없이 못 켜게 하면 다음 터치에서 켠다.
+let lhAudioPausedByHide = false;
+
+function lhNotifyGodot(hidden) {
+	try {
+		if (typeof window.lhGodotVisibility === 'function') {
+			window.lhGodotVisibility(hidden);
+		}
+	} catch (err) { /* 엔진이 아직 준비 전 */ }
+}
+
+function lhPauseAudio() {
+	lhAudioPausedByHide = true;
+	lhNotifyGodot(true);
+	lhAudioContexts.forEach((ctx) => {
+		try {
+			if (ctx.state === 'running') {
+				ctx.suspend();
+			}
+		} catch (err) { /* 무시 */ }
+	});
+	try {
+		if (window.speechSynthesis) {
+			speechSynthesis.cancel();
+		}
+	} catch (err) { /* 무시 */ }
+}
+
+function lhResumeAudio() {
+	lhAudioContexts.forEach((ctx) => {
+		try {
+			if (ctx.state === 'suspended') {
+				ctx.resume().catch(() => {});
+			}
+		} catch (err) { /* 무시 */ }
+	});
+}
+
+function lhResumeOnGesture() {
+	if (lhAudioPausedByHide && document.visibilityState === 'visible') {
+		lhAudioPausedByHide = false;
+		lhResumeAudio();
+	}
+}
+['touchend', 'pointerup', 'keydown'].forEach((t) => window.addEventListener(t, lhResumeOnGesture, true));
+
 document.addEventListener('visibilitychange', () => {
 	if (document.visibilityState === 'hidden') {
 		lhHiddenAt = Date.now();
-	} else if (lhHiddenAt && Date.now() - lhHiddenAt > 10 * 60 * 1000) {
+		lhPauseAudio();
+		return;
+	}
+	lhResumeAudio();
+	lhNotifyGodot(false);
+	if (lhHiddenAt && Date.now() - lhHiddenAt > 10 * 60 * 1000) {
 		lhHiddenAt = 0;
 		lhReloadIfStale();
 	}
 });
 		</script>
-		<script src="index.js?v=ae210417"></script>
+		<script src="index.js?v=3ce2c02d"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.wasm":39514754,"index-ae210417.pck":18888480},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"mainPack":"index-ae210417.pck"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.wasm":39514754,"index-3ce2c02d.pck":18889472},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"mainPack":"index-3ce2c02d.pck"};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
