@@ -51,6 +51,7 @@ var jelly_palette: Array[Color] = [
 const CELEBRATE_TIME := 1.5     # 단어 완성 축하 연출 시간(초) — 그 뒤 다음 단어 또는 완주
 const COMPLETE_VOICE_MAX := 7.0 # 단어 완성 발음(차임·단어·뜻)을 기다리는 최대 시간
 const COURSE_REWARD := {1: 2, 3: 5}   # 완주 기본 진주 (싱글 1단어 2개 / 더블 3단어 5개)
+const REVIEW_GAP := 2          # 틀린 단어는 다른 단어가 이만큼 나온 뒤에 다시 낸다 (세 단어 중 하나꼴)
 const NEW_WORD_BONUS := 1       # 이번 탐험에서 처음 완성한(도감에 없던) 단어마다 +1
 # 더블 코스 탐험 유도: n번째 단어는 이 깊이 쪽으로 스폰 방향을 기울인다 (여울·산호 → 다시마·난파선 → 해구)
 # 활성 영역 높이에 대한 비율로 잡아, 맵 크기가 달라져도 "얕은 곳 → 중간 → 깊은 곳" 순서를 지킨다
@@ -155,6 +156,7 @@ var course_pearls := 0             # 이번 탐험에서 얻은 진주 (단어�
 var course_done := false
 var last_earned := 0               # 마지막 복귀 때 정산한 재화 (HUD 안내용)
 var _used_words: Array[String] = []
+var _round_wrong := 0              # 이번 단어에서 잘못 잡은 횟수 (0 이면 복습 졸업)
 var last_word_was_new := false     # 방금 완성한 단어가 처음 얻은 단어인지 (HUD 안내용)
 var _new_words := 0                # 이번 탐험에서 새로 도감에 등록한 단어 수
 # 장식 중층 생물 (터치 판정 없음 — _draw 로만 그린다) {kind, tex, pos, base_y, dir, speed, phase}
@@ -406,7 +408,7 @@ func _on_dive_started() -> void:
 
 
 ## 같은 난이도에서 이번 탐험에 아직 안 나온 단어를 뽑아 center 둘레에 스폰한다.
-## 도감에 없는(안 배운) 단어가 남아 있으면 그중에서 먼저 뽑는다.
+## 틀렸던 단어가 있으면 REVIEW_GAP 단어마다 하나씩 복습으로 내고, 그 밖에는 도감에 없는(안 배운) 단어를 먼저 뽑는다.
 func _start_next_word(center: Vector2) -> void:
 	var pool: Array[Dictionary] = []
 	var all := WordDatabase.get_spawn_words(course_tier, current_theme.word_theme_tag, course_lang)
@@ -415,15 +417,26 @@ func _start_next_word(center: Vector2) -> void:
 			pool.append(w)
 	if pool.is_empty():
 		pool = all                                   # 다 썼으면 다시 처음부터
+	_round_wrong = 0
 	if _save:
-		var fresh := pool.filter(func(w: Dictionary) -> bool: return not _save.is_unlocked(w.word))
-		if not fresh.is_empty():
-			pool = fresh
+		pool = _learning_pool(pool)
 	var entry: Dictionary = pool[_spawn_rng.randi() % pool.size()]
 	_used_words.append(entry.word)
 	spawn_word_creatures(make_similar_round(entry, course_tier, course_lang, letter_density), center,
 			_guide_dir(words_done, center))
 	round_started.emit(current_round, words_done + 1, course_goal)
+
+
+## 출제 후보를 학습 기록으로 좁힌다. 복습 차례 = 틀렸던 단어 / 그 밖 = 복습 대상을 뺀 안 배운 단어 → 배운 단어.
+func _learning_pool(pool: Array[Dictionary]) -> Array[Dictionary]:
+	var due := pool.filter(func(w: Dictionary) -> bool: return _save.needs_review(w.word, course_lang))
+	var rest := pool.filter(func(w: Dictionary) -> bool: return not _save.needs_review(w.word, course_lang))
+	if not due.is_empty() and (rest.is_empty() or int(_save.words_since_review) >= REVIEW_GAP):
+		_save.words_since_review = 0
+		return due
+	_save.words_since_review += 1                    # 다음 저장 때 함께 기록된다
+	var fresh := rest.filter(func(w: Dictionary) -> bool: return not _save.is_unlocked(w.word))
+	return rest if fresh.is_empty() else fresh
 
 
 ## 더블(3단어) 코스: word_index 번째 단어를 GUIDE_DEPTHS 쪽(위/아래)으로 유도할 방향. 유도 없음 = ZERO.
@@ -548,6 +561,9 @@ func _on_tool_hit(c: LetterCreature, _tool: String) -> void:
 		if not slot_filled.has(false):
 			_on_word_completed()
 	else:
+		if _save and slot_filled.has(false):
+			_round_wrong += 1
+			_save.record_word_wrong(current_round.word, current_round.get("lang", "ko"))
 		_diver.play_wrong_feedback(c.syllable)
 		c.play_wrong_pop(_diver)
 		wrong_captured.emit(c.syllable, expected_syllable())
@@ -560,6 +576,8 @@ func _on_word_completed() -> void:
 	DebugInput.trace("word completed '%s' (%d/%d)" % [current_round.get("display", word), words_done + 1, course_goal])
 	var lang: String = current_round.get("lang", "ko")
 	last_word_was_new = false
+	if _save:
+		_save.record_word_done(word, lang, _round_wrong == 0)
 	if _save and _save.unlock_word(word):           # 도감 등록 + 즉시 저장 (새 단어면 true)
 		_new_words += 1
 		last_word_was_new = true

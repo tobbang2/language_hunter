@@ -158,6 +158,9 @@ var forest_net_level := 1                     # 숲 장비 레벨 1~3 (바다 up
 var forest_bow_level := 1
 var forest_shoes_level := 1
 var unlocked_words: Array[String] = []        # 완성한 단어 (WordDatabase 에 있는 것만)
+## 학습 기록 (한글·영어 따로): {"ko": {단어 id: {"done": 완성 횟수, "wrong": 오답 횟수, "review": 다시 낼 단어인가}}, "en": {...}}
+var word_stats: Dictionary = {"ko": {}, "en": {}}
+var words_since_review := 0                   # 마지막 복습 뒤에 나온 단어 수 (복습 간격)
 var equipped_sea: Dictionary = DEFAULT_EQUIPPED.duplicate()       # 바다 테마 착용: 부위 → 아이템 id ("none" = 비움)
 var equipped_forest: Dictionary = DEFAULT_EQUIPPED.duplicate()    # 숲 테마 착용 (바다와 완전히 분리)
 var selected_character := "cat"               # CHARACTERS 중 하나 (해금된 친구만)
@@ -282,6 +285,35 @@ func unlock_word(word: String) -> bool:
 	words_changed.emit(unlocked_words)
 	check_friend_unlocks()
 	return true
+
+
+## 단어의 학습 기록 (없으면 0 회). 읽기 전용 사본.
+func word_stat(word: String, lang: String) -> Dictionary:
+	var st: Dictionary = (word_stats["en" if lang == "en" else "ko"] as Dictionary).get(word, {})
+	return {"done": int(st.get("done", 0)), "wrong": int(st.get("wrong", 0)), "review": bool(st.get("review", false))}
+
+
+## 단어를 풀다가 다른 글자를 잡았다 → 오답 +1, 복습 대상으로 표시 (도중에 그만둬도 남게 즉시 저장).
+func record_word_wrong(word: String, lang: String) -> void:
+	var st := word_stat(word, lang)
+	st.wrong += 1
+	st.review = true
+	word_stats["en" if lang == "en" else "ko"][word] = st
+	save_data()
+
+
+## 단어 완성 → 횟수 +1. 이번 판에 오답이 없었으면(clean) 복습 대상에서 뺀다.
+func record_word_done(word: String, lang: String, clean: bool) -> void:
+	var st := word_stat(word, lang)
+	st.done += 1
+	if clean:
+		st.review = false
+	word_stats["en" if lang == "en" else "ko"][word] = st
+	save_data()
+
+
+func needs_review(word: String, lang: String) -> bool:
+	return bool(word_stat(word, lang).review)
 
 
 func is_unlocked(word: String) -> bool:
@@ -640,6 +672,8 @@ func save_data() -> bool:
 		"forest_bow_level": forest_bow_level,
 		"forest_shoes_level": forest_shoes_level,
 		"unlocked_words": unlocked_words,
+		"word_stats": word_stats,
+		"words_since_review": words_since_review,
 		"equipped_sea": equipped_sea,
 		"equipped_forest": equipped_forest,
 		"selected_character": selected_character,
@@ -674,6 +708,11 @@ func save_data() -> bool:
 	return true
 
 
+## 저장 파일의 횟수 값 (숫자가 아니거나 음수면 0)
+static func _count_of(v: Variant) -> int:
+	return maxi(0, int(v)) if v is int or v is float else 0
+
+
 ## 저장 파일을 읽는다. 없거나 깨졌으면 기본값으로 시작한다 (값마다 형식을 확인해 받아들인다).
 func load_data() -> void:
 	if not FileAccess.file_exists(save_path):
@@ -693,6 +732,19 @@ func load_data() -> void:
 		for w: Variant in words:
 			if w is String and not unlocked_words.has(w) and not WordDatabase.get_word(w).is_empty():
 				unlocked_words.append(w)
+	# 학습 기록: 구버전 세이브에는 없다 → 빈 기록. 모르는 단어·깨진 값은 버린다.
+	word_stats = {"ko": {}, "en": {}}
+	var stats: Variant = d.get("word_stats", {})
+	for lang: String in word_stats:
+		var by_word: Variant = (stats as Dictionary).get(lang) if stats is Dictionary else null
+		if not (by_word is Dictionary):
+			continue
+		for w: Variant in by_word:
+			var st: Variant = by_word[w]
+			if w is String and st is Dictionary and not WordDatabase.get_word(w).is_empty():
+				word_stats[lang][w] = {"done": _count_of(st.get("done")), "wrong": _count_of(st.get("wrong")),
+					"review": st.get("review") is bool and st.get("review")}
+	words_since_review = _count_of(d.get("words_since_review"))
 	# 코스튬: 구버전 세이브에는 unlocked_costumes 가 없다 → 기본 ["none"]. 모르는 id 는 버린다.
 	unlocked_costumes = ["none"]
 	var costumes: Variant = d.get("unlocked_costumes", [])
