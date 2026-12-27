@@ -1,7 +1,7 @@
 class_name VoiceMap
 extends RefCounted
 ## 학습 발음 녹음 파일 대응표 (tools/voice/make_voice_map.py 가 만든다 — 직접 고치지 말 것).
-## ElevenLabs eleven_v4_turbo 녹음 → Ogg Vorbis mono 32kHz 48kbps, res://audio/<lang>/<file>.ogg (+ 0.85x audio/slow/<lang>/)
+## ElevenLabs eleven_v4_turbo 녹음 → Ogg Vorbis mono 32kHz 48kbps, res://audio/<lang>/<file>.ogg
 ## 한글은 글자 그대로, 영어는 소문자 키. 여기 없는 글은 VoiceManager 가 기본 TTS 로 읽는다.
 
 const KO := {
@@ -2559,10 +2559,10 @@ const EN := {
 }
 
 
-## text 의 녹음 파일 경로. 없으면 빈 문자열. slow = 천천히(0.85x, 음높이 유지) 버전 res://audio/slow/<lang>/
-static func path_for(text: String, lang: String, slow: bool = false) -> String:
+## text 의 녹음 파일 경로. 없으면 빈 문자열.
+static func path_for(text: String, lang: String) -> String:
 	var file: String = (EN.get(text.strip_edges().to_lower(), "") if lang == "en"
 			else KO.get(text.strip_edges(), ""))
 	if file == "":
 		return ""
-	return "res://audio/%s%s/%s.ogg" % ["slow/" if slow else "", lang, file]
+	return "res://audio/%s/%s.ogg" % [lang, file]
