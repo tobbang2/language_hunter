@@ -276,6 +276,8 @@ var _dex_flash := {}                    # 단어 → 남은 반짝임 시간
 var _dex_icons := {}                    # 단어 → 28x28 그림 ImageTexture
 var _dex_halo := {}                     # 단어 → 흰 스티커 테두리 실루엣
 var _dex_dark := {}                     # 단어 → 검은 실루엣 (미획득)
+var _icon_factory := StickerIconFactory.new()
+var _dex_warm_i := 0                    # _warm_dex_icons() 가 다음에 만들 단어 번호
 var _dex_detail: Control                 # 도감 상세 팝업 (쪼개 듣기)
 var _dex_detail_word := ""
 var _dex_detail_lang := "ko"
@@ -423,6 +425,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	_warm_dex_icons()
 	if _friend_popup and _friend_popup.visible:
 		(_friend_popup.get_node("FriendPanel/Stage") as Control).queue_redraw()
 	_update_sound_bar(delta)
@@ -1682,7 +1685,7 @@ func _draw_word_panel() -> void:
 
 ## 목표 단어 그림 (도감 스티커): 글을 못 읽어도 무엇을 찾는지 알 수 있게. 누르면 단어 전체 발음.
 func _draw_word_picture(w: int, x0: int) -> void:
-	var tex: Texture2D = _dex_icons.get(str(_world.current_round.get("word", ""))) if _world else null
+	var tex: Texture2D = _dex_tex(_dex_icons, str(_world.current_round.get("word", ""))) if _world else null
 	if tex == null:
 		return
 	if not _pic_side:
@@ -2232,14 +2235,29 @@ func _build_launch_page(page: Control) -> void:
 
 
 ## [단어 도감]: 단계별 머리말 + 4열 카드 그리드 (세로 스크롤)
+## 단어 그림 3종(그림·흰 테두리·검은 실루엣)을 처음 쓸 때 만들어 담아 둔다. 단어가 많아 시작할 때 한꺼번에 만들지 않는다.
+func _dex_tex(store: Dictionary, word: String) -> Texture2D:
+	if not _dex_icons.has(word):
+		if WordDatabase.get_word(word).is_empty():
+			return null
+		var img := _icon_factory.create_word_image(word)
+		_dex_icons[word] = ImageTexture.create_from_image(img)
+		_dex_halo[word] = _icon_factory.create_silhouette_from_image(img, Color.WHITE, 1)
+		_dex_dark[word] = _icon_factory.create_silhouette_from_image(img, Color("0b1624"), 0)
+	return store.get(word)
+
+
+## 남은 단어 그림을 매 프레임 하나씩 미리 만든다 → 도감을 처음 열 때 멈칫하지 않는다.
+func _warm_dex_icons() -> void:
+	while _dex_warm_i < WordDatabase.WORDS.size():
+		var word: String = WordDatabase.WORDS[_dex_warm_i].word
+		_dex_warm_i += 1
+		if not _dex_icons.has(word):
+			_dex_tex(_dex_icons, word)
+			return
+
+
 func _build_dex_page(page: Control) -> void:
-	var f := StickerIconFactory.new()
-	for w in WordDatabase.WORDS:
-		var key: String = w.word
-		var tex := f.create_word_icon(key)
-		_dex_icons[key] = tex
-		_dex_halo[key] = f.create_silhouette(tex, Color.WHITE, 1)
-		_dex_dark[key] = f.create_silhouette(tex, Color("0b1624"), 0)
 	# 머리줄: 수집 개수 + [한글 발음] / [영어 발음] 전환
 	_dex_count_label = _make_label("", FONT_L, Color("fff27a"), C_WOOD_EDGE, 5)
 	_dex_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -3405,8 +3423,8 @@ func _draw_dex_card(card: Button, word: String) -> void:
 		_px(card, 2, 2, w - 4, h - 4, C_SLOT_DONE if tier % 2 == 1 else Color("a8e6ff"))
 		_px(card, 2, 2, w - 4, 3, C_SLOT_DONE_HI)
 		# 흰 스티커 테두리 + 컬러 도트 그림 (28x28 을 2배로)
-		var halo: Texture2D = _dex_halo.get(word)
-		var tex: Texture2D = _dex_icons.get(word)
+		var halo: Texture2D = _dex_tex(_dex_halo, word)
+		var tex: Texture2D = _dex_tex(_dex_icons, word)
 		if halo and tex:
 			card.draw_texture_rect(halo, Rect2(ix - 2, 4, 60, 60), false)
 			card.draw_texture_rect(tex, Rect2(ix, 6, 56, 56), false)
@@ -3425,7 +3443,7 @@ func _draw_dex_card(card: Button, word: String) -> void:
 		# 미획득: 어두운 카드 + 검은 실루엣
 		_px(card, 0, 0, w, h, C_SLOT_EDGE)
 		_px(card, 2, 2, w - 4, h - 4, C_SLOT_LATER)
-		var dark: Texture2D = _dex_dark.get(word)
+		var dark: Texture2D = _dex_tex(_dex_dark, word)
 		if dark:
 			card.draw_texture_rect(dark, Rect2(ix, 6, 56, 56), false)
 	var fl: float = _dex_flash.get(word, 0.0)
@@ -3540,8 +3558,8 @@ func _build_dex_detail() -> void:
 	icon.size = Vector2(92, 92)
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	icon.draw.connect(func() -> void:
-		var halo: Texture2D = _dex_halo.get(_dex_detail_word)
-		var tex: Texture2D = _dex_icons.get(_dex_detail_word)
+		var halo: Texture2D = _dex_tex(_dex_halo, _dex_detail_word)
+		var tex: Texture2D = _dex_tex(_dex_icons, _dex_detail_word)
 		if halo and tex:
 			icon.draw_texture_rect(halo, Rect2(0, 0, 92, 92), false)
 			icon.draw_texture_rect(tex, Rect2(4, 4, 84, 84), false))

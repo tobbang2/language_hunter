@@ -1686,7 +1686,10 @@ func create_radial_light_texture(size: int = 256) -> ImageTexture:
 ## 텍스처의 불투명 부분을 한 색으로 칠한 실루엣 (grow 픽셀만큼 사방으로 부풀림).
 ## 도감: 미획득 = 검은 실루엣, 획득 = 흰 스티커 테두리.
 func create_silhouette(tex: Texture2D, color: Color, grow: int = 0) -> ImageTexture:
-	var src := tex.get_image()
+	return create_silhouette_from_image(tex.get_image(), color, grow)
+
+
+func create_silhouette_from_image(src: Image, color: Color, grow: int = 0) -> ImageTexture:
 	var out := _blank(src.get_width() + grow * 2, src.get_height() + grow * 2)
 	for y in src.get_height():
 		for x in src.get_width():

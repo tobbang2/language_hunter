@@ -12,8 +12,12 @@ const ICON_EDGE := Color("16324a")
 ## 단어(word_key)에 어울리는 28x28 도트 그림. WordDatabase 에 새 단어를 추가해도 에러 없이
 ## 그림이 아직 없는 단어는 노란 별빛 스티커로 대신 보여 준다.
 func create_word_icon(word_key: String) -> ImageTexture:
+	return ImageTexture.create_from_image(create_word_image(word_key))
+
+
+func create_word_image(word_key: String) -> Image:
 	var img := _blank(WORD_ICON_SIZE, WORD_ICON_SIZE)
-	if _draw_ocean_icon(img, word_key) or _draw_forest_icon(img, word_key) or _draw_daily_icon(img, word_key) \
+	if _draw_spec(img, word_key) or _draw_ocean_icon(img, word_key) or _draw_forest_icon(img, word_key) or _draw_daily_icon(img, word_key) \
 			or _draw_sea_more_icon(img, word_key) or _draw_wild_more_icon(img, word_key) \
 			or _draw_treasure_more_icon(img, word_key) or _draw_friend_more_icon(img, word_key) \
 			or _draw_daily_more_icon(img, word_key) or _draw_ride_food_icon(img, word_key) \
@@ -24,7 +28,7 @@ func create_word_icon(word_key: String) -> ImageTexture:
 			or _draw_kitchen_icon(img, word_key) or _draw_sea_trip_icon(img, word_key) \
 			or _draw_basic_icon(img, word_key):
 		_outline(img, ICON_EDGE)
-		return ImageTexture.create_from_image(img)
+		return img
 	match word_key:
 		"물":                                 # 물방울
 			_dome(img, 14, 13, 5, 9, Color("3ab4e0"))
@@ -349,7 +353,7 @@ func create_word_icon(word_key: String) -> ImageTexture:
 			_rect(img, 12, 13, 1, 1, C_EYE)
 			_rect(img, 16, 13, 1, 1, C_EYE)
 	_outline(img, ICON_EDGE)
-	return ImageTexture.create_from_image(img)
+	return img
 
 
 # ───────────────────────── 확장 36종: 테마별 보조 함수 (그렸으면 true) ─────────────────────────
@@ -3343,6 +3347,47 @@ func _draw_sea_trip_icon(img: Image, key: String) -> bool:
 				_rect(img, p[0], p[1], 1, 1, Color("ffee4a"))
 		_:
 			return false
+	return true
+
+
+## StickerIconSpecs 의 도형 데이터로 그린다. 데이터가 없는 단어면 false.
+func _draw_spec(img: Image, key: String) -> bool:
+	if not StickerIconSpecs.SPECS.has(key):
+		return false
+	for op: String in (StickerIconSpecs.SPECS[key] as String).split(";"):
+		var t := op.split(" ")
+		if t[0] == "y":
+			for x in [int(t[1]), int(t[2])]:
+				_rect(img, x, int(t[3]), 2, 3, C_EYE)
+			continue
+		if t[0] == "p":
+			var pts := PackedVector2Array()
+			for i in range(2, t.size(), 2):
+				pts.append(Vector2(int(t[i]), int(t[i + 1])))
+			for y in WORD_ICON_SIZE:
+				for x in WORD_ICON_SIZE:
+					if Geometry2D.is_point_in_polygon(Vector2(x + 0.5, y + 0.5), pts):
+						img.set_pixel(x, y, StickerIconSpecs.PAL[t[1]])
+			continue
+		var c: Color = StickerIconSpecs.PAL[t[t.size() - 1]]
+		var a := int(t[1])
+		var b := int(t[2])
+		match t[0]:
+			"r": _rect(img, a, b, int(t[3]), int(t[4]), c)
+			"e": _ellipse(img, a, b, int(t[3]), int(t[4]), c, NO_EDGE)
+			"d": _disc(img, a, b, int(t[3]), c)
+			"o": _ring(img, a, b, int(t[3]), c)
+			"m": _dome(img, a, b, int(t[3]), int(t[4]), c)
+			"l":
+				var to := Vector2(int(t[3]), int(t[4]))
+				var w := int(t[5])
+				var steps := maxi(maxi(absi(int(to.x) - a), absi(int(to.y) - b)), 1)
+				for i in steps + 1:
+					var q := Vector2(a, b).lerp(to, float(i) / steps).round()
+					if w >= 4:
+						_disc(img, int(q.x), int(q.y), w >> 1, c)
+					else:
+						_rect(img, int(q.x) - (w - 1) / 2, int(q.y) - (w - 1) / 2, w, w, c)
 	return true
 
 
