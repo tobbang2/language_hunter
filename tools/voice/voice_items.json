@@ -16671,5 +16671,2175 @@
 "text": "Z",
 "group": "en_letter",
 "file": "en_l_z"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "고래가 아주 커요",
+"group": "ko_sent",
+"file": "ko_t_uACE0uB798uAC00u0020uC544uC8FCu0020uCEE4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The whale is very big",
+"group": "en_sent",
+"file": "en_t_the_whale_is_very_big"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "상어가 헤엄쳐요",
+"group": "ko_sent",
+"file": "ko_t_uC0C1uC5B4uAC00u0020uD5E4uC5C4uCCD0uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The shark is swimming",
+"group": "en_sent",
+"file": "en_t_the_shark_is_swimming"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "문어는 다리가 많아요",
+"group": "ko_sent",
+"file": "ko_t_uBB38uC5B4uB294u0020uB2E4uB9ACuAC00u0020uB9CEuC544uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The octopus has many arms",
+"group": "en_sent",
+"file": "en_t_the_octopus_has_many_arms"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "새우는 작아요",
+"group": "ko_sent",
+"file": "ko_t_uC0C8uC6B0uB294u0020uC791uC544uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The shrimp is small",
+"group": "en_sent",
+"file": "en_t_the_shrimp_is_small"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "꽃게가 옆으로 걸어요",
+"group": "ko_sent",
+"file": "ko_t_uAF43uAC8CuAC00u0020uC606uC73CuB85Cu0020uAC78uC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The crab walks sideways",
+"group": "en_sent",
+"file": "en_t_the_crab_walks_sideways"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "펭귄이 뒤뚱뒤뚱 걸어요",
+"group": "ko_sent",
+"file": "ko_t_uD3ADuADC4uC774u0020uB4A4uB6B1uB4A4uB6B1u0020uAC78uC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The penguin is walking",
+"group": "en_sent",
+"file": "en_t_the_penguin_is_walking"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "거북이는 느려요",
+"group": "ko_sent",
+"file": "ko_t_uAC70uBD81uC774uB294u0020uB290uB824uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The turtle is slow",
+"group": "en_sent",
+"file": "en_t_the_turtle_is_slow"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "해파리가 둥둥 떠요",
+"group": "ko_sent",
+"file": "ko_t_uD574uD30CuB9ACuAC00u0020uB465uB465u0020uB5A0uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The jellyfish is floating",
+"group": "en_sent",
+"file": "en_t_the_jellyfish_is_floating"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "사자가 크게 울어요",
+"group": "ko_sent",
+"file": "ko_t_uC0ACuC790uAC00u0020uD06CuAC8Cu0020uC6B8uC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The lion roars",
+"group": "en_sent",
+"file": "en_t_the_lion_roars"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "호랑이가 달려요",
+"group": "ko_sent",
+"file": "ko_t_uD638uB791uC774uAC00u0020uB2ECuB824uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The tiger is running",
+"group": "en_sent",
+"file": "en_t_the_tiger_is_running"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "판다가 잠을 자요",
+"group": "ko_sent",
+"file": "ko_t_uD310uB2E4uAC00u0020uC7A0uC744u0020uC790uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The panda is sleeping",
+"group": "en_sent",
+"file": "en_t_the_panda_is_sleeping"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "여우가 숨었어요",
+"group": "ko_sent",
+"file": "ko_t_uC5ECuC6B0uAC00u0020uC228uC5C8uC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The fox is hiding",
+"group": "en_sent",
+"file": "en_t_the_fox_is_hiding"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "오리가 물에 떠요",
+"group": "ko_sent",
+"file": "ko_t_uC624uB9ACuAC00u0020uBB3CuC5D0u0020uB5A0uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The duck is on the water",
+"group": "en_sent",
+"file": "en_t_the_duck_is_on_the_water"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "토끼가 깡충 뛰어요",
+"group": "ko_sent",
+"file": "ko_t_uD1A0uB07CuAC00u0020uAE61uCDA9u0020uB6F0uC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The rabbit is jumping",
+"group": "en_sent",
+"file": "en_t_the_rabbit_is_jumping"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "곰이 꿀을 먹어요",
+"group": "ko_sent",
+"file": "ko_t_uACF0uC774u0020uAFC0uC744u0020uBA39uC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The bear eats honey",
+"group": "en_sent",
+"file": "en_t_the_bear_eats_honey"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "기린은 목이 길어요",
+"group": "ko_sent",
+"file": "ko_t_uAE30uB9B0uC740u0020uBAA9uC774u0020uAE38uC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The giraffe has a long neck",
+"group": "en_sent",
+"file": "en_t_the_giraffe_has_a_long_neck"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "코끼리는 코가 길어요",
+"group": "ko_sent",
+"file": "ko_t_uCF54uB07CuB9ACuB294u0020uCF54uAC00u0020uAE38uC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The elephant has a long trunk",
+"group": "en_sent",
+"file": "en_t_the_elephant_has_a_long_trunk"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "개구리가 폴짝 뛰어요",
+"group": "ko_sent",
+"file": "ko_t_uAC1CuAD6CuB9ACuAC00u0020uD3F4uC9DDu0020uB6F0uC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The frog jumps",
+"group": "en_sent",
+"file": "en_t_the_frog_jumps"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "달팽이가 천천히 가요",
+"group": "ko_sent",
+"file": "ko_t_uB2ECuD33DuC774uAC00u0020uCC9CuCC9CuD788u0020uAC00uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The snail is slow",
+"group": "en_sent",
+"file": "en_t_the_snail_is_slow"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "원숭이가 나무에 올라가요",
+"group": "ko_sent",
+"file": "ko_t_uC6D0uC22DuC774uAC00u0020uB098uBB34uC5D0u0020uC62CuB77CuAC00uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The monkey climbs a tree",
+"group": "en_sent",
+"file": "en_t_the_monkey_climbs_a_tree"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "고양이가 우유를 마셔요",
+"group": "ko_sent",
+"file": "ko_t_uACE0uC591uC774uAC00u0020uC6B0uC720uB97Cu0020uB9C8uC154uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The cat drinks milk",
+"group": "en_sent",
+"file": "en_t_the_cat_drinks_milk"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "개가 꼬리를 흔들어요",
+"group": "ko_sent",
+"file": "ko_t_uAC1CuAC00u0020uAF2CuB9ACuB97Cu0020uD754uB4E4uC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The dog wags its tail",
+"group": "en_sent",
+"file": "en_t_the_dog_wags_its_tail"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "소가 풀을 먹어요",
+"group": "ko_sent",
+"file": "ko_t_uC18CuAC00u0020uD480uC744u0020uBA39uC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The cow eats grass",
+"group": "en_sent",
+"file": "en_t_the_cow_eats_grass"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "말이 빨리 달려요",
+"group": "ko_sent",
+"file": "ko_t_uB9D0uC774u0020uBE68uB9ACu0020uB2ECuB824uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The horse runs fast",
+"group": "en_sent",
+"file": "en_t_the_horse_runs_fast"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "새가 하늘을 날아요",
+"group": "ko_sent",
+"file": "ko_t_uC0C8uAC00u0020uD558uB298uC744u0020uB0A0uC544uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The bird is flying",
+"group": "en_sent",
+"file": "en_t_the_bird_is_flying"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "나비가 꽃에 앉아요",
+"group": "ko_sent",
+"file": "ko_t_uB098uBE44uAC00u0020uAF43uC5D0u0020uC549uC544uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The butterfly sits on a flower",
+"group": "en_sent",
+"file": "en_t_the_butterfly_sits_on_a_flower"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "사과가 빨개요",
+"group": "ko_sent",
+"file": "ko_t_uC0ACuACFCuAC00u0020uBE68uAC1CuC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The apple is red",
+"group": "en_sent",
+"file": "en_t_the_apple_is_red"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "딸기를 먹어요",
+"group": "ko_sent",
+"file": "ko_t_uB538uAE30uB97Cu0020uBA39uC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I eat a strawberry",
+"group": "en_sent",
+"file": "en_t_i_eat_a_strawberry"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "바나나가 노래요",
+"group": "ko_sent",
+"file": "ko_t_uBC14uB098uB098uAC00u0020uB178uB798uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The banana is yellow",
+"group": "en_sent",
+"file": "en_t_the_banana_is_yellow"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "레몬은 셔요",
+"group": "ko_sent",
+"file": "ko_t_uB808uBAACuC740u0020uC154uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The lemon is sour",
+"group": "en_sent",
+"file": "en_t_the_lemon_is_sour"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "수박이 시원해요",
+"group": "ko_sent",
+"file": "ko_t_uC218uBC15uC774u0020uC2DCuC6D0uD574uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The watermelon is cold",
+"group": "en_sent",
+"file": "en_t_the_watermelon_is_cold"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "사탕이 달아요",
+"group": "ko_sent",
+"file": "ko_t_uC0ACuD0D5uC774u0020uB2ECuC544uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The candy is sweet",
+"group": "en_sent",
+"file": "en_t_the_candy_is_sweet"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "우유를 마셔요",
+"group": "ko_sent",
+"file": "ko_t_uC6B0uC720uB97Cu0020uB9C8uC154uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I drink milk",
+"group": "en_sent",
+"file": "en_t_i_drink_milk"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "빵을 먹어요",
+"group": "ko_sent",
+"file": "ko_t_uBE75uC744u0020uBA39uC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I eat bread",
+"group": "en_sent",
+"file": "en_t_i_eat_bread"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "밥을 먹어요",
+"group": "ko_sent",
+"file": "ko_t_uBC25uC744u0020uBA39uC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I eat rice",
+"group": "en_sent",
+"file": "en_t_i_eat_rice"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "물을 마셔요",
+"group": "ko_sent",
+"file": "ko_t_uBB3CuC744u0020uB9C8uC154uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I drink water",
+"group": "en_sent",
+"file": "en_t_i_drink_water"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "피자가 맛있어요",
+"group": "ko_sent",
+"file": "ko_t_uD53CuC790uAC00u0020uB9DBuC788uC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The pizza is yummy",
+"group": "en_sent",
+"file": "en_t_the_pizza_is_yummy"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "당근을 씻어요",
+"group": "ko_sent",
+"file": "ko_t_uB2F9uADFCuC744u0020uC53BuC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I wash the carrot",
+"group": "en_sent",
+"file": "en_t_i_wash_the_carrot"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "배가 바다에 있어요",
+"group": "ko_sent",
+"file": "ko_t_uBC30uAC00u0020uBC14uB2E4uC5D0u0020uC788uC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The boat is on the sea",
+"group": "en_sent",
+"file": "en_t_the_boat_is_on_the_sea"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "버스를 타요",
+"group": "ko_sent",
+"file": "ko_t_uBC84uC2A4uB97Cu0020uD0C0uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I ride the bus",
+"group": "en_sent",
+"file": "en_t_i_ride_the_bus"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "기차가 길어요",
+"group": "ko_sent",
+"file": "ko_t_uAE30uCC28uAC00u0020uAE38uC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The train is long",
+"group": "en_sent",
+"file": "en_t_the_train_is_long"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "자동차가 빨라요",
+"group": "ko_sent",
+"file": "ko_t_uC790uB3D9uCC28uAC00u0020uBE68uB77CuC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The car is fast",
+"group": "en_sent",
+"file": "en_t_the_car_is_fast"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "자전거를 타요",
+"group": "ko_sent",
+"file": "ko_t_uC790uC804uAC70uB97Cu0020uD0C0uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I ride a bike",
+"group": "en_sent",
+"file": "en_t_i_ride_a_bike"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "비행기가 높이 날아요",
+"group": "ko_sent",
+"file": "ko_t_uBE44uD589uAE30uAC00u0020uB192uC774u0020uB0A0uC544uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The plane flies high",
+"group": "en_sent",
+"file": "en_t_the_plane_flies_high"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "해가 떠요",
+"group": "ko_sent",
+"file": "ko_t_uD574uAC00u0020uB5A0uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The sun is up",
+"group": "en_sent",
+"file": "en_t_the_sun_is_up"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "달이 밝아요",
+"group": "ko_sent",
+"file": "ko_t_uB2ECuC774u0020uBC1DuC544uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The moon is bright",
+"group": "en_sent",
+"file": "en_t_the_moon_is_bright"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "별이 반짝여요",
+"group": "ko_sent",
+"file": "ko_t_uBCC4uC774u0020uBC18uC9DDuC5ECuC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The star is shining",
+"group": "en_sent",
+"file": "en_t_the_star_is_shining"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "눈이 내려요",
+"group": "ko_sent",
+"file": "ko_t_uB208uC774u0020uB0B4uB824uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The snow is falling",
+"group": "en_sent",
+"file": "en_t_the_snow_is_falling"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "비가 와요",
+"group": "ko_sent",
+"file": "ko_t_uBE44uAC00u0020uC640uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The rain is falling",
+"group": "en_sent",
+"file": "en_t_the_rain_is_falling"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "바다가 파래요",
+"group": "ko_sent",
+"file": "ko_t_uBC14uB2E4uAC00u0020uD30CuB798uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The sea is blue",
+"group": "en_sent",
+"file": "en_t_the_sea_is_blue"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "나무가 키가 커요",
+"group": "ko_sent",
+"file": "ko_t_uB098uBB34uAC00u0020uD0A4uAC00u0020uCEE4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The tree is tall",
+"group": "en_sent",
+"file": "en_t_the_tree_is_tall"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "꽃이 예뻐요",
+"group": "ko_sent",
+"file": "ko_t_uAF43uC774u0020uC608uBED0uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The flower is pretty",
+"group": "en_sent",
+"file": "en_t_the_flower_is_pretty"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "구름이 하얘요",
+"group": "ko_sent",
+"file": "ko_t_uAD6CuB984uC774u0020uD558uC598uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The cloud is white",
+"group": "en_sent",
+"file": "en_t_the_cloud_is_white"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "산이 높아요",
+"group": "ko_sent",
+"file": "ko_t_uC0B0uC774u0020uB192uC544uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The mountain is high",
+"group": "en_sent",
+"file": "en_t_the_mountain_is_high"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "불은 뜨거워요",
+"group": "ko_sent",
+"file": "ko_t_uBD88uC740u0020uB728uAC70uC6CCuC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The fire is hot",
+"group": "en_sent",
+"file": "en_t_the_fire_is_hot"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "얼음은 차가워요",
+"group": "ko_sent",
+"file": "ko_t_uC5BCuC74CuC740u0020uCC28uAC00uC6CCuC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The ice is cold",
+"group": "en_sent",
+"file": "en_t_the_ice_is_cold"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "모자를 써요",
+"group": "ko_sent",
+"file": "ko_t_uBAA8uC790uB97Cu0020uC368uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I wear a hat",
+"group": "en_sent",
+"file": "en_t_i_wear_a_hat"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "신발을 신어요",
+"group": "ko_sent",
+"file": "ko_t_uC2E0uBC1CuC744u0020uC2E0uC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I put on my shoes",
+"group": "en_sent",
+"file": "en_t_i_put_on_my_shoes"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "양말을 신어요",
+"group": "ko_sent",
+"file": "ko_t_uC591uB9D0uC744u0020uC2E0uC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I put on my socks",
+"group": "en_sent",
+"file": "en_t_i_put_on_my_socks"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "우산을 펴요",
+"group": "ko_sent",
+"file": "ko_t_uC6B0uC0B0uC744u0020uD3B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I open my umbrella",
+"group": "en_sent",
+"file": "en_t_i_open_my_umbrella"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "가방을 메요",
+"group": "ko_sent",
+"file": "ko_t_uAC00uBC29uC744u0020uBA54uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I carry my bag",
+"group": "en_sent",
+"file": "en_t_i_carry_my_bag"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "손을 잡아요",
+"group": "ko_sent",
+"file": "ko_t_uC190uC744u0020uC7A1uC544uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I hold your hand",
+"group": "en_sent",
+"file": "en_t_i_hold_your_hand"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "코를 만져요",
+"group": "ko_sent",
+"file": "ko_t_uCF54uB97Cu0020uB9CCuC838uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I touch my nose",
+"group": "en_sent",
+"file": "en_t_i_touch_my_nose"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "귀를 만져요",
+"group": "ko_sent",
+"file": "ko_t_uADC0uB97Cu0020uB9CCuC838uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I touch my ear",
+"group": "en_sent",
+"file": "en_t_i_touch_my_ear"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "엄마를 안아요",
+"group": "ko_sent",
+"file": "ko_t_uC5C4uB9C8uB97Cu0020uC548uC544uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I hug my mom",
+"group": "en_sent",
+"file": "en_t_i_hug_my_mom"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "아빠를 안아요",
+"group": "ko_sent",
+"file": "ko_t_uC544uBE60uB97Cu0020uC548uC544uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I hug my dad",
+"group": "en_sent",
+"file": "en_t_i_hug_my_dad"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "아기가 웃어요",
+"group": "ko_sent",
+"file": "ko_t_uC544uAE30uAC00u0020uC6C3uC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The baby is smiling",
+"group": "en_sent",
+"file": "en_t_the_baby_is_smiling"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "책을 읽어요",
+"group": "ko_sent",
+"file": "ko_t_uCC45uC744u0020uC77DuC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I read a book",
+"group": "en_sent",
+"file": "en_t_i_read_a_book"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "공을 던져요",
+"group": "ko_sent",
+"file": "ko_t_uACF5uC744u0020uB358uC838uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I throw the ball",
+"group": "en_sent",
+"file": "en_t_i_throw_the_ball"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "문을 열어요",
+"group": "ko_sent",
+"file": "ko_t_uBB38uC744u0020uC5F4uC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I open the door",
+"group": "en_sent",
+"file": "en_t_i_open_the_door"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "침대에서 자요",
+"group": "ko_sent",
+"file": "ko_t_uCE68uB300uC5D0uC11Cu0020uC790uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I sleep in my bed",
+"group": "en_sent",
+"file": "en_t_i_sleep_in_my_bed"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "컵을 들어요",
+"group": "ko_sent",
+"file": "ko_t_uCEF5uC744u0020uB4E4uC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I hold a cup",
+"group": "en_sent",
+"file": "en_t_i_hold_a_cup"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "의자에 앉아요",
+"group": "ko_sent",
+"file": "ko_t_uC758uC790uC5D0u0020uC549uC544uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I sit on the chair",
+"group": "en_sent",
+"file": "en_t_i_sit_on_the_chair"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "집에 가요",
+"group": "ko_sent",
+"file": "ko_t_uC9D1uC5D0u0020uAC00uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I go to my house",
+"group": "en_sent",
+"file": "en_t_i_go_to_my_house"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "풍선이 터졌어요",
+"group": "ko_sent",
+"file": "ko_t_uD48DuC120uC774u0020uD130uC84CuC5B4uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The balloon popped",
+"group": "en_sent",
+"file": "en_t_the_balloon_popped"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "북을 쳐요",
+"group": "ko_sent",
+"file": "ko_t_uBD81uC744u0020uCCD0uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I play the drum",
+"group": "en_sent",
+"file": "en_t_i_play_the_drum"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "연을 날려요",
+"group": "ko_sent",
+"file": "ko_t_uC5F0uC744u0020uB0A0uB824uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I fly a kite",
+"group": "en_sent",
+"file": "en_t_i_fly_a_kite"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "로봇이 움직여요",
+"group": "ko_sent",
+"file": "ko_t_uB85CuBD07uC774u0020uC6C0uC9C1uC5ECuC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "The robot is moving",
+"group": "en_sent",
+"file": "en_t_the_robot_is_moving"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "그네를 타요",
+"group": "ko_sent",
+"file": "ko_t_uADF8uB124uB97Cu0020uD0C0uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I play on the swing",
+"group": "en_sent",
+"file": "en_t_i_play_on_the_swing"
+},
+{
+"lang": "ko",
+"kind": "sentence",
+"text": "학교에 가요",
+"group": "ko_sent",
+"file": "ko_t_uD559uAD50uC5D0u0020uAC00uC694"
+},
+{
+"lang": "en",
+"kind": "sentence",
+"text": "I go to school",
+"group": "en_sent",
+"file": "en_t_i_go_to_school"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "갤",
+"group": "ko_build",
+"file": "ko_s_uAC24"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "갭",
+"group": "ko_build",
+"file": "ko_s_uAC2D"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "겹",
+"group": "ko_build",
+"file": "ko_s_uACB9"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "곽",
+"group": "ko_build",
+"file": "ko_s_uACFD"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "괌",
+"group": "ko_build",
+"file": "ko_s_uAD0C"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "괍",
+"group": "ko_build",
+"file": "ko_s_uAD0D"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "귁",
+"group": "ko_build",
+"file": "ko_s_uADC1"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "귈",
+"group": "ko_build",
+"file": "ko_s_uADC8"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "귐",
+"group": "ko_build",
+"file": "ko_s_uADD0"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "귑",
+"group": "ko_build",
+"file": "ko_s_uADD1"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "귕",
+"group": "ko_build",
+"file": "ko_s_uADD5"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "귝",
+"group": "ko_build",
+"file": "ko_s_uADDD"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "균",
+"group": "ko_build",
+"file": "ko_s_uADE0"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "귬",
+"group": "ko_build",
+"file": "ko_s_uADEC"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "귭",
+"group": "ko_build",
+"file": "ko_s_uADED"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "귱",
+"group": "ko_build",
+"file": "ko_s_uADF1"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "꺽",
+"group": "ko_build",
+"file": "ko_s_uAEBD"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "껀",
+"group": "ko_build",
+"file": "ko_s_uAEC0"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "껍",
+"group": "ko_build",
+"file": "ko_s_uAECD"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "껑",
+"group": "ko_build",
+"file": "ko_s_uAED1"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "꾹",
+"group": "ko_build",
+"file": "ko_s_uAFB9"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "꾼",
+"group": "ko_build",
+"file": "ko_s_uAFBC"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "꿉",
+"group": "ko_build",
+"file": "ko_s_uAFC9"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "꿍",
+"group": "ko_build",
+"file": "ko_s_uAFCD"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "낼",
+"group": "ko_build",
+"file": "ko_s_uB0BC"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "냅",
+"group": "ko_build",
+"file": "ko_s_uB0C5"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "넴",
+"group": "ko_build",
+"file": "ko_s_uB134"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "넵",
+"group": "ko_build",
+"file": "ko_s_uB135"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "눕",
+"group": "ko_build",
+"file": "ko_s_uB215"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "댈",
+"group": "ko_build",
+"file": "ko_s_uB308"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "댑",
+"group": "ko_build",
+"file": "ko_s_uB311"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "둡",
+"group": "ko_build",
+"file": "ko_s_uB461"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "따",
+"group": "ko_build",
+"file": "ko_s_uB530"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "딱",
+"group": "ko_build",
+"file": "ko_s_uB531"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "딴",
+"group": "ko_build",
+"file": "ko_s_uB534"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "땀",
+"group": "ko_build",
+"file": "ko_s_uB540"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "땁",
+"group": "ko_build",
+"file": "ko_s_uB541"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "랜",
+"group": "ko_build",
+"file": "ko_s_uB79C"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "랠",
+"group": "ko_build",
+"file": "ko_s_uB7A0"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "램",
+"group": "ko_build",
+"file": "ko_s_uB7A8"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "랩",
+"group": "ko_build",
+"file": "ko_s_uB7A9"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "랭",
+"group": "ko_build",
+"file": "ko_s_uB7AD"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "려",
+"group": "ko_build",
+"file": "ko_s_uB824"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "련",
+"group": "ko_build",
+"file": "ko_s_uB828"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "렬",
+"group": "ko_build",
+"file": "ko_s_uB82C"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "렴",
+"group": "ko_build",
+"file": "ko_s_uB834"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "렵",
+"group": "ko_build",
+"file": "ko_s_uB835"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "료",
+"group": "ko_build",
+"file": "ko_s_uB8CC"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "룍",
+"group": "ko_build",
+"file": "ko_s_uB8CD"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "룐",
+"group": "ko_build",
+"file": "ko_s_uB8D0"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "룔",
+"group": "ko_build",
+"file": "ko_s_uB8D4"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "룜",
+"group": "ko_build",
+"file": "ko_s_uB8DC"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "룝",
+"group": "ko_build",
+"file": "ko_s_uB8DD"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "멤",
+"group": "ko_build",
+"file": "ko_s_uBA64"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "멥",
+"group": "ko_build",
+"file": "ko_s_uBA65"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "몁",
+"group": "ko_build",
+"file": "ko_s_uBA81"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "뭄",
+"group": "ko_build",
+"file": "ko_s_uBB44"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "뭅",
+"group": "ko_build",
+"file": "ko_s_uBB45"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "밸",
+"group": "ko_build",
+"file": "ko_s_uBC38"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "뱁",
+"group": "ko_build",
+"file": "ko_s_uBC41"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "벰",
+"group": "ko_build",
+"file": "ko_s_uBCB0"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "벱",
+"group": "ko_build",
+"file": "ko_s_uBCB1"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "볍",
+"group": "ko_build",
+"file": "ko_s_uBCCD"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "빡",
+"group": "ko_build",
+"file": "ko_s_uBE61"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "빤",
+"group": "ko_build",
+"file": "ko_s_uBE64"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "빰",
+"group": "ko_build",
+"file": "ko_s_uBE70"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "빱",
+"group": "ko_build",
+"file": "ko_s_uBE71"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "뿍",
+"group": "ko_build",
+"file": "ko_s_uBFCD"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "뿐",
+"group": "ko_build",
+"file": "ko_s_uBFD0"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "뿜",
+"group": "ko_build",
+"file": "ko_s_uBFDC"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "뿝",
+"group": "ko_build",
+"file": "ko_s_uBFDD"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "샐",
+"group": "ko_build",
+"file": "ko_s_uC0D0"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "샙",
+"group": "ko_build",
+"file": "ko_s_uC0D9"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "싼",
+"group": "ko_build",
+"file": "ko_s_uC2FC"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "쌈",
+"group": "ko_build",
+"file": "ko_s_uC308"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "쌉",
+"group": "ko_build",
+"file": "ko_s_uC309"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "쌍",
+"group": "ko_build",
+"file": "ko_s_uC30D"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "썬",
+"group": "ko_build",
+"file": "ko_s_uC36C"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "썸",
+"group": "ko_build",
+"file": "ko_s_uC378"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "썹",
+"group": "ko_build",
+"file": "ko_s_uC379"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "썽",
+"group": "ko_build",
+"file": "ko_s_uC37D"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "앨",
+"group": "ko_build",
+"file": "ko_s_uC568"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "앱",
+"group": "ko_build",
+"file": "ko_s_uC571"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "얀",
+"group": "ko_build",
+"file": "ko_s_uC580"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "얄",
+"group": "ko_build",
+"file": "ko_s_uC584"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "얌",
+"group": "ko_build",
+"file": "ko_s_uC58C"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "얍",
+"group": "ko_build",
+"file": "ko_s_uC58D"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "엽",
+"group": "ko_build",
+"file": "ko_s_uC5FD"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "왁",
+"group": "ko_build",
+"file": "ko_s_uC641"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "왐",
+"group": "ko_build",
+"file": "ko_s_uC650"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "왑",
+"group": "ko_build",
+"file": "ko_s_uC651"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "욘",
+"group": "ko_build",
+"file": "ko_s_uC698"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "욜",
+"group": "ko_build",
+"file": "ko_s_uC69C"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "욤",
+"group": "ko_build",
+"file": "ko_s_uC6A4"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "욥",
+"group": "ko_build",
+"file": "ko_s_uC6A5"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "워",
+"group": "ko_build",
+"file": "ko_s_uC6CC"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "웍",
+"group": "ko_build",
+"file": "ko_s_uC6CD"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "월",
+"group": "ko_build",
+"file": "ko_s_uC6D4"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "웜",
+"group": "ko_build",
+"file": "ko_s_uC6DC"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "웝",
+"group": "ko_build",
+"file": "ko_s_uC6DD"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "웡",
+"group": "ko_build",
+"file": "ko_s_uC6E1"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "잴",
+"group": "ko_build",
+"file": "ko_s_uC7B4"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "잽",
+"group": "ko_build",
+"file": "ko_s_uC7BD"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "젬",
+"group": "ko_build",
+"file": "ko_s_uC82C"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "젭",
+"group": "ko_build",
+"file": "ko_s_uC82D"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "챌",
+"group": "ko_build",
+"file": "ko_s_uCC4C"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "챕",
+"group": "ko_build",
+"file": "ko_s_uCC55"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "칵",
+"group": "ko_build",
+"file": "ko_s_uCE75"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "캐",
+"group": "ko_build",
+"file": "ko_s_uCE90"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "캑",
+"group": "ko_build",
+"file": "ko_s_uCE91"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "캘",
+"group": "ko_build",
+"file": "ko_s_uCE98"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "캠",
+"group": "ko_build",
+"file": "ko_s_uCEA0"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "캡",
+"group": "ko_build",
+"file": "ko_s_uCEA1"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "컥",
+"group": "ko_build",
+"file": "ko_s_uCEE5"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "콕",
+"group": "ko_build",
+"file": "ko_s_uCF55"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "큭",
+"group": "ko_build",
+"file": "ko_s_uD06D"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "탠",
+"group": "ko_build",
+"file": "ko_s_uD0E0"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "탤",
+"group": "ko_build",
+"file": "ko_s_uD0E4"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "탭",
+"group": "ko_build",
+"file": "ko_s_uD0ED"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "탱",
+"group": "ko_build",
+"file": "ko_s_uD0F1"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "테",
+"group": "ko_build",
+"file": "ko_s_uD14C"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "텍",
+"group": "ko_build",
+"file": "ko_s_uD14D"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "텔",
+"group": "ko_build",
+"file": "ko_s_uD154"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "템",
+"group": "ko_build",
+"file": "ko_s_uD15C"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "텝",
+"group": "ko_build",
+"file": "ko_s_uD15D"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "텡",
+"group": "ko_build",
+"file": "ko_s_uD161"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "튝",
+"group": "ko_build",
+"file": "ko_s_uD29D"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "튠",
+"group": "ko_build",
+"file": "ko_s_uD2A0"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "튬",
+"group": "ko_build",
+"file": "ko_s_uD2AC"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "튭",
+"group": "ko_build",
+"file": "ko_s_uD2AD"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "튱",
+"group": "ko_build",
+"file": "ko_s_uD2B1"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "팰",
+"group": "ko_build",
+"file": "ko_s_uD330"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "팹",
+"group": "ko_build",
+"file": "ko_s_uD339"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "펨",
+"group": "ko_build",
+"file": "ko_s_uD3A8"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "펩",
+"group": "ko_build",
+"file": "ko_s_uD3A9"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "폅",
+"group": "ko_build",
+"file": "ko_s_uD3C5"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "품",
+"group": "ko_build",
+"file": "ko_s_uD488"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "핼",
+"group": "ko_build",
+"file": "ko_s_uD57C"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "햅",
+"group": "ko_build",
+"file": "ko_s_uD585"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "헴",
+"group": "ko_build",
+"file": "ko_s_uD5F4"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "헵",
+"group": "ko_build",
+"file": "ko_s_uD5F5"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "협",
+"group": "ko_build",
+"file": "ko_s_uD611"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "확",
+"group": "ko_build",
+"file": "ko_s_uD655"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "홤",
+"group": "ko_build",
+"file": "ko_s_uD664"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "홥",
+"group": "ko_build",
+"file": "ko_s_uD665"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "흭",
+"group": "ko_build",
+"file": "ko_s_uD76D"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "흴",
+"group": "ko_build",
+"file": "ko_s_uD774"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "흼",
+"group": "ko_build",
+"file": "ko_s_uD77C"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "흽",
+"group": "ko_build",
+"file": "ko_s_uD77D"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "힁",
+"group": "ko_build",
+"file": "ko_s_uD781"
 }
 ]

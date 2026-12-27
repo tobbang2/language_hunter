@@ -7,7 +7,17 @@ extends Node
 
 const DEFAULT_PATH := "user://save_data.json"
 const SAVE_VERSION := 1
-const KNOWN_DONE := 2
+## 간격 복습: level 0 배우는 중 → 1 → 2 → 3 → 4 완전히 익힘. level 이 되고 REVIEW_DAYS[level] 일 뒤에 다시 낸다.
+const REVIEW_DAYS := [0, 1, 3, 7, 30]
+const KNOWN_LEVEL := 2
+const MASTER_LEVEL := 4
+const MASTER_BONUS := 3                       # 단어를 처음 완전히 익힐 때 (별)
+const MASTER_MILESTONE := 10                  # 별 10개마다 더 큰 보너스
+const MASTER_MILESTONE_BONUS := 10
+const LOG_DAYS := 28
+const LOG_KEYS := ["new", "again", "wrong", "quiz_ok", "quiz_no"]
+const PLAY_REWARD_MAX := 3
+const MIGRATE_PER_DAY := 5                    # 옛 기록의 단어는 하루 5개꼴로 나눠 복습에 넣는다
 const DEFAULT_UPGRADES := {"harpoon": 1, "net": 1, "fins": 1}
 const MAX_UPGRADE_LEVEL := 3
 ## 다음 레벨로 올리는 비용 (도달 레벨 → 진주)
@@ -159,8 +169,14 @@ var forest_net_level := 1                     # 숲 장비 레벨 1~3 (바다 up
 var forest_bow_level := 1
 var forest_shoes_level := 1
 var unlocked_words: Array[String] = []        # 완성한 단어 (WordDatabase 에 있는 것만)
-## 학습 기록 (한글·영어 따로): {"ko": {단어 id: {"done": 완성 횟수, "wrong": 오답 횟수, "review": 다시 낼 단어인가}}, "en": {...}}
+## 학습 기록 (한글·영어 따로): {"ko": {단어 id: {"done": 완성 횟수, "wrong": 오답 횟수, "review": 틀려서 다시 낼 단어인가,
+## "level": 0~4 익힌 정도, "due": 다음 복습 날, "first": 처음 완성한 날, "star": 완전히 익힘 보너스를 받았나}}, "en": {...}}
 var word_stats: Dictionary = {"ko": {}, "en": {}}
+var confusions: Dictionary = {"ko": {}, "en": {}}   # "정답>잡은 글자" → 횟수 (부모 화면)
+var daily_log: Dictionary = {"ko": {}, "en": {}}    # 날짜 번호 → {LOG_KEYS: 횟수}
+var play_reward_day := 0
+var play_reward_count := 0
+var day_offset := 0                           # 검사용: 날짜를 앞당겨 복습 흐름을 확인한다 (저장하지 않음)
 var words_since_review := 0                   # 마지막 복습 뒤에 나온 단어 수 (복습 간격)
 var equipped_sea: Dictionary = DEFAULT_EQUIPPED.duplicate()       # 바다 테마 착용: 부위 → 아이템 id ("none" = 비움)
 var equipped_forest: Dictionary = DEFAULT_EQUIPPED.duplicate()    # 숲 테마 착용 (바다와 완전히 분리)
@@ -288,10 +304,21 @@ func unlock_word(word: String) -> bool:
 	return true
 
 
-## 단어의 학습 기록 (없으면 0 회). 읽기 전용 사본.
+## 오늘 날짜 번호 (기기 현지 시각 기준, 하루에 1씩 커진다). 복습 날짜는 모두 이 번호로 센다.
+func today() -> int:
+	return floori(Time.get_unix_time_from_datetime_dict(Time.get_datetime_dict_from_system()) / 86400.0) + day_offset
+
+
+static func _lang_key(lang: String) -> String:
+	return "en" if lang == "en" else "ko"
+
+
+## 단어의 학습 기록 (없으면 모두 0). 읽기 전용 사본.
 func word_stat(word: String, lang: String) -> Dictionary:
-	var st: Dictionary = (word_stats["en" if lang == "en" else "ko"] as Dictionary).get(word, {})
-	return {"done": int(st.get("done", 0)), "wrong": int(st.get("wrong", 0)), "review": bool(st.get("review", false))}
+	var st: Dictionary = (word_stats[_lang_key(lang)] as Dictionary).get(word, {})
+	return {"done": int(st.get("done", 0)), "wrong": int(st.get("wrong", 0)), "review": bool(st.get("review", false)),
+		"level": int(st.get("level", 0)), "due": int(st.get("due", 0)), "first": int(st.get("first", 0)),
+		"star": bool(st.get("star", false))}
 
 
 ## 단어를 풀다가 다른 글자를 잡았다 → 오답 +1, 복습 대상으로 표시 (도중에 그만둬도 남게 즉시 저장).
@@ -299,28 +326,144 @@ func record_word_wrong(word: String, lang: String) -> void:
 	var st := word_stat(word, lang)
 	st.wrong += 1
 	st.review = true
-	word_stats["en" if lang == "en" else "ko"][word] = st
+	word_stats[_lang_key(lang)][word] = st
+	_count_today("wrong", lang)
 	save_data()
 
 
-## 단어 완성 → 횟수 +1. 이번 판에 오답이 없었으면(clean) 복습 대상에서 뺀다.
-func record_word_done(word: String, lang: String, clean: bool) -> void:
+## 단어 완성 → 횟수 +1, 다음 복습 날짜를 정한다. 돌려주는 값 = 처음으로 완전히 익혔을 때의 보너스 재화 (아니면 0).
+## 오답 없음(clean): 복습 날이 됐으면 level +1 → REVIEW_DAYS 뒤에 다시. 아직 날이 안 됐으면 그대로 둔다.
+## 힌트를 보고 풀었으면(hinted) level 은 그대로, 내일 다시. 오답이 있었으면 level -1, 오늘 다시.
+func record_word_done(word: String, lang: String, clean: bool, hinted: bool = false) -> int:
 	var st := word_stat(word, lang)
+	var day := today()
+	var bonus := 0
+	_count_today("new" if st.done == 0 else "again", lang)
 	st.done += 1
-	if clean:
+	if st.first == 0:
+		st.first = day
+	if not clean:
+		st.level = maxi(0, st.level - 1)
+		st.due = day
+	else:
 		st.review = false
-	word_stats["en" if lang == "en" else "ko"][word] = st
+		if hinted and st.level > 0:
+			st.due = day + 1
+		elif st.level == 0 or st.due <= day:
+			st.level = mini(st.level + 1, MASTER_LEVEL)
+			st.due = day + int(REVIEW_DAYS[st.level])
+		if st.level >= MASTER_LEVEL and not st.star:
+			st.star = true
+			bonus = MASTER_BONUS
+	word_stats[_lang_key(lang)][word] = st
+	if bonus > 0 and star_count() % MASTER_MILESTONE == 0:
+		bonus += MASTER_MILESTONE_BONUS
 	save_data()
+	return bonus
 
 
-## 익숙한 단어: KNOWN_DONE 번 이상 완성했고 복습 대상이 아니다 → 흐린 정답 글자를 숨긴다.
+## 완전히 익힌 단어(별) 수. lang "" = 한글 + 영어.
+func star_count(lang: String = "") -> int:
+	var n := 0
+	for l: String in word_stats:
+		if lang == "" or l == lang:
+			for st: Dictionary in (word_stats[l] as Dictionary).values():
+				n += 1 if bool(st.get("star", false)) else 0
+	return n
+
+
+## 한 번이라도 완성한 단어 (이 언어로)
+func learned_words(lang: String) -> Array[String]:
+	var out: Array[String] = []
+	for w: String in word_stats[_lang_key(lang)]:
+		if is_learned(w, lang):
+			out.append(w)
+	return out
+
+
+func is_learned(word: String, lang: String) -> bool:
+	return word_stat(word, lang).done > 0
+
+
+## 익숙한 단어: 복습을 한 번 이상 통과했다.
 func is_known(word: String, lang: String) -> bool:
 	var st := word_stat(word, lang)
-	return st.done >= KNOWN_DONE and not st.review
+	return st.level >= KNOWN_LEVEL and not st.review
 
 
+func is_mastered(word: String, lang: String) -> bool:
+	return word_stat(word, lang).star
+
+
+## 틀렸던 단어라 다시 풀어야 한다
 func needs_review(word: String, lang: String) -> bool:
 	return bool(word_stat(word, lang).review)
+
+
+## 다시 낼 때가 된 단어: 틀렸거나, 배운 뒤 복습 날짜가 됐다
+func is_due(word: String, lang: String) -> bool:
+	var st := word_stat(word, lang)
+	return st.review or (st.done > 0 and st.due <= today())
+
+
+## 캠프 놀이 문제 하나의 결과. mark_review = 뜻을 몰라 틀렸다 → 탐험에서 다시 낸다.
+func record_quiz(word: String, lang: String, ok: bool, mark_review: bool) -> void:
+	_count_today("quiz_ok" if ok else "quiz_no", lang)
+	if not ok and mark_review and is_learned(word, lang):
+		word_stats[_lang_key(lang)][word] = word_stat(word, lang).merged({"review": true}, true)
+	save_data()
+
+
+## 헷갈린 글자 짝 기록 (정답 → 잡은 글자). 저장은 곧이어 부르는 record_* 가 한다.
+func record_confusion(expected: String, caught: String, lang: String) -> void:
+	if expected == "" or caught == "" or expected == caught:
+		return
+	var key := expected + ">" + caught
+	var by_pair: Dictionary = confusions[_lang_key(lang)]
+	by_pair[key] = int(by_pair.get(key, 0)) + 1
+
+
+## 많이 헷갈린 순서로 [정답, 잡은 글자, 횟수]
+func top_confusions(lang: String, count: int) -> Array:
+	var by_pair: Dictionary = confusions[_lang_key(lang)]
+	var out: Array = []
+	for key: String in by_pair:
+		var p := key.split(">")
+		out.append([p[0], p[1], int(by_pair[key])])
+	out.sort_custom(func(a: Array, b: Array) -> bool: return a[2] > b[2])
+	return out.slice(0, count)
+
+
+## 하루 학습량 (LOG_DAYS 일치만 남긴다)
+func _count_today(what: String, lang: String) -> void:
+	var log_of: Dictionary = daily_log[_lang_key(lang)]
+	var key := str(today())
+	var row := day_log(today(), lang)
+	row[what] += 1
+	log_of[key] = row
+	for k: String in log_of.keys():
+		if int(k) <= today() - LOG_DAYS:
+			log_of.erase(k)
+
+
+func day_log(day: int, lang: String) -> Dictionary:
+	var row: Dictionary = (daily_log[_lang_key(lang)] as Dictionary).get(str(day), {})
+	var out := {}
+	for k: String in LOG_KEYS:
+		out[k] = int(row.get(k, 0))
+	return out
+
+
+## 놀이 한 판을 끝낸 보상. 하루 PLAY_REWARD_MAX 번까지만 준다 (탐험이 중심이 되게).
+func claim_play_reward(theme_id: String) -> int:
+	if play_reward_day != today():
+		play_reward_day = today()
+		play_reward_count = 0
+	if play_reward_count >= PLAY_REWARD_MAX:
+		return 0
+	play_reward_count += 1
+	add_currency(theme_id, 1)
+	return 1
 
 
 func is_unlocked(word: String) -> bool:
@@ -681,6 +824,10 @@ func save_data() -> bool:
 		"unlocked_words": unlocked_words,
 		"word_stats": word_stats,
 		"words_since_review": words_since_review,
+		"confusions": confusions,
+		"daily_log": daily_log,
+		"play_reward_day": play_reward_day,
+		"play_reward_count": play_reward_count,
 		"equipped_sea": equipped_sea,
 		"equipped_forest": equipped_forest,
 		"selected_character": selected_character,
@@ -735,6 +882,21 @@ static func _read_save(path: String) -> Dictionary:
 	return json.data
 
 
+## 간격 복습이 없던 때의 기록 옮기기: 완성한 단어는 level 1 로 보고, 한꺼번에 몰리지 않게 며칠에 나눠 복습 날을 준다.
+## 학습 기록조차 없던 때 도감에 모은 단어는 한글로 한 번 완성한 것으로 친다.
+func _migrate_review_days() -> void:
+	for w in unlocked_words:
+		if not word_stats.ko.has(w) and not word_stats.en.has(w):
+			word_stats.ko[w] = {"done": 1, "wrong": 0, "review": false, "level": 0, "due": 0, "first": 0, "star": false}
+	for lang: String in word_stats:
+		var i := 0
+		for st: Dictionary in (word_stats[lang] as Dictionary).values():
+			if st.done > 0 and st.due == 0:
+				st.level = maxi(1, st.level)
+				st.due = today() + floori(i / float(MIGRATE_PER_DAY)) % 14
+				i += 1
+
+
 ## 저장 파일을 읽는다. 없거나 깨졌으면 백업(.bak)으로 되살리고, 그것도 없으면 기본값으로 시작한다
 ## (값마다 형식을 확인해 받아들인다). 깨진 파일은 .corrupt 로 옮겨 두어 백업을 덮어쓰지 않는다.
 func load_data() -> void:
@@ -769,7 +931,31 @@ func load_data() -> void:
 			var st: Variant = by_word[w]
 			if w is String and st is Dictionary and not WordDatabase.get_word(w).is_empty():
 				word_stats[lang][w] = {"done": _count_of(st.get("done")), "wrong": _count_of(st.get("wrong")),
-					"review": st.get("review") is bool and st.get("review")}
+					"review": st.get("review") is bool and st.get("review"),
+					"level": mini(_count_of(st.get("level")), MASTER_LEVEL),
+					"due": mini(_count_of(st.get("due")), today() + int(REVIEW_DAYS[MASTER_LEVEL])),
+					"first": _count_of(st.get("first")), "star": st.get("star") is bool and st.get("star")}
+	_migrate_review_days()
+	confusions = {"ko": {}, "en": {}}
+	daily_log = {"ko": {}, "en": {}}
+	var conf: Variant = d.get("confusions", {})
+	var logs: Variant = d.get("daily_log", {})
+	for lang: String in confusions:
+		var pairs: Variant = (conf as Dictionary).get(lang) if conf is Dictionary else null
+		if pairs is Dictionary:
+			for k: Variant in pairs:
+				if k is String and (k as String).split(">").size() == 2:
+					confusions[lang][k] = _count_of(pairs[k])
+		var days: Variant = (logs as Dictionary).get(lang) if logs is Dictionary else null
+		if days is Dictionary:
+			for k: Variant in days:
+				if k is String and (k as String).is_valid_int() and days[k] is Dictionary:
+					var row := {}
+					for what: String in LOG_KEYS:
+						row[what] = _count_of((days[k] as Dictionary).get(what))
+					daily_log[lang][k] = row
+	play_reward_day = _count_of(d.get("play_reward_day"))
+	play_reward_count = _count_of(d.get("play_reward_count"))
 	words_since_review = _count_of(d.get("words_since_review"))
 	# 코스튬: 구버전 세이브에는 unlocked_costumes 가 없다 → 기본 ["none"]. 모르는 id 는 버린다.
 	unlocked_costumes = ["none"]

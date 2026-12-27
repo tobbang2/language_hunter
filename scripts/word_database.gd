@@ -725,6 +725,37 @@ static func generate_similar_distractors(syllable: String, lang: String, count: 
 	return out
 
 
+## 두 글자가 얼마나 닮았나: 한글 = 같은 초성·중성·종성 수(0~3), 영어 = EN_SIMILAR 짝이면 1
+static func likeness(a: String, b: String) -> int:
+	var ja := split_syllable(a)
+	var jb := split_syllable(b)
+	if ja.is_empty() or jb.is_empty():
+		return 1 if (EN_SIMILAR.get(a, []) as Array).has(b) or (EN_SIMILAR.get(b, []) as Array).has(a) else 0
+	var n := 0
+	for i in 3:
+		n += 1 if ja[i] == jb[i] else 0
+	return n
+
+
+const CHO := "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
+const JUNG := "ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ"
+const JONG := "ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ"      # 종성 번호 1부터 (0 = 받침 없음)
+
+
+## 한글 한 글자 → [초성, 중성, 종성] 번호. 한글이 아니면 빈 배열.
+static func split_syllable(s: String) -> Array[int]:
+	if s.length() != 1:
+		return []
+	var off := s.unicode_at(0) - HANGUL_BASE
+	if off < 0 or off > HANGUL_LAST - HANGUL_BASE:
+		return []
+	return [floori(off / 588.0), floori((off % 588) / 28.0), off % 28]
+
+
+static func join_syllable(cho: int, jung: int, jong: int = 0) -> String:
+	return String.chr(HANGUL_BASE + cho * 588 + jung * 28 + jong)
+
+
 ## 받침이 있는 한글 글자인가 (조사 고르기: 이에요/예요, 을/를)
 static func has_final(syllable: String) -> bool:
 	if syllable.is_empty():

@@ -45,7 +45,7 @@ const SCHEMA := {
 	"hint_bubbles": {"section": "more", "type": "toggle", "default": true,
 		"label": ["가만히 있으면 힌트 기포", "Hint bubbles when idle"]},
 	"hide_known": {"section": "learning", "type": "toggle", "default": true,
-		"label": ["익숙한 단어 글자 숨기기", "Hide letters of known words"]},
+		"label": ["글자 힌트 점점 줄이기", "Fewer letter hints over time"]},
 }
 const ORDER := ["difficulty", "letter_density", "hide_known", "muted", "bgm_volume", "sfx_volume", "voice_volume", "voice_speed", "voice_wrong",
 		"hint_bubbles"]

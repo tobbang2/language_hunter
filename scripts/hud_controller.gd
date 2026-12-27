@@ -65,8 +65,10 @@ const TOOL_Z := 100                       # 도구 버튼·메뉴는 다른 HUD 
 const DEBUG_CORNER := 64.0                # 좌측 상단 구석: 빠르게 5번 → 디버그 오버레이
 const DEBUG_SIZE := Vector2(340, 250)
 const PANEL_SIZE := Vector2(560, 340)
-const TAB_SIZE := Vector2(132, 36)
-const TAB_COUNT := 3                       # [출항 준비] [단어 도감] [상점·친구]
+const TAB_SIZE := Vector2(98, 36)
+const TAB_ORDER := [0, 2, 3, 1]             # 탭 번호 → 화면 자리 ([놀이]는 출항 준비 바로 옆)
+const TAB_PLAY := 3
+const TAB_COUNT := 4                       # [출항 준비] [단어 도감] [상점·친구] [놀이]
 const PAGE_Y := 54                         # 탭 아래 내용 영역 시작
 const DEX_CAT_BTN := Vector2(45, 42)     # 도감 주제 단추 (그림 + 이름)
 const DEX_CAT_ICONS := {"": "별", "animal": "사자", "sea": "물고기", "food": "사과", "ride": "자동차", "nature": "꽃",
@@ -126,7 +128,7 @@ const SET_EN := {"joseon_scholar": "Joseon Scholar", "ocean_hero": "Ocean Hero",
 ## 영어는 미국 어린이 게임 말투로 짧고 신나게.
 const UI_TEXT := {
 	"title": ["바다·숲 낱말 탐험", "Ocean & Forest Word Quest"],
-	"tab.0": ["출항 준비", "Get Ready"], "tab.1": ["단어 도감", "Stickers"], "tab.2": ["상점·친구", "Shop & Gear"],
+	"tab.0": ["출항 준비", "Get Ready"], "tab.1": ["단어 도감", "Stickers"], "tab.2": ["상점·친구", "Shop & Gear"], "tab.3": ["놀이", "Play"],
 	"tab.dex": ["도감 %d/%d", "Stickers %d/%d"],
 	"cat.0": ["친구", "Friends"], "cat.1": ["머리", "Hats"], "cat.2": ["얼굴", "Faces"],
 	"cat.3": ["의상", "Outfits"], "cat.4": ["장식", "Extras"], "cat.5": ["장비", "Gear"],
@@ -159,6 +161,7 @@ const UI_TEXT := {
 	"treasure.ocean": ["보물 발견! 진주 +%d", "Ocean Treasure! Pearl +%d"],
 	"treasure.forest": ["숲속 보물 발견! 도토리 +%d", "Forest Treasure! Acorn +%d"],
 	"word.done": ["%s 완성!", "Awesome! %s!"], "word.new": ["새 스티커 도감 등록!", "New Sticker Unlocked!"],
+	"word.star": ["완전히 익혔어요! 별 보너스 +%d", "You know it by heart! Star Bonus +%d"],
 	"word.no": ["단어 %d/%d", "Word %d/%d"],
 	"finish": ["탐험 완료!", "Quest Clear!"], "finish.bonus": ["새 단어 발견 보너스 +%d개!", "New Word Bonus +%d!"],
 	"finish.ocean": ["보트로 돌아가기 (+진주 %d개)", "Back to Boat (+%d Pearls)"],
@@ -187,12 +190,39 @@ const UI_TEXT := {
 	"dex.record.ko": ["한글: 완성 %d번 · 오답 %d번", "Korean: %d solved · %d missed"],
 	"dex.record.en": ["영어: 완성 %d번 · 오답 %d번", "English: %d solved · %d missed"],
 	"dex.record.review": ["다시 연습해요", "Practice again"], "dex.record.known": ["잘 알아요!", "Got it!"],
+	"dex.record.star": ["완전히 익혔어요!", "Know it by heart!"],
 	"dex.cat.": ["전체", "All"], "dex.cat.animal": ["동물", "Animals"], "dex.cat.sea": ["물속", "Sea"],
 	"dex.cat.food": ["음식", "Food"], "dex.cat.ride": ["탈것", "Rides"], "dex.cat.nature": ["자연", "Nature"],
 	"dex.cat.people": ["사람", "People"], "dex.cat.wear": ["옷", "Clothes"], "dex.cat.home": ["집", "Home"],
 	"dex.cat.play": ["놀이", "Play"], "dex.cat.place": ["장소", "Places"],
 	"dex.empty": ["여기에는 단어가 없어요", "No words here"], "dex.complete": ["모두 모았어요!", "All collected!"],
 	"dex.listen": ["전체 듣기", "Listen All"],
+	"play.listen": ["소리 듣고 찾기", "Listen & Find"], "play.listen.sub": ["무슨 소리일까요?", "What did you hear?"],
+	"play.listen.ask": ["소리를 듣고 그림을 골라요", "Listen, then tap the picture"],
+	"play.read": ["글자 읽고 찾기", "Read & Find"], "play.read.sub": ["무슨 글자일까요?", "What does it say?"],
+	"play.read.ask": ["글자를 읽고 그림을 골라요", "Read it, then tap the picture"],
+	"play.build": ["글자 만들기", "Build a Letter"], "play.build.sub": ["소리를 모아 글자를 만들어요", "Put sounds together"],
+	"play.build.ask": ["들리는 글자를 만들어요", "Build what you hear"],
+	"play.build.en": ["첫소리 찾기", "First Sounds"], "play.build.en.sub": ["어떤 글자로 시작할까요?", "What letter does it start with?"],
+	"play.build.en.ask": ["첫 글자를 골라요", "Tap the first letter"],
+	"play.sentence": ["문장 놀이", "Sentence Fun"], "play.sentence.sub": ["빈칸에 들어갈 말은?", "Fill in the blank"],
+	"play.sentence.ask": ["문장을 듣고 빈칸을 채워요", "Listen and fill in the blank"],
+	"play.locked": ["탐험에서 단어를 더 배우면 열려요", "Learn more words to open"],
+	"play.back": ["그만하기", "Back"], "play.again": ["한 번 더!", "Play Again!"],
+	"play.end": ["참 잘했어요! 한 번에 %d / %d", "Great job! First try: %d / %d"], "play.reward": ["%s +%d개!", "%s +%d!"],
+	"parent.open": ["부모님 화면 (학습 기록)", "For parents (progress)"], "parent.do": ["열기", "Open"],
+	"parent.title.ko": ["한글 학습 기록 · 최근 7일", "Korean Progress · Last 7 Days"],
+	"parent.title.en": ["영어 학습 기록 · 최근 7일", "English Progress · Last 7 Days"],
+	"parent.today": ["오늘", "Today"], "parent.weekdays": ["일 월 화 수 목 금 토", "Sun Mon Tue Wed Thu Fri Sat"],
+	"parent.week": ["새 단어 %d개 · 다시 푼 단어 %d번 · 놀이 한 번에 정답 %d/%d", "New words: %d · Practiced again: %d · Right on first try: %d/%d"],
+	"parent.level": ["배우는 중 %d개 · 익숙해짐 %d개 · 완전히 익힘 %d개", "Learning: %d · Familiar: %d · Mastered: %d"],
+	"parent.due": ["지금 복습할 단어 %d개 (탐험에서 저절로 나와요)", "Ready to review: %d (they show up in the game)"],
+	"parent.words": ["[ 이번 주 새 단어 ]", "[ New this week ]"], "parent.mixed": ["[ 자주 헷갈리는 글자 ]", "[ Often mixed up ]"],
+	"parent.pair": ["%s → %s (%d번)", "%s → %s (x%d)"], "parent.none": ["아직 없어요", "Nothing yet"],
+	"parent.home": ["[ 오늘 이렇게 말해 보세요 ]", "[ Try saying this today ]"],
+	"parent.tip.start": ["짧은 탐험 한 번으로 첫 단어를 함께 배워 보세요.", "Play one Quick Trip together to learn a first word."],
+	"parent.tip.find": ["\"%s, 어디 있을까?\" 하고 그림책이나 집 안에서 함께 찾아보세요.", "\"Can you find: %s?\" Look for it in a book or around the house."],
+	"parent.tip.say": ["\"%s.\" 하고 천천히 말해 주고 따라 하게 해 주세요.", "Say \"%s.\" slowly and let your child repeat it."],
 }
 ## 코스튬 카탈로그 등 저장 상수는 스크립트를 preload 해서 읽는다 (Autoload 전역 이름 없이도 컴파일됨)
 const SAVE_SCRIPT := preload("res://scripts/save_manager.gd")
@@ -221,6 +251,7 @@ const C_SLOT_NOW := Color("1d3550")
 const C_SLOT_LATER := Color("1a2232")
 const C_SLOT_EDGE := Color("0f1622")
 const GUIDE_ALPHA := 0.38                # 아직 못 잡은 칸의 반투명 가이드 글자
+const GUIDE_SOUND_ONLY := 3              # 글자 힌트 마지막 단계: 그림 없이 소리만 듣고 찾기
 const FINISH_SIZE := Vector2(320, 80)
 const SECRET_TAPS := 5          # 진주 아이콘 연속 터치 횟수 → 테스트용 진주
 const SECRET_GAP := 0.6         # 연속으로 보는 최대 간격(초)
@@ -345,7 +376,7 @@ var _set_badges := {}                   # set_id → {ctrl, label}
 var _word_panel: Button                 # 상단 단어 조립 패널 (터치 → 힌트 다시 듣기)
 var _progress_label: Label
 var _return_label: Label
-var _guide_hidden := false                # 익숙한 단어: 못 잡은 칸에 흐린 정답 글자 대신 ? (틀리거나 힌트가 나오면 다시 보인다)
+var _guide_stage := 0                     # 글자 힌트 단계 0~3 (단어의 익힌 정도 level 을 따른다)
 var _pic_side := false                    # 단어 그림이 슬롯 왼쪽(짧은 단어)인지, 윗줄 가운데(긴 단어)인지
 var _slot_labels: Array[Label] = []
 var _slot_size := SLOT                  # 이번 판 슬롯 크기·간격 (글자 수가 많으면 자동 축소)
@@ -363,6 +394,8 @@ var _finish_sub: Label
 var _finish_bonus: Label
 var _secret_taps := 0
 var _secret_last := -10.0
+var _play: LearningPlay                 # [놀이] 탭
+var _report: ParentReport               # 부모님 화면
 var _diving_ui := false                 # true = 수중 HUD(미니맵·화살표·복귀 버튼) 표시 중
 
 
@@ -394,6 +427,9 @@ func _ready() -> void:
 	_build_camp()
 	_build_debug_overlay()
 	_build_settings_popup()
+	_report = ParentReport.new()
+	_root.add_child(_report)
+	_report.setup(self, _save)
 	_raise_tool_ui()                                         # 나중에 만든 단어판·팁 등이 도구 버튼 터치를 가리지 않게
 	if _diver:
 		_diver.tool_used.connect(_on_tool_used)
@@ -402,7 +438,7 @@ func _ready() -> void:
 		_world.round_started.connect(_on_round_started)
 		_world.syllable_captured.connect(_on_syllable_captured)
 		_world.wrong_captured.connect(_on_wrong_captured)
-		_world.hint_shown.connect(_reveal_guide)
+		_world.hint_shown.connect(_ease_guide)
 		_world.word_completed.connect(_on_word_completed)
 		_world.course_completed.connect(_on_course_completed)
 		_world.pal_tapped.connect(func(_id: String) -> void: _sfx_pop.play())
@@ -905,6 +941,7 @@ func _build_settings_popup() -> void:
 	list.add_theme_constant_override("separation", 6)
 	list.mouse_filter = Control.MOUSE_FILTER_PASS
 	scroll.add_child(list)
+	_build_parent_row(list)
 	for sec: Dictionary in GameSettings.SECTIONS:
 		var keys: Array[String] = GameSettings.keys_in(str(sec.id))
 		if keys.is_empty():
@@ -925,6 +962,26 @@ func _build_settings_popup() -> void:
 			list.add_child(_build_setting_row(key))
 	_build_settings_test_section(list)
 	_refresh_settings()
+
+
+## 설정 맨 위: [부모님 화면] 열기
+func _build_parent_row(list: VBoxContainer) -> void:
+	var row := HBoxContainer.new()
+	row.custom_minimum_size = Vector2(0, SETTINGS_ROW_H)
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_theme_constant_override("separation", 6)
+	var name_lb := _make_label("", FONT_S + 1, C_TEXT_DARK, Color(1, 1, 1, 0), 0)
+	name_lb.custom_minimum_size = Vector2(SETTINGS_NAME_W, SETTINGS_ROW_H)
+	name_lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	row.add_child(name_lb)
+	var b := _shop_button(Vector2.ZERO, Vector2(110, 32))
+	b.name = "ParentOpen"
+	b.custom_minimum_size = Vector2(110, 32)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.pressed.connect(func() -> void: _report.open())
+	row.add_child(b)
+	list.add_child(row)
+	_settings_widgets["parent.open"] = {"type": "parent", "name": name_lb, "button": b}
 
 
 ## 설정 맨 아래 [테스트]: 아기 동물 친구 6종 전체 해금 / 잠금 초기화 (도감 단어·코스튬은 건드리지 않는다)
@@ -1058,6 +1115,10 @@ func _refresh_settings() -> void:
 		if w.type == "test":
 			(w.name as Label).text = tr_ui(key)
 			_set_shop_button(w.button, tr_ui("test.do"), "green" if key == "test.unlock" else "gray", false)
+			continue
+		if w.type == "parent":
+			(w.name as Label).text = tr_ui(key)
+			_set_shop_button(w.button, tr_ui("parent.do"), "blue", false)
 			continue
 		(w.name as Label).text = _settings_text(GameSettings.SCHEMA[key].label)
 		var m := "_refresh_setting_" + str(w.type)
@@ -1599,17 +1660,37 @@ func _on_round_started(round_data: Dictionary, word_no: int, goal: int) -> void:
 	_progress_label.add_theme_color_override("font_color", Color("fff3d6"))
 	_word_panel.visible = _diving_ui
 	_finish_btn.visible = false
-	_guide_hidden = _save != null and bool(GameSettings.get_value("hide_known")) \
-			and bool(_save.is_known(round_data.word, str(round_data.get("lang", "ko"))))
+	_guide_stage = 0
+	if _save and bool(GameSettings.get_value("hide_known")):
+		_guide_stage = mini(int(_save.word_stat(round_data.word, str(round_data.get("lang", "ko"))).level), GUIDE_SOUND_ONLY)
 	_refresh_word_panel()
 	_speak_target_word({"delay": ROUND_VOICE_DELAY, "group": "round"})   # 새 단어는 바로 한 번 읽어 준다
 
 
-## 숨겼던 정답 글자를 이번 판 동안 다시 보여 준다
-func _reveal_guide() -> void:
-	if _guide_hidden:
-		_guide_hidden = false
+## 틀리거나 힌트가 나오면 이번 판 동안 글자 힌트를 한 단계 쉽게 한다
+func _ease_guide() -> void:
+	if _guide_stage > 0:
+		_guide_stage -= 1
 		_refresh_word_panel()
+
+
+## 아직 못 잡은 칸에 보여 줄 글자. 0단계 = 글자 전부 / 1단계 = 한 칸 걸러 (한 글자 단어는 첫소리만) / 2단계부터 = ?
+func _guide_text(i: int) -> String:
+	var syl := str(_slot_labels[i].get_meta("syl"))
+	if _guide_stage == 0:
+		return syl
+	if _guide_stage == 1:
+		var jamo := WordDatabase.split_syllable(syl)
+		if _slot_labels.size() == 1 and not jamo.is_empty():
+			return WordDatabase.CHO[jamo[0]]
+		if i % 2 == 0:
+			return syl
+	return "?"
+
+
+## 3단계(소리만): 단어를 완성할 때까지 그림도 가린다
+func _picture_hidden() -> bool:
+	return _guide_stage >= GUIDE_SOUND_ONLY and _world != null and _world.slot_filled.has(false)
 
 
 ## 이번 판 목표 단어 전체를 학습 언어로 읽는다 (판 시작 / 단어판 터치). 다시 부르면 끊고 새로 읽는다.
@@ -1661,7 +1742,7 @@ func _refresh_word_panel() -> void:
 	for i in _slot_labels.size():
 		var lb := _slot_labels[i]
 		lb.visible = true
-		lb.text = "?" if _guide_hidden and not _slot_done(i) else str(lb.get_meta("syl"))
+		lb.text = str(lb.get_meta("syl")) if _slot_done(i) else _guide_text(i)
 		lb.add_theme_color_override("font_color", Color("0e3a4a") if _slot_done(i) else Color(1, 1, 1, GUIDE_ALPHA))
 	_word_panel.queue_redraw()
 
@@ -1702,12 +1783,25 @@ func _draw_word_picture(w: int, x0: int) -> void:
 		return
 	if not _pic_side:
 		_px(_word_panel, (w >> 1) - 15, 1, 30, 28, Color("fff6dc"))
+		if _picture_hidden():
+			_draw_speaker(_word_panel, Vector2i((w >> 1) - 10, 4), 1)
+			return
 		_word_panel.draw_texture_rect(tex, Rect2((w >> 1) - 13, 2, 26, 26), false)
 		return
 	var x := x0 - SLOT_GAP - PIC_SIZE
 	_px(_word_panel, x, SLOT_Y, PIC_SIZE, PIC_SIZE, C_WOOD_EDGE)
 	_px(_word_panel, x + 2, SLOT_Y + 2, PIC_SIZE - 4, PIC_SIZE - 4, Color("fff6dc"))
+	if _picture_hidden():
+		_draw_speaker(_word_panel, Vector2i(x + 5, SLOT_Y + 6), 2)
+		return
 	_word_panel.draw_texture_rect(tex, Rect2(x + 3, SLOT_Y + 3, 42, 42), false)
+
+
+## 스피커 도트 (19x20 × sc): "소리를 듣고 찾아요"
+func _draw_speaker(ci: CanvasItem, o: Vector2i, sc: int) -> void:
+	var c := Color("16424a")
+	for r: Rect2i in [Rect2i(0, 7, 4, 6), Rect2i(4, 4, 3, 12), Rect2i(7, 1, 3, 18), Rect2i(12, 6, 2, 8), Rect2i(16, 3, 2, 14)]:
+		_px(ci, o.x + r.position.x * sc, o.y + r.position.y * sc, r.size.x * sc, r.size.y * sc, c)
 
 
 ## 패널 터치: 이미 채운 칸을 누르면 그 한 글자만, 그 밖(빈 칸·단어판 여백)은 목표 단어 전체 발음 ('쪼개 듣기').
@@ -1785,7 +1879,7 @@ func _on_syllable_captured(_word: String, index: int) -> void:
 func _on_wrong_captured(caught: String, expected: String) -> void:
 	if expected == "":
 		return
-	_reveal_guide()
+	_ease_guide()
 	if caught.unicode_at(0) < 0x80:
 		_show_tip("Oops, that's '%s'! Let's find '%s'!" % [caught, expected])
 	else:
@@ -1851,7 +1945,9 @@ func _on_word_completed(word: String, _word_no: int, _goal: int) -> void:
 	_refresh_word_panel()
 	if _world:
 		word = str(_world.current_round.get("display", word))     # 영어 탐험이면 영어 철자
-	if _world and _world.last_word_was_new:
+	if _world and _world.last_mastered_bonus > 0:
+		_show_banner((tr_ui("word.done") % word) + "\n" + tr_ui("word.star") % _world.last_mastered_bonus, FONT_L)
+	elif _world and _world.last_word_was_new:
 		_show_banner((tr_ui("word.done") % word) + "\n" + tr_ui("word.new"), FONT_L)
 	else:
 		_show_banner(tr_ui("word.done") % word, 48)
@@ -1988,10 +2084,10 @@ func _build_camp() -> void:
 	for i in TAB_COUNT:
 		var tb := _make_button(TAB_SIZE)
 		tb.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-		tb.position = Vector2(12 + i * (TAB_SIZE.x + 6), 8)
+		tb.position = Vector2(12 + TAB_ORDER[i] * (TAB_SIZE.x + 6), 8)
 		tb.draw.connect(_draw_tab.bind(tb, i))
 		tb.pressed.connect(_set_tab.bind(i))
-		var lb := _make_label("", FONT_L, Color("fff3d6"), C_WOOD_EDGE, 5)
+		var lb := _make_label("", 18, Color("fff3d6"), C_WOOD_EDGE, 5)
 		lb.size = TAB_SIZE
 		tb.add_child(_loc(lb, "tab.%d" % i))
 		_camp_panel.add_child(tb)
@@ -2020,6 +2116,11 @@ func _build_camp() -> void:
 	_build_launch_page(_pages[0])
 	_build_dex_page(_pages[1])
 	_build_shop_page(_pages[2])
+	_play = LearningPlay.new()
+	_play.name = "LearningPlay"
+	_play.size = _pages[TAB_PLAY].size
+	_pages[TAB_PLAY].add_child(_play)
+	_play.setup(self, _save, _world)
 	# 게임 타이틀 (패널 위 왼쪽 — 오른쪽에는 언어 스위치)
 	_title_plate = Control.new()
 	_title_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2129,6 +2230,8 @@ func _apply_ui_lang() -> void:
 	_refresh_pearl_label()
 	_refresh_shop()
 	_refresh_dex()
+	if _play:
+		_play.show_home()
 
 
 ## 메인 난이도 버튼 3개: 바다 = 싱글/더블/대형 탱크, 숲 = 힙색/백팩/대형 배낭 (맵 크기·단어 길이 단계는 그대로)
@@ -3341,7 +3444,14 @@ func _deny(btn: Button) -> void:
 		tw.tween_property(btn, "position:x", x0 + dx, 0.04)
 
 
+func _redraw_tabs() -> void:
+	for tb in _tab_btns:
+		tb.queue_redraw()
+
+
 func _set_tab(i: int) -> void:
+	if _play and (_tab == TAB_PLAY) != (i == TAB_PLAY):
+		_play.show_home()                                    # 놀이 도중 다른 탭으로 가면 발음도 멈춘다
 	_tab = i
 	for k in _pages.size():
 		_pages[k].visible = k == i
@@ -3358,6 +3468,8 @@ func _draw_tab(tb: Button, i: int) -> void:
 	_px(tb, 0, 0, w, h, C_WOOD_EDGE)
 	_px(tb, 1, 1, w - 2, h - 2, Color("c48a4e") if on else Color("6e4420"))
 	_px(tb, 1, 1, w - 2, 2, Color("e0b07a") if on else Color("8a5a30"))
+	if i == TAB_PLAY and _play and _play.has_new():          # 방금 배운 단어 퀴즈가 기다린다
+		_draw_star(tb, Vector2(w - 8, 6), 8.0)
 
 
 func _draw_camp_panel() -> void:
@@ -3475,6 +3587,8 @@ func _draw_dex_card(card: Button, word: String) -> void:
 			_px(card, 7, 7, 14, 16, Color("ff8a3c"))
 			_px(card, 13, 9, 2, 7, Color.WHITE)
 			_px(card, 13, 18, 2, 2, Color.WHITE)
+		elif _save and bool(_save.is_mastered(word, _dex_lang)):   # 완전히 익힌 단어: 금색 별
+			_draw_star(card, Vector2(15, 16), 10.0)
 	else:
 		# 미획득: 어두운 카드 + 검은 실루엣
 		_px(card, 0, 0, w, h, C_SLOT_EDGE)
@@ -3490,6 +3604,15 @@ func _draw_dex_card(card: Button, word: String) -> void:
 				var c := Vector2i(10 if i % 2 == 0 else w - 10, 10 if i < 2 else h - 10)
 				_px(card, c.x - 1, c.y - 4, 2, 8, Color("fff27a"))
 				_px(card, c.x - 4, c.y - 1, 8, 2, Color("fff27a"))
+
+
+func _draw_star(ci: CanvasItem, c: Vector2, r: float) -> void:
+	for pass_i in 2:
+		var pts := PackedVector2Array()
+		var rr := r + 2.5 if pass_i == 0 else r
+		for k in 10:
+			pts.append(c + Vector2.UP.rotated(k * PI / 5.0) * (rr if k % 2 == 0 else rr * 0.5))
+		ci.draw_colored_polygon(pts, C_WOOD_EDGE if pass_i == 0 else C_GOLD)
 
 
 ## 해금된 카드를 터치하면 반짝이며 통통 튀고, 그 단어를 크게 읽어 준다.
@@ -3658,6 +3781,9 @@ func _refresh_dex_record(lb: Label) -> void:
 	if bool(st.review):
 		text += "  ·  " + tr_ui("dex.record.review")
 		col = Color("b8420f")
+	elif _save and bool(_save.is_mastered(_dex_detail_word, _dex_detail_lang)):
+		text += "  ·  " + tr_ui("dex.record.star")
+		col = Color("8a5a00")
 	elif _save and bool(_save.is_known(_dex_detail_word, _dex_detail_lang)):
 		text += "  ·  " + tr_ui("dex.record.known")
 		col = Color("1f6b2e")
@@ -3962,6 +4088,13 @@ func _set_diving_ui(on: bool) -> void:
 	if not on:
 		_refresh_dex()                                       # 이번 탐험의 기록(복습 표시)을 도감 카드에 반영
 		VoiceManager.cancel_group("round")                   # 캠프로 돌아오면 시작 단어 발음은 멈춘다
+		if _world and not _world.finished_words.is_empty():
+			_play.recent.assign(_world.finished_words)
+			_world.finished_words.clear()
+		_play.show_home()
+		_redraw_tabs()
+	else:
+		_play.show_home()                                    # 놀이 음성이 탐험에 섞이지 않게
 	_minimap.visible = on
 	_return_btn.visible = on
 	_close_tool_menu()
