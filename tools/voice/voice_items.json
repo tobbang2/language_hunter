@@ -161,11 +161,27 @@
 },
 {
 "lang": "ko",
+"kind": "word",
+"text": "구명정",
+"group": "ko_word",
+"theme": "ocean",
+"file": "ko_w_uAD6CuBA85uC815"
+},
+{
+"lang": "ko",
 "kind": "syllable",
 "text": "귀",
 "group": "ko_word",
 "theme": "all",
 "file": "ko_s_uADC0"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "귤",
+"group": "ko_word",
+"theme": "forest",
+"file": "ko_s_uADE4"
 },
 {
 "lang": "ko",
@@ -262,6 +278,22 @@
 "group": "ko_word",
 "theme": "forest",
 "file": "ko_w_uB099uD0C0"
+},
+{
+"lang": "ko",
+"kind": "word",
+"text": "냄비",
+"group": "ko_word",
+"theme": "all",
+"file": "ko_w_uB0C4uBE44"
+},
+{
+"lang": "ko",
+"kind": "word",
+"text": "너구리",
+"group": "ko_word",
+"theme": "forest",
+"file": "ko_w_uB108uAD6CuB9AC"
 },
 {
 "lang": "ko",
@@ -434,6 +466,14 @@
 {
 "lang": "ko",
 "kind": "word",
+"text": "멸치",
+"group": "ko_word",
+"theme": "ocean",
+"file": "ko_w_uBA78uCE58"
+},
+{
+"lang": "ko",
+"kind": "word",
 "text": "모닥불",
 "group": "ko_word",
 "theme": "forest",
@@ -462,6 +502,22 @@
 "group": "ko_word",
 "theme": "all",
 "file": "ko_w_uBAA8uC790"
+},
+{
+"lang": "ko",
+"kind": "word",
+"text": "목도리",
+"group": "ko_word",
+"theme": "all",
+"file": "ko_w_uBAA9uB3C4uB9AC"
+},
+{
+"lang": "ko",
+"kind": "word",
+"text": "무당벌레",
+"group": "ko_word",
+"theme": "forest",
+"file": "ko_w_uBB34uB2F9uBC8CuB808"
 },
 {
 "lang": "ko",
@@ -538,10 +594,26 @@
 {
 "lang": "ko",
 "kind": "word",
+"text": "바지",
+"group": "ko_word",
+"theme": "all",
+"file": "ko_w_uBC14uC9C0"
+},
+{
+"lang": "ko",
+"kind": "word",
 "text": "바지락",
 "group": "ko_word",
 "theme": "ocean",
 "file": "ko_w_uBC14uC9C0uB77D"
+},
+{
+"lang": "ko",
+"kind": "word",
+"text": "반지",
+"group": "ko_word",
+"theme": "all",
+"file": "ko_w_uBC18uC9C0"
 },
 {
 "lang": "ko",
@@ -569,6 +641,14 @@
 },
 {
 "lang": "ko",
+"kind": "syllable",
+"text": "뱀",
+"group": "ko_word",
+"theme": "forest",
+"file": "ko_s_uBC40"
+},
+{
+"lang": "ko",
 "kind": "word",
 "text": "버섯",
 "group": "ko_word",
@@ -582,6 +662,22 @@
 "group": "ko_word",
 "theme": "forest",
 "file": "ko_w_uBC84uC2A4"
+},
+{
+"lang": "ko",
+"kind": "word",
+"text": "번개",
+"group": "ko_word",
+"theme": "forest",
+"file": "ko_w_uBC88uAC1C"
+},
+{
+"lang": "ko",
+"kind": "word",
+"text": "범고래",
+"group": "ko_word",
+"theme": "ocean",
+"file": "ko_w_uBC94uACE0uB798"
 },
 {
 "lang": "ko",
@@ -658,6 +754,14 @@
 {
 "lang": "ko",
 "kind": "syllable",
+"text": "붓",
+"group": "ko_word",
+"theme": "all",
+"file": "ko_s_uBD93"
+},
+{
+"lang": "ko",
+"kind": "syllable",
 "text": "비",
 "group": "ko_word",
 "theme": "forest",
@@ -666,10 +770,34 @@
 {
 "lang": "ko",
 "kind": "word",
+"text": "비누",
+"group": "ko_word",
+"theme": "all",
+"file": "ko_w_uBE44uB204"
+},
+{
+"lang": "ko",
+"kind": "word",
 "text": "비행기",
 "group": "ko_word",
 "theme": "forest",
 "file": "ko_w_uBE44uD589uAE30"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "빗",
+"group": "ko_word",
+"theme": "all",
+"file": "ko_s_uBE57"
+},
+{
+"lang": "ko",
+"kind": "word",
+"text": "빙산",
+"group": "ko_word",
+"theme": "ocean",
+"file": "ko_w_uBE59uC0B0"
 },
 {
 "lang": "ko",
@@ -817,6 +945,14 @@
 },
 {
 "lang": "ko",
+"kind": "word",
+"text": "소용돌이",
+"group": "ko_word",
+"theme": "ocean",
+"file": "ko_w_uC18CuC6A9uB3CCuC774"
+},
+{
+"lang": "ko",
 "kind": "syllable",
 "text": "손",
 "group": "ko_word",
@@ -934,6 +1070,14 @@
 "group": "ko_word",
 "theme": "forest",
 "file": "ko_w_uC5ECuC6B0"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "연",
+"group": "ko_word",
+"theme": "all",
+"file": "ko_s_uC5F0"
 },
 {
 "lang": "ko",
@@ -1066,10 +1210,34 @@
 {
 "lang": "ko",
 "kind": "word",
+"text": "잠수부",
+"group": "ko_word",
+"theme": "ocean",
+"file": "ko_w_uC7A0uC218uBD80"
+},
+{
+"lang": "ko",
+"kind": "word",
 "text": "잠수함",
 "group": "ko_word",
 "theme": "ocean",
 "file": "ko_w_uC7A0uC218uD568"
+},
+{
+"lang": "ko",
+"kind": "word",
+"text": "잠자리",
+"group": "ko_word",
+"theme": "forest",
+"file": "ko_w_uC7A0uC790uB9AC"
+},
+{
+"lang": "ko",
+"kind": "word",
+"text": "장갑",
+"group": "ko_word",
+"theme": "all",
+"file": "ko_w_uC7A5uAC11"
 },
 {
 "lang": "ko",
@@ -1098,10 +1266,26 @@
 {
 "lang": "ko",
 "kind": "word",
+"text": "전화기",
+"group": "ko_word",
+"theme": "all",
+"file": "ko_w_uC804uD654uAE30"
+},
+{
+"lang": "ko",
+"kind": "word",
 "text": "조개",
 "group": "ko_word",
 "theme": "ocean",
 "file": "ko_w_uC870uAC1C"
+},
+{
+"lang": "ko",
+"kind": "word",
+"text": "조끼",
+"group": "ko_word",
+"theme": "ocean",
+"file": "ko_w_uC870uB07C"
 },
 {
 "lang": "ko",
@@ -1118,6 +1302,14 @@
 "group": "ko_word",
 "theme": "all",
 "file": "ko_s_uC885"
+},
+{
+"lang": "ko",
+"kind": "word",
+"text": "주사위",
+"group": "ko_word",
+"theme": "all",
+"file": "ko_w_uC8FCuC0ACuC704"
 },
 {
 "lang": "ko",
@@ -1154,6 +1346,14 @@
 {
 "lang": "ko",
 "kind": "word",
+"text": "참새",
+"group": "ko_word",
+"theme": "forest",
+"file": "ko_w_uCC38uC0C8"
+},
+{
+"lang": "ko",
+"kind": "word",
 "text": "참치",
 "group": "ko_word",
 "theme": "ocean",
@@ -1182,6 +1382,14 @@
 "group": "ko_word",
 "theme": "all",
 "file": "ko_w_uCE68uB300"
+},
+{
+"lang": "ko",
+"kind": "word",
+"text": "칫솔",
+"group": "ko_word",
+"theme": "all",
+"file": "ko_w_uCE6BuC194"
 },
 {
 "lang": "ko",
@@ -1254,6 +1462,22 @@
 "group": "ko_word",
 "theme": "all",
 "file": "ko_w_uCFE0uD0A4"
+},
+{
+"lang": "ko",
+"kind": "word",
+"text": "타조",
+"group": "ko_word",
+"theme": "forest",
+"file": "ko_w_uD0C0uC870"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "탑",
+"group": "ko_word",
+"theme": "all",
+"file": "ko_s_uD0D1"
 },
 {
 "lang": "ko",
@@ -1465,6 +1689,22 @@
 },
 {
 "lang": "ko",
+"kind": "word",
+"text": "홍합",
+"group": "ko_word",
+"theme": "ocean",
+"file": "ko_w_uD64DuD569"
+},
+{
+"lang": "ko",
+"kind": "word",
+"text": "화산",
+"group": "ko_word",
+"theme": "forest",
+"file": "ko_w_uD654uC0B0"
+},
+{
+"lang": "ko",
 "kind": "syllable",
 "text": "가",
 "group": "ko_syl",
@@ -1502,7 +1742,7 @@
 "lang": "ko",
 "kind": "syllable",
 "text": "갑",
-"group": "ko_dis",
+"group": "ko_syl",
 "file": "ko_s_uAC11"
 },
 {
@@ -1956,6 +2196,13 @@
 {
 "lang": "ko",
 "kind": "syllable",
+"text": "깃",
+"group": "ko_dis",
+"file": "ko_s_uAE43"
+},
+{
+"lang": "ko",
+"kind": "syllable",
 "text": "깅",
 "group": "ko_dis",
 "file": "ko_s_uAE45"
@@ -2160,7 +2407,7 @@
 "lang": "ko",
 "kind": "syllable",
 "text": "냄",
-"group": "ko_dis",
+"group": "ko_syl",
 "file": "ko_s_uB0C4"
 },
 {
@@ -2188,7 +2435,7 @@
 "lang": "ko",
 "kind": "syllable",
 "text": "너",
-"group": "ko_dis",
+"group": "ko_syl",
 "file": "ko_s_uB108"
 },
 {
@@ -2419,7 +2666,7 @@
 "lang": "ko",
 "kind": "syllable",
 "text": "누",
-"group": "ko_dis",
+"group": "ko_syl",
 "file": "ko_s_uB204"
 },
 {
@@ -2435,6 +2682,13 @@
 "text": "눌",
 "group": "ko_dis",
 "file": "ko_s_uB20C"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "눔",
+"group": "ko_dis",
+"file": "ko_s_uB214"
 },
 {
 "lang": "ko",
@@ -2477,6 +2731,13 @@
 "text": "뉴",
 "group": "ko_dis",
 "file": "ko_s_uB274"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "뉼",
+"group": "ko_dis",
+"file": "ko_s_uB27C"
 },
 {
 "lang": "ko",
@@ -3009,6 +3270,13 @@
 "text": "듀",
 "group": "ko_dis",
 "file": "ko_s_uB4C0"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "듈",
+"group": "ko_dis",
+"file": "ko_s_uB4C8"
 },
 {
 "lang": "ko",
@@ -3637,14 +3905,14 @@
 "lang": "ko",
 "kind": "syllable",
 "text": "멸",
-"group": "ko_dis",
+"group": "ko_syl",
 "file": "ko_s_uBA78"
 },
 {
 "lang": "ko",
 "kind": "syllable",
 "text": "명",
-"group": "ko_dis",
+"group": "ko_syl",
 "file": "ko_s_uBA85"
 },
 {
@@ -3665,7 +3933,7 @@
 "lang": "ko",
 "kind": "syllable",
 "text": "목",
-"group": "ko_dis",
+"group": "ko_syl",
 "file": "ko_s_uBAA9"
 },
 {
@@ -3818,6 +4086,13 @@
 {
 "lang": "ko",
 "kind": "syllable",
+"text": "뮬",
+"group": "ko_dis",
+"file": "ko_s_uBBAC"
+},
+{
+"lang": "ko",
+"kind": "syllable",
 "text": "므",
 "group": "ko_dis",
 "file": "ko_s_uBBC0"
@@ -3884,6 +4159,13 @@
 "text": "미",
 "group": "ko_syl",
 "file": "ko_s_uBBF8"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "믹",
+"group": "ko_dis",
+"file": "ko_s_uBBF9"
 },
 {
 "lang": "ko",
@@ -3993,13 +4275,6 @@
 {
 "lang": "ko",
 "kind": "syllable",
-"text": "뱀",
-"group": "ko_dis",
-"file": "ko_s_uBC40"
-},
-{
-"lang": "ko",
-"kind": "syllable",
 "text": "뱅",
 "group": "ko_dis",
 "file": "ko_s_uBC45"
@@ -4036,7 +4311,7 @@
 "lang": "ko",
 "kind": "syllable",
 "text": "번",
-"group": "ko_dis",
+"group": "ko_syl",
 "file": "ko_s_uBC88"
 },
 {
@@ -4050,7 +4325,7 @@
 "lang": "ko",
 "kind": "syllable",
 "text": "범",
-"group": "ko_dis",
+"group": "ko_syl",
 "file": "ko_s_uBC94"
 },
 {
@@ -4252,16 +4527,16 @@
 {
 "lang": "ko",
 "kind": "syllable",
-"text": "붑",
+"text": "붐",
 "group": "ko_dis",
-"file": "ko_s_uBD91"
+"file": "ko_s_uBD90"
 },
 {
 "lang": "ko",
 "kind": "syllable",
-"text": "붓",
+"text": "붑",
 "group": "ko_dis",
-"file": "ko_s_uBD93"
+"file": "ko_s_uBD91"
 },
 {
 "lang": "ko",
@@ -4297,6 +4572,13 @@
 "text": "뷰",
 "group": "ko_dis",
 "file": "ko_s_uBDF0"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "뷸",
+"group": "ko_dis",
+"file": "ko_s_uBDF8"
 },
 {
 "lang": "ko",
@@ -4399,15 +4681,8 @@
 {
 "lang": "ko",
 "kind": "syllable",
-"text": "빗",
-"group": "ko_dis",
-"file": "ko_s_uBE57"
-},
-{
-"lang": "ko",
-"kind": "syllable",
 "text": "빙",
-"group": "ko_dis",
+"group": "ko_syl",
 "file": "ko_s_uBE59"
 },
 {
@@ -4673,7 +4948,7 @@
 "lang": "ko",
 "kind": "syllable",
 "text": "솔",
-"group": "ko_dis",
+"group": "ko_syl",
 "file": "ko_s_uC194"
 },
 {
@@ -4836,6 +5111,13 @@
 "text": "슈",
 "group": "ko_dis",
 "file": "ko_s_uC288"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "슐",
+"group": "ko_dis",
+"file": "ko_s_uC290"
 },
 {
 "lang": "ko",
@@ -5176,13 +5458,6 @@
 {
 "lang": "ko",
 "kind": "syllable",
-"text": "연",
-"group": "ko_syl",
-"file": "ko_s_uC5F0"
-},
-{
-"lang": "ko",
-"kind": "syllable",
 "text": "열",
 "group": "ko_syl",
 "file": "ko_s_uC5F4"
@@ -5400,6 +5675,13 @@
 {
 "lang": "ko",
 "kind": "syllable",
+"text": "율",
+"group": "ko_dis",
+"file": "ko_s_uC728"
+},
+{
+"lang": "ko",
+"kind": "syllable",
 "text": "으",
 "group": "ko_dis",
 "file": "ko_s_uC73C"
@@ -5494,6 +5776,13 @@
 "text": "임",
 "group": "ko_dis",
 "file": "ko_s_uC784"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "잇",
+"group": "ko_dis",
+"file": "ko_s_uC787"
 },
 {
 "lang": "ko",
@@ -5660,7 +5949,7 @@
 "lang": "ko",
 "kind": "syllable",
 "text": "정",
-"group": "ko_dis",
+"group": "ko_syl",
 "file": "ko_s_uC815"
 },
 {
@@ -5911,6 +6200,13 @@
 {
 "lang": "ko",
 "kind": "syllable",
+"text": "쥴",
+"group": "ko_dis",
+"file": "ko_s_uC974"
+},
+{
+"lang": "ko",
+"kind": "syllable",
 "text": "즈",
 "group": "ko_syl",
 "file": "ko_s_uC988"
@@ -5998,6 +6294,13 @@
 "text": "짐",
 "group": "ko_dis",
 "file": "ko_s_uC9D0"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "짓",
+"group": "ko_dis",
+"file": "ko_s_uC9D3"
 },
 {
 "lang": "ko",
@@ -6422,6 +6725,13 @@
 {
 "lang": "ko",
 "kind": "syllable",
+"text": "츌",
+"group": "ko_dis",
+"file": "ko_s_uCE0C"
+},
+{
+"lang": "ko",
+"kind": "syllable",
 "text": "츠",
 "group": "ko_dis",
 "file": "ko_s_uCE20"
@@ -6460,6 +6770,13 @@
 "text": "츱",
 "group": "ko_dis",
 "file": "ko_s_uCE31"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "츳",
+"group": "ko_dis",
+"file": "ko_s_uCE33"
 },
 {
 "lang": "ko",
@@ -6516,6 +6833,13 @@
 "text": "칩",
 "group": "ko_dis",
 "file": "ko_s_uCE69"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "칫",
+"group": "ko_syl",
+"file": "ko_s_uCE6B"
 },
 {
 "lang": "ko",
@@ -6765,6 +7089,13 @@
 {
 "lang": "ko",
 "kind": "syllable",
+"text": "텁",
+"group": "ko_dis",
+"file": "ko_s_uD141"
+},
+{
+"lang": "ko",
+"kind": "syllable",
 "text": "텅",
 "group": "ko_dis",
 "file": "ko_s_uD145"
@@ -6800,6 +7131,13 @@
 {
 "lang": "ko",
 "kind": "syllable",
+"text": "톱",
+"group": "ko_dis",
+"file": "ko_s_uD1B1"
+},
+{
+"lang": "ko",
+"kind": "syllable",
 "text": "통",
 "group": "ko_dis",
 "file": "ko_s_uD1B5"
@@ -6824,6 +7162,13 @@
 "text": "툰",
 "group": "ko_dis",
 "file": "ko_s_uD230"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "툽",
+"group": "ko_dis",
+"file": "ko_s_uD23D"
 },
 {
 "lang": "ko",
@@ -6863,6 +7208,13 @@
 {
 "lang": "ko",
 "kind": "syllable",
+"text": "틉",
+"group": "ko_dis",
+"file": "ko_s_uD2C9"
+},
+{
+"lang": "ko",
+"kind": "syllable",
 "text": "틍",
 "group": "ko_dis",
 "file": "ko_s_uD2CD"
@@ -6887,6 +7239,13 @@
 "text": "틴",
 "group": "ko_dis",
 "file": "ko_s_uD2F4"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "팁",
+"group": "ko_dis",
+"file": "ko_s_uD301"
 },
 {
 "lang": "ko",
@@ -7304,6 +7663,13 @@
 {
 "lang": "ko",
 "kind": "syllable",
+"text": "퓰",
+"group": "ko_dis",
+"file": "ko_s_uD4F0"
+},
+{
+"lang": "ko",
+"kind": "syllable",
 "text": "프",
 "group": "ko_dis",
 "file": "ko_s_uD504"
@@ -7395,6 +7761,13 @@
 {
 "lang": "ko",
 "kind": "syllable",
+"text": "핏",
+"group": "ko_dis",
+"file": "ko_s_uD54F"
+},
+{
+"lang": "ko",
+"kind": "syllable",
 "text": "핑",
 "group": "ko_dis",
 "file": "ko_s_uD551"
@@ -7445,7 +7818,7 @@
 "lang": "ko",
 "kind": "syllable",
 "text": "합",
-"group": "ko_dis",
+"group": "ko_syl",
 "file": "ko_s_uD569"
 },
 {
@@ -7683,7 +8056,7 @@
 "lang": "ko",
 "kind": "syllable",
 "text": "홍",
-"group": "ko_dis",
+"group": "ko_syl",
 "file": "ko_s_uD64D"
 },
 {
@@ -7697,7 +8070,7 @@
 "lang": "ko",
 "kind": "syllable",
 "text": "화",
-"group": "ko_dis",
+"group": "ko_syl",
 "file": "ko_s_uD654"
 },
 {
@@ -7773,6 +8146,13 @@
 {
 "lang": "ko",
 "kind": "syllable",
+"text": "훕",
+"group": "ko_dis",
+"file": "ko_s_uD6D5"
+},
+{
+"lang": "ko",
+"kind": "syllable",
 "text": "훗",
 "group": "ko_dis",
 "file": "ko_s_uD6D7"
@@ -7811,6 +8191,13 @@
 "text": "휴",
 "group": "ko_dis",
 "file": "ko_s_uD734"
+},
+{
+"lang": "ko",
+"kind": "syllable",
+"text": "휼",
+"group": "ko_dis",
+"file": "ko_s_uD73C"
 },
 {
 "lang": "ko",
@@ -7906,6 +8293,13 @@
 {
 "lang": "ko",
 "kind": "syllable",
+"text": "힛",
+"group": "ko_dis",
+"file": "ko_s_uD79B"
+},
+{
+"lang": "ko",
+"kind": "syllable",
 "text": "힝",
 "group": "ko_dis",
 "file": "ko_s_uD79D"
@@ -7940,6 +8334,14 @@
 "group": "en_word",
 "theme": "ocean",
 "file": "en_w_anchor"
+},
+{
+"lang": "en",
+"kind": "word",
+"text": "Anchovy",
+"group": "en_word",
+"theme": "ocean",
+"file": "en_w_anchovy"
 },
 {
 "lang": "en",
@@ -8096,6 +8498,14 @@
 {
 "lang": "en",
 "kind": "word",
+"text": "Brush",
+"group": "en_word",
+"theme": "all",
+"file": "en_w_brush"
+},
+{
+"lang": "en",
+"kind": "word",
 "text": "Burger",
 "group": "en_word",
 "theme": "all",
@@ -8248,6 +8658,14 @@
 {
 "lang": "en",
 "kind": "word",
+"text": "Comb",
+"group": "en_word",
+"theme": "all",
+"file": "en_w_comb"
+},
+{
+"lang": "en",
+"kind": "word",
 "text": "Compass",
 "group": "en_word",
 "theme": "ocean",
@@ -8328,10 +8746,26 @@
 {
 "lang": "en",
 "kind": "word",
+"text": "Dice",
+"group": "en_word",
+"theme": "all",
+"file": "en_w_dice"
+},
+{
+"lang": "en",
+"kind": "word",
 "text": "Dinosaur",
 "group": "en_word",
 "theme": "all",
 "file": "en_w_dinosaur"
+},
+{
+"lang": "en",
+"kind": "word",
+"text": "Diver",
+"group": "en_word",
+"theme": "ocean",
+"file": "en_w_diver"
 },
 {
 "lang": "en",
@@ -8364,6 +8798,14 @@
 "group": "en_word",
 "theme": "all",
 "file": "en_w_dragon"
+},
+{
+"lang": "en",
+"kind": "word",
+"text": "Dragonfly",
+"group": "en_word",
+"theme": "forest",
+"file": "en_w_dragonfly"
 },
 {
 "lang": "en",
@@ -8496,6 +8938,14 @@
 {
 "lang": "en",
 "kind": "word",
+"text": "Gloves",
+"group": "en_word",
+"theme": "all",
+"file": "en_w_gloves"
+},
+{
+"lang": "en",
+"kind": "word",
 "text": "Grape",
 "group": "en_word",
 "theme": "forest",
@@ -8584,6 +9034,14 @@
 {
 "lang": "en",
 "kind": "word",
+"text": "Iceberg",
+"group": "en_word",
+"theme": "ocean",
+"file": "en_w_iceberg"
+},
+{
+"lang": "en",
+"kind": "word",
 "text": "Island",
 "group": "en_word",
 "theme": "ocean",
@@ -8624,10 +9082,26 @@
 {
 "lang": "en",
 "kind": "word",
+"text": "Kite",
+"group": "en_word",
+"theme": "all",
+"file": "en_w_kite"
+},
+{
+"lang": "en",
+"kind": "word",
 "text": "Koala",
 "group": "en_word",
 "theme": "forest",
 "file": "en_w_koala"
+},
+{
+"lang": "en",
+"kind": "word",
+"text": "Ladybug",
+"group": "en_word",
+"theme": "forest",
+"file": "en_w_ladybug"
 },
 {
 "lang": "en",
@@ -8648,10 +9122,26 @@
 {
 "lang": "en",
 "kind": "word",
+"text": "Lifeboat",
+"group": "en_word",
+"theme": "ocean",
+"file": "en_w_lifeboat"
+},
+{
+"lang": "en",
+"kind": "word",
 "text": "Lighthouse",
 "group": "en_word",
 "theme": "ocean",
 "file": "en_w_lighthouse"
+},
+{
+"lang": "en",
+"kind": "word",
+"text": "Lightning",
+"group": "en_word",
+"theme": "forest",
+"file": "en_w_lightning"
 },
 {
 "lang": "en",
@@ -8760,6 +9250,14 @@
 {
 "lang": "en",
 "kind": "word",
+"text": "Mussel",
+"group": "en_word",
+"theme": "ocean",
+"file": "en_w_mussel"
+},
+{
+"lang": "en",
+"kind": "word",
 "text": "Net",
 "group": "en_word",
 "theme": "ocean",
@@ -8784,6 +9282,22 @@
 {
 "lang": "en",
 "kind": "word",
+"text": "Orca",
+"group": "en_word",
+"theme": "ocean",
+"file": "en_w_orca"
+},
+{
+"lang": "en",
+"kind": "word",
+"text": "Ostrich",
+"group": "en_word",
+"theme": "forest",
+"file": "en_w_ostrich"
+},
+{
+"lang": "en",
+"kind": "word",
 "text": "Otter",
 "group": "en_word",
 "theme": "ocean",
@@ -8804,6 +9318,14 @@
 "group": "en_word",
 "theme": "forest",
 "file": "en_w_panda"
+},
+{
+"lang": "en",
+"kind": "word",
+"text": "Pants",
+"group": "en_word",
+"theme": "all",
+"file": "en_w_pants"
 },
 {
 "lang": "en",
@@ -8844,6 +9366,14 @@
 "group": "en_word",
 "theme": "ocean",
 "file": "en_w_penguin"
+},
+{
+"lang": "en",
+"kind": "word",
+"text": "Phone",
+"group": "en_word",
+"theme": "all",
+"file": "en_w_phone"
 },
 {
 "lang": "en",
@@ -8896,6 +9426,14 @@
 {
 "lang": "en",
 "kind": "word",
+"text": "Pot",
+"group": "en_word",
+"theme": "all",
+"file": "en_w_pot"
+},
+{
+"lang": "en",
+"kind": "word",
 "text": "Potato",
 "group": "en_word",
 "theme": "forest",
@@ -8928,6 +9466,14 @@
 {
 "lang": "en",
 "kind": "word",
+"text": "Raccoon",
+"group": "en_word",
+"theme": "forest",
+"file": "en_w_raccoon"
+},
+{
+"lang": "en",
+"kind": "word",
 "text": "Rain",
 "group": "en_word",
 "theme": "forest",
@@ -8948,6 +9494,14 @@
 "group": "en_word",
 "theme": "all",
 "file": "en_w_rice"
+},
+{
+"lang": "en",
+"kind": "word",
+"text": "Ring",
+"group": "en_word",
+"theme": "all",
+"file": "en_w_ring"
 },
 {
 "lang": "en",
@@ -8996,6 +9550,14 @@
 "group": "en_word",
 "theme": "ocean",
 "file": "en_w_scallop"
+},
+{
+"lang": "en",
+"kind": "word",
+"text": "Scarf",
+"group": "en_word",
+"theme": "all",
+"file": "en_w_scarf"
 },
 {
 "lang": "en",
@@ -9096,6 +9658,14 @@
 {
 "lang": "en",
 "kind": "word",
+"text": "Snake",
+"group": "en_word",
+"theme": "forest",
+"file": "en_w_snake"
+},
+{
+"lang": "en",
+"kind": "word",
 "text": "Snow",
 "group": "en_word",
 "theme": "forest",
@@ -9112,10 +9682,26 @@
 {
 "lang": "en",
 "kind": "word",
+"text": "Soap",
+"group": "en_word",
+"theme": "all",
+"file": "en_w_soap"
+},
+{
+"lang": "en",
+"kind": "word",
 "text": "Socks",
 "group": "en_word",
 "theme": "all",
 "file": "en_w_socks"
+},
+{
+"lang": "en",
+"kind": "word",
+"text": "Sparrow",
+"group": "en_word",
+"theme": "forest",
+"file": "en_w_sparrow"
 },
 {
 "lang": "en",
@@ -9208,6 +9794,14 @@
 {
 "lang": "en",
 "kind": "word",
+"text": "Tangerine",
+"group": "en_word",
+"theme": "forest",
+"file": "en_w_tangerine"
+},
+{
+"lang": "en",
+"kind": "word",
 "text": "Taxi",
 "group": "en_word",
 "theme": "forest",
@@ -9244,6 +9838,22 @@
 "group": "en_word",
 "theme": "all",
 "file": "en_w_tomato"
+},
+{
+"lang": "en",
+"kind": "word",
+"text": "Toothbrush",
+"group": "en_word",
+"theme": "all",
+"file": "en_w_toothbrush"
+},
+{
+"lang": "en",
+"kind": "word",
+"text": "Tower",
+"group": "en_word",
+"theme": "all",
+"file": "en_w_tower"
 },
 {
 "lang": "en",
@@ -9328,6 +9938,22 @@
 {
 "lang": "en",
 "kind": "word",
+"text": "Vest",
+"group": "en_word",
+"theme": "ocean",
+"file": "en_w_vest"
+},
+{
+"lang": "en",
+"kind": "word",
+"text": "Volcano",
+"group": "en_word",
+"theme": "forest",
+"file": "en_w_volcano"
+},
+{
+"lang": "en",
+"kind": "word",
 "text": "Water",
 "group": "en_word",
 "theme": "ocean",
@@ -9356,6 +9982,14 @@
 "group": "en_word",
 "theme": "ocean",
 "file": "en_w_whale"
+},
+{
+"lang": "en",
+"kind": "word",
+"text": "Whirlpool",
+"group": "en_word",
+"theme": "ocean",
+"file": "en_w_whirlpool"
 },
 {
 "lang": "en",
