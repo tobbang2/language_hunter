@@ -68,6 +68,9 @@ const PANEL_SIZE := Vector2(560, 340)
 const TAB_SIZE := Vector2(132, 36)
 const TAB_COUNT := 3                       # [출항 준비] [단어 도감] [상점·친구]
 const PAGE_Y := 54                         # 탭 아래 내용 영역 시작
+const DEX_CAT_BTN := Vector2(45, 42)     # 도감 주제 단추 (그림 + 이름)
+const DEX_CAT_ICONS := {"": "별", "animal": "사자", "sea": "물고기", "food": "사과", "ride": "자동차", "nature": "꽃",
+	"people": "아기", "wear": "모자", "home": "침대", "play": "공", "place": "성"}
 const DEX_CARD := Vector2(124, 100)
 # 상점
 const EQUIP_CARD := Vector2(160, 112)
@@ -174,16 +177,21 @@ const UI_TEXT := {
 	"diff.forest.2": ["탐험 백팩", "Backpack"], "diff.forest.3": ["대형 배낭", "Big Pack"],
 	"diff_sub.1": ["한 글자", "Short words"], "diff_sub.2": ["두 글자", "4-5 letters"],
 	"diff_sub.3": ["세 글자·받침", "6+ letters"],
-	"dex.all": ["도감", "Word Sticker Album"], "dex.theme.": ["전체", "All"], "dex.theme.ocean": ["바다", "Ocean"],
+	"dex.theme.": ["전체", "All"], "dex.theme.ocean": ["바다", "Ocean"],
 	"dex.theme.forest": ["숲", "Forest"], "dex.uncollected": ["미획득만 보기", "Uncollected"], "dex.tier.1": ["1단계 · 한 글자", "Level 1 · Up to 3 letters"],
 	"dex.tier.2": ["2단계 · 두 글자", "Level 2 · 4-5 letters"], "dex.tier.3": ["3단계 · 세 글자·받침", "Level 3 · 6+ letters"],
-	"voice.ko": ["한글 발음", "Korean Voice"], "voice.en": ["영어 발음", "English Voice"],
+	"voice.ko": ["한글 발음", "KO Voice"], "voice.en": ["영어 발음", "EN Voice"],
 	"dex.locked.ocean": ["바다에서 단어를 잡아보세요!", "Catch it in the ocean!"],
 	"dex.locked.forest": ["숲에서 단어를 잡아보세요!", "Catch it in the forest!"],
 	"dex.locked.all": ["탐험에서 단어를 잡아보세요!", "Catch words to unlock!"],
 	"dex.record.ko": ["한글: 완성 %d번 · 오답 %d번", "Korean: %d solved · %d missed"],
 	"dex.record.en": ["영어: 완성 %d번 · 오답 %d번", "English: %d solved · %d missed"],
 	"dex.record.review": ["다시 연습해요", "Practice again"], "dex.record.known": ["잘 알아요!", "Got it!"],
+	"dex.cat.": ["전체", "All"], "dex.cat.animal": ["동물", "Animals"], "dex.cat.sea": ["물속", "Sea"],
+	"dex.cat.food": ["음식", "Food"], "dex.cat.ride": ["탈것", "Rides"], "dex.cat.nature": ["자연", "Nature"],
+	"dex.cat.people": ["사람", "People"], "dex.cat.wear": ["옷", "Clothes"], "dex.cat.home": ["집", "Home"],
+	"dex.cat.play": ["놀이", "Play"], "dex.cat.place": ["장소", "Places"],
+	"dex.empty": ["여기에는 단어가 없어요", "No words here"], "dex.complete": ["모두 모았어요!", "All collected!"],
 	"dex.listen": ["전체 듣기", "Listen All"],
 }
 ## 코스튬 카탈로그 등 저장 상수는 스크립트를 preload 해서 읽는다 (Autoload 전역 이름 없이도 컴파일됨)
@@ -289,6 +297,10 @@ var _dex_lang := "ko"                   # 카드를 누르면 들려줄 발음: 
 var _dex_lang_btns := {}                # "ko"/"en" → Button
 var _dex_count_label: Label
 var _dex_theme := ""                   # 도감 필터: "" 전체 / "ocean" 바다 / "forest" 숲
+var _dex_category := ""                # 도감 주제 필터: "" 전체 / WordDatabase.CATEGORY_ORDER
+var _dex_cat_btns := {}
+var _dex_scroll: ScrollContainer
+var _dex_empty_label: Label            # 고른 조건에 맞는 카드가 없을 때 안내
 var _dex_only_missing := false         # 도감 필터: 아직 못 모은 카드만 보기
 var _dex_missing_btn: Button
 var _dex_theme_btns := {}              # 테마 → Button
@@ -2258,48 +2270,66 @@ func _warm_dex_icons() -> void:
 
 
 func _build_dex_page(page: Control) -> void:
-	# 머리줄: 수집 개수 + [한글 발음] / [영어 발음] 전환
+	# 머리줄: 수집 개수 + [전체][바다][숲] + [미획득만 보기] + [한글 발음] / [영어 발음]
 	_dex_count_label = _make_label("", FONT_L, Color("fff27a"), C_WOOD_EDGE, 5)
 	_dex_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_dex_count_label.position = Vector2(14, 0)
-	_dex_count_label.size = Vector2(290, 30)
+	_dex_count_label.size = Vector2(114, 30)
 	page.add_child(_dex_count_label)
 	for i in 2:
 		var lang: String = ["ko", "en"][i]
-		var tb := _make_button(Vector2(116, 28))
-		tb.position = Vector2(PANEL_SIZE.x - 12 - 116 * 2 - 6 + i * 122, 1)
+		var tb := _make_button(Vector2(76, 28))
+		tb.position = Vector2(392 + i * 80, 1)
 		tb.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 		tb.draw.connect(_draw_lang_toggle.bind(tb, lang))
 		tb.pressed.connect(_set_dex_lang.bind(lang))
-		var lb := _make_label("", FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
-		lb.size = Vector2(116, 28)
+		var lb := _make_label("", FONT_S, Color("4a2c12"), Color.BLACK, 0)
+		lb.size = Vector2(76, 28)
 		tb.add_child(_loc(lb, "voice." + lang))
 		page.add_child(tb)
 		_dex_lang_btns[lang] = tb
 	for i in 3:                                          # [전체] [바다] [숲] 카테고리 필터
 		var theme: String = ["", "ocean", "forest"][i]
-		var fb := _make_button(Vector2(86, 26))
-		fb.position = Vector2(14 + i * 92, 34)
+		var fb := _make_button(Vector2(48, 28))
+		fb.position = Vector2(132 + i * 52, 1)
 		fb.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 		fb.draw.connect(_draw_theme_toggle.bind(fb, theme))
 		fb.pressed.connect(_set_dex_theme.bind(theme))
-		var fl := _make_label("", FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
-		fl.size = Vector2(86, 26)
+		var fl := _make_label("", FONT_S, Color("4a2c12"), Color.BLACK, 0)
+		fl.size = Vector2(48, 28)
 		fb.add_child(_loc(fl, "dex.theme." + theme))
 		page.add_child(fb)
 		_dex_theme_btns[theme] = fb
-	_dex_missing_btn = _make_button(Vector2(120, 26))         # [미획득만 보기] 토글
-	_dex_missing_btn.position = Vector2(14 + 3 * 92, 34)
+	_dex_missing_btn = _make_button(Vector2(94, 28))         # [미획득만 보기] 토글
+	_dex_missing_btn.position = Vector2(290, 1)
 	_dex_missing_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	_dex_missing_btn.draw.connect(func() -> void: _draw_toggle_btn(_dex_missing_btn, _dex_only_missing))
 	_dex_missing_btn.pressed.connect(_toggle_dex_missing)
-	var ml := _make_label("", FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
-	ml.size = Vector2(120, 26)
+	var ml := _make_label("", FONT_S, Color("4a2c12"), Color.BLACK, 0)
+	ml.size = Vector2(94, 28)
 	_dex_missing_btn.add_child(_loc(ml, "dex.uncollected"))
 	page.add_child(_dex_missing_btn)
+	for i in WordDatabase.CATEGORY_ORDER.size() + 1:          # 둘째 줄: 주제 단추 (글을 못 읽어도 그림으로 고른다)
+		var cat: String = "" if i == 0 else WordDatabase.CATEGORY_ORDER[i - 1]
+		var cb := _make_button(DEX_CAT_BTN)
+		cb.position = Vector2(12 + i * 49, 35)
+		cb.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+		cb.draw.connect(_draw_cat_toggle.bind(cb, cat))
+		cb.pressed.connect(_set_dex_category.bind(cat))
+		var cl := _make_label("", 11, Color("4a2c12"), Color.BLACK, 0)
+		cl.position = Vector2(0, 26)
+		cl.size = Vector2(DEX_CAT_BTN.x, 14)
+		cb.add_child(_loc(cl, "dex.cat." + cat))
+		page.add_child(cb)
+		_dex_cat_btns[cat] = cb
+	_dex_empty_label = _make_label("", FONT_L, Color("fff27a"), C_WOOD_EDGE, 5)
+	_dex_empty_label.position = Vector2(12, 130)
+	_dex_empty_label.size = Vector2(PANEL_SIZE.x - 24, 40)
+	page.add_child(_dex_empty_label)
 	var scroll := ScrollContainer.new()
-	scroll.position = Vector2(12, 66)
-	scroll.size = Vector2(PANEL_SIZE.x - 24, page.size.y - 76)
+	_dex_scroll = scroll
+	scroll.position = Vector2(12, 82)
+	scroll.size = Vector2(PANEL_SIZE.x - 24, page.size.y - 90)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	page.add_child(scroll)
 	var box := VBoxContainer.new()
@@ -3363,26 +3393,32 @@ func _is_unlocked(word: String) -> bool:
 func _refresh_dex() -> void:
 	_refresh_world_cards()
 	var total_got := 0
+	var total := 0
+	var total_shown := 0
 	for tier in _dex_headers:
-		var words := WordDatabase.get_words(tier, _dex_theme)
+		var words := WordDatabase.get_words(tier, _dex_theme).filter(_in_dex_category)
 		var got := 0
 		for w in words:
 			if _is_unlocked(w.word):
 				got += 1
 		total_got += got
+		total += words.size()
 		(_dex_headers[tier] as Label).text = "%s   (%d / %d)" % [tr_ui("dex.tier.%d" % tier), got, words.size()]
 		var shown := 0                             # 이 단계에서 지금 보이는 카드 수
 		for w in words:
 			if not _dex_only_missing or not _is_unlocked(w.word):
 				shown += 1
+		total_shown += shown
 		(_dex_headers[tier] as Label).visible = shown > 0
 		(_dex_grids[tier] as GridContainer).visible = shown > 0
 	for word: String in _dex_cards:                # 선택한 테마(+ 미획득만)의 카드만 보인다
 		(_dex_cards[word] as Button).visible = WordDatabase.matches_theme(WordDatabase.get_word(word), _dex_theme) \
+				and _in_dex_category(WordDatabase.get_word(word)) \
 				and not (_dex_only_missing and _is_unlocked(word))
-	var total := WordDatabase.get_words(0, _dex_theme).size()
+	_dex_empty_label.visible = total_shown == 0
+	_set_fit_text(_dex_empty_label, tr_ui("dex.empty" if total == 0 else "dex.complete"))
 	if _dex_count_label:
-		_set_fit_text(_dex_count_label, "%s %d / %d" % [tr_ui("dex.all") if _dex_theme == "" else tr_ui("dex.theme." + _dex_theme), total_got, total])
+		_set_fit_text(_dex_count_label, "%d / %d" % [total_got, total])
 	if _tab_btns.size() > 1:                       # 상단 탭에는 전체 수집 개수를 보여 준다
 		var all_got := 0
 		for w in WordDatabase.WORDS:
@@ -3722,8 +3758,28 @@ func _toggle_dex_missing() -> void:
 	_refresh_dex()
 
 
+func _in_dex_category(entry: Dictionary) -> bool:
+	return _dex_category == "" or WordDatabase.category_of(entry.get("word", "")) == _dex_category
+
+
+func _set_dex_category(cat: String) -> void:
+	_dex_category = cat
+	for k in _dex_cat_btns:
+		(_dex_cat_btns[k] as Button).queue_redraw()
+	_dex_scroll.scroll_vertical = 0
+	_refresh_dex()
+
+
+func _draw_cat_toggle(b: Button, cat: String) -> void:
+	_draw_toggle_btn(b, _dex_category == cat)
+	var tex := _dex_tex(_dex_icons, DEX_CAT_ICONS[cat])
+	if tex:
+		b.draw_texture_rect(tex, Rect2((DEX_CAT_BTN.x - 28) * 0.5, 0, 28, 28), false)
+
+
 func _set_dex_theme(theme: String) -> void:
 	_dex_theme = theme
+	_dex_scroll.scroll_vertical = 0
 	for k in _dex_theme_btns:
 		(_dex_theme_btns[k] as Button).queue_redraw()
 	_refresh_dex()
