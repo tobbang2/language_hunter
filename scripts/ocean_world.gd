@@ -153,7 +153,7 @@ var course_goal := 1               # 목표 단어 수
 var words_done := 0                # 이번 탐험에서 완성한 단어 수
 var course_pearls := 0             # 이번 탐험에서 얻은 진주 (단어당 1, 완주 보너스 포함)
 var course_done := false
-var _reward_pending := 0
+var last_earned := 0               # 마지막 복귀 때 정산한 재화 (HUD 안내용)
 var _used_words: Array[String] = []
 var last_word_was_new := false     # 방금 완성한 단어가 처음 얻은 단어인지 (HUD 안내용)
 var _new_words := 0                # 이번 탐험에서 새로 도감에 등록한 단어 수
@@ -389,7 +389,6 @@ func _on_dive_started() -> void:
 	words_done = 0
 	course_pearls = 0
 	course_done = false
-	_reward_pending = 0
 	_new_words = 0
 	_chest_pearls = 0
 	time_left = -1.0
@@ -407,14 +406,19 @@ func _on_dive_started() -> void:
 
 
 ## 같은 난이도에서 이번 탐험에 아직 안 나온 단어를 뽑아 center 둘레에 스폰한다.
+## 도감에 없는(안 배운) 단어가 남아 있으면 그중에서 먼저 뽑는다.
 func _start_next_word(center: Vector2) -> void:
 	var pool: Array[Dictionary] = []
-	var all := WordDatabase.get_words(course_tier, current_theme.word_theme_tag, course_lang)
+	var all := WordDatabase.get_spawn_words(course_tier, current_theme.word_theme_tag, course_lang)
 	for w in all:
 		if not _used_words.has(w.word):
 			pool.append(w)
 	if pool.is_empty():
 		pool = all                                   # 다 썼으면 다시 처음부터
+	if _save:
+		var fresh := pool.filter(func(w: Dictionary) -> bool: return not _save.is_unlocked(w.word))
+		if not fresh.is_empty():
+			pool = fresh
 	var entry: Dictionary = pool[_spawn_rng.randi() % pool.size()]
 	_used_words.append(entry.word)
 	spawn_word_creatures(make_similar_round(entry, course_tier, course_lang, letter_density), center,
@@ -580,19 +584,24 @@ func _on_word_completed() -> void:
 	else:
 		var bonus := _new_words * NEW_WORD_BONUS
 		course_done = true
-		_reward_pending = int(COURSE_REWARD.get(course_goal, course_goal)) + bonus
-		course_completed.emit(_reward_pending + _chest_pearls, bonus)
+		course_completed.emit(_words_reward() + _chest_pearls, bonus)
 
 
-## 보트 복귀: 완주했으면 진주를 누적(SaveManager)하고, 바닷속 생물을 정리한다.
+## 이번 탐험에서 완성한 단어 보상. 완주 = COURSE_REWARD, 도중 복귀·시간 초과 = 완성한 단어마다 1개. 새 단어 보너스는 항상 준다.
+func _words_reward() -> int:
+	var base := int(COURSE_REWARD.get(course_goal, course_goal)) if words_done >= course_goal else words_done
+	return base + _new_words * NEW_WORD_BONUS
+
+
+## 보트 복귀: 완성한 단어만큼 재화를 누적(SaveManager)하고, 바닷속 생물을 정리한다.
 func _on_returned_to_boat() -> void:
-	var earned := _chest_pearls
-	if course_done:
-		earned += _reward_pending
+	var earned := _chest_pearls + _words_reward()
+	last_earned = earned
 	if earned > 0 and _save:
 		_save.add_currency(current_theme.theme_id, earned)   # 완주 보상 + 보물 정산 (바다 진주 / 숲 도토리) + 즉시 저장
 	time_left = -1.0
-	_reward_pending = 0
+	words_done = 0                                  # 정산 끝 — 다시 복귀해도 두 번 주지 않는다
+	_new_words = 0
 	_chest_pearls = 0
 	course_done = false
 	clear_word_creatures()

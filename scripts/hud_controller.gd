@@ -161,7 +161,8 @@ const UI_TEXT := {
 	"finish.ocean": ["보트로 돌아가기 (+진주 %d개)", "Back to Boat (+%d Pearls)"],
 	"finish.forest": ["캠프로 돌아가기 (+도토리 %d개)", "Back to Camp (+%d Acorns)"],
 	"time_up": ["시간이 다 됐어요!\n캠프로 돌아가요", "Time's up!\nBack to camp!"],
-	"return": ["보트 복귀", "Go Back"],
+	"return.ocean": ["보트 복귀", "Go Back"], "return.forest": ["캠프 복귀", "Go Back"],
+	"earned.ocean": ["모은 진주 +%d개!", "+%d Pearls!"], "earned.forest": ["모은 도토리 +%d개!", "+%d Acorns!"],
 	"set.bonus": ["테마 세트 완성! (%s)\n보너스 %s +%d개!", "Set Complete! (%s)\nBonus %s +%d!"],
 	"start": ["탐험 출발!", "Start\nAdventure!"],
 	"world.ocean": ["푸른 바다", "Blue Ocean"], "world.forest": ["초록 숲", "Green Forest"],
@@ -171,13 +172,15 @@ const UI_TEXT := {
 	"diff.ocean.1": ["싱글탱크", "Single Tank"], "diff.ocean.2": ["더블탱크", "Double Tank"],
 	"diff.ocean.3": ["대형탱크", "Mega Tank"], "diff.forest.1": ["가벼운 힙색", "Hip Pack"],
 	"diff.forest.2": ["탐험 백팩", "Backpack"], "diff.forest.3": ["대형 배낭", "Big Pack"],
-	"diff_sub.1": ["한 글자", "Up to 3 letters"], "diff_sub.2": ["두 글자", "4-5 letters"],
+	"diff_sub.1": ["한 글자", "Short words"], "diff_sub.2": ["두 글자", "4-5 letters"],
 	"diff_sub.3": ["세 글자·받침", "6+ letters"],
 	"dex.all": ["도감", "Word Sticker Album"], "dex.theme.": ["전체", "All"], "dex.theme.ocean": ["바다", "Ocean"],
 	"dex.theme.forest": ["숲", "Forest"], "dex.uncollected": ["미획득만 보기", "Uncollected"], "dex.tier.1": ["1단계 · 한 글자", "Level 1 · Up to 3 letters"],
 	"dex.tier.2": ["2단계 · 두 글자", "Level 2 · 4-5 letters"], "dex.tier.3": ["3단계 · 세 글자·받침", "Level 3 · 6+ letters"],
 	"voice.ko": ["한글 발음", "Korean Voice"], "voice.en": ["영어 발음", "English Voice"],
-	"dex.locked": ["바다에서 단어를 잡아보세요!", "Catch words to unlock!"],
+	"dex.locked.ocean": ["바다에서 단어를 잡아보세요!", "Catch it in the ocean!"],
+	"dex.locked.forest": ["숲에서 단어를 잡아보세요!", "Catch it in the forest!"],
+	"dex.locked.all": ["탐험에서 단어를 잡아보세요!", "Catch words to unlock!"],
 	"dex.listen": ["전체 듣기", "Listen All"],
 }
 ## 코스튬 카탈로그 등 저장 상수는 스크립트를 preload 해서 읽는다 (Autoload 전역 이름 없이도 컴파일됨)
@@ -195,9 +198,12 @@ const SLOT_GAP := 8
 const WORD_PAD := 14
 const WORD_PANEL_Y := 6
 const WORD_PANEL_H := 90
+const ROUND_VOICE_DELAY := 0.4           # 입수·다음 단어 시작 뒤 목표 단어를 읽기까지 쉼(초)
 const SLOT_Y := 30
 const WORD_PANEL_MAX_W := 330            # 왼쪽 바이옴 뱃지·오른쪽 소리 버튼과 겹치지 않는 최대 폭
 const SLOT_MIN_GAP := 4
+const PIC_SIZE := 48                     # 단어 그림 판 (슬롯과 같은 크기, 안에 28x28 그림을 1.5배로)
+const PIC_SIDE_MIN_SLOT := 32            # 그림을 옆에 두면 슬롯이 이보다 작아지는 긴 단어는 그림을 윗줄에 둔다
 const C_SLOT_DONE := Color("8ff0d8")
 const C_SLOT_DONE_HI := Color("c9fff0")
 const C_SLOT_NOW := Color("1d3550")
@@ -321,6 +327,8 @@ var _friend_popup_id := ""
 var _set_badges := {}                   # set_id → {ctrl, label}
 var _word_panel: Button                 # 상단 단어 조립 패널 (터치 → 힌트 다시 듣기)
 var _progress_label: Label
+var _return_label: Label
+var _pic_side := false                    # 단어 그림이 슬롯 왼쪽(짧은 단어)인지, 윗줄 가운데(긴 단어)인지
 var _slot_labels: Array[Label] = []
 var _slot_size := SLOT                  # 이번 판 슬롯 크기·간격 (글자 수가 많으면 자동 축소)
 var _slot_gap := SLOT_GAP
@@ -1114,8 +1122,17 @@ func _build_return_button() -> void:
 	_return_btn.pressed.connect(_on_return_pressed)
 	var lb := _make_label("", FONT_S, Color("fff3d6"), C_WOOD_EDGE, 4)
 	lb.size = RETURN_SIZE
-	_return_btn.add_child(_loc(lb, "return"))
+	lb.set_meta("fit_w", lb.size.x)
+	_return_label = lb
+	_return_btn.add_child(lb)
+	_refresh_return_label()
 	_root.add_child(_return_btn)
+
+
+## 복귀 버튼 문구: 바다 = 보트 / 숲 = 캠프
+func _refresh_return_label() -> void:
+	if _return_label:
+		_set_fit_text(_return_label, tr_ui("return." + _theme_id()))
 
 
 func _draw_return_button() -> void:
@@ -1129,8 +1146,11 @@ func _on_return_pressed() -> void:
 	if _diver == null:
 		return
 	_diver.reset_lighting()      # 심해 어둠 → 낮 시간 밝기
+	var theme := _theme_id()
 	_diver.return_to_boat()
 	_set_diving_ui(false)
+	if _world and _world.last_earned > 0:
+		_show_banner(tr_ui("earned." + theme) % _world.last_earned, FONT_L)
 
 
 # ───────────────────────── 도구 뱃지 ─────────────────────────
@@ -1534,11 +1554,15 @@ func _on_round_started(round_data: Dictionary, word_no: int, goal: int) -> void:
 	_slot_size = SLOT
 	_slot_gap = SLOT_GAP
 	var room := mini(WORD_PANEL_MAX_W, int(_word_panel_gap().y - _word_panel_gap().x)) - WORD_PAD * 2
+	var pic_w := PIC_SIZE + SLOT_GAP
+	_pic_side = n * PIC_SIDE_MIN_SLOT + (n - 1) * SLOT_MIN_GAP + pic_w <= room
+	if _pic_side:
+		room -= pic_w
 	if n * SLOT + (n - 1) * SLOT_GAP > room:
 		_slot_gap = SLOT_MIN_GAP
 		_slot_size = mini(SLOT, floori(float(room - (n - 1) * _slot_gap) / n))
 	var font := maxi(18, roundi(FONT_LEARN * float(_slot_size) / SLOT))
-	var w := maxi(200, n * _slot_size + (n - 1) * _slot_gap + WORD_PAD * 2)
+	var w := maxi(200, n * _slot_size + (n - 1) * _slot_gap + (pic_w if _pic_side else 0) + WORD_PAD * 2)
 	_word_panel.size = Vector2(w, WORD_PANEL_H)
 	_place_word_panel()
 	var x0 := _slot_x0(w, n)
@@ -1555,6 +1579,15 @@ func _on_round_started(round_data: Dictionary, word_no: int, goal: int) -> void:
 	_word_panel.visible = _diving_ui
 	_finish_btn.visible = false
 	_refresh_word_panel()
+	_speak_target_word({"delay": ROUND_VOICE_DELAY, "group": "round"})   # 새 단어는 바로 한 번 읽어 준다
+
+
+## 이번 판 목표 단어 전체를 학습 언어로 읽는다 (판 시작 / 단어판 터치). 다시 부르면 끊고 새로 읽는다.
+func _speak_target_word(opts: Dictionary = {}) -> void:
+	var word: String = _world.current_round.word
+	var en := str(_world.current_round.get("lang", "ko")) == "en"
+	opts["source"] = "panel"
+	_diver.speak_syllable(WordDatabase.english_for(word) if en else word, "en" if en else "ko", opts)
 
 
 ## 단어 패널이 들어갈 가로 구간 (x=왼쪽 끝, y=오른쪽 끝): 바이옴 뱃지 오른쪽 ~ 소리 버튼 왼쪽.
@@ -1579,7 +1612,8 @@ func _place_word_panel() -> void:
 
 
 func _slot_x0(w: int, n: int) -> int:
-	return (w - (n * _slot_size + (n - 1) * _slot_gap)) >> 1
+	var pic_w := PIC_SIZE + SLOT_GAP if _pic_side else 0
+	return (w + pic_w - (n * _slot_size + (n - 1) * _slot_gap)) >> 1
 
 
 ## 슬롯이 줄어들어도 기본 슬롯 줄의 세로 가운데에 맞춘다
@@ -1612,6 +1646,7 @@ func _draw_word_panel() -> void:
 	var next := _world.next_index if _world else 0
 	var n := _slot_labels.size()
 	var x0 := _slot_x0(w, n)
+	_draw_word_picture(w, x0)
 	var sz := _slot_size                                   # 이번 판 슬롯 크기 (글자 수에 따라 축소)
 	for i in n:
 		var x := x0 + i * (sz + _slot_gap)
@@ -1629,6 +1664,21 @@ func _draw_word_panel() -> void:
 			_px(_word_panel, x + 2, y + 2, sz - 4, sz - 4, C_SLOT_LATER)
 
 
+## 목표 단어 그림 (도감 스티커): 글을 못 읽어도 무엇을 찾는지 알 수 있게. 누르면 단어 전체 발음.
+func _draw_word_picture(w: int, x0: int) -> void:
+	var tex: Texture2D = _dex_icons.get(str(_world.current_round.get("word", ""))) if _world else null
+	if tex == null:
+		return
+	if not _pic_side:
+		_px(_word_panel, (w >> 1) - 15, 1, 30, 28, Color("fff6dc"))
+		_word_panel.draw_texture_rect(tex, Rect2((w >> 1) - 13, 2, 26, 26), false)
+		return
+	var x := x0 - SLOT_GAP - PIC_SIZE
+	_px(_word_panel, x, SLOT_Y, PIC_SIZE, PIC_SIZE, C_WOOD_EDGE)
+	_px(_word_panel, x + 2, SLOT_Y + 2, PIC_SIZE - 4, PIC_SIZE - 4, Color("fff6dc"))
+	_word_panel.draw_texture_rect(tex, Rect2(x + 3, SLOT_Y + 3, 42, 42), false)
+
+
 ## 패널 터치: 이미 채운 칸을 누르면 그 한 글자만, 그 밖(빈 칸·단어판 여백)은 목표 단어 전체 발음 ('쪼개 듣기').
 ## 같은 칸/단어를 다시 누르면 발음 큐가 기다리지 않고 즉시 새로 읽는다 (source).
 func _on_word_panel_pressed() -> void:
@@ -1642,11 +1692,7 @@ func _on_word_panel_pressed() -> void:
 		_diver.speak_syllable(syl, "ko", {"source": "slot:%d" % i})
 		_pop_slot(i)
 		return
-	var word: String = _world.current_round.word
-	if str(_world.current_round.get("lang", "ko")) == "en":
-		_diver.speak_syllable(WordDatabase.english_for(word), "en", {"source": "panel"})
-	else:
-		_diver.speak_syllable(word, "ko", {"source": "panel"})
+	_speak_target_word()
 	_hint_flash = 0.5
 
 
@@ -2036,6 +2082,7 @@ func _set_fit_text(lb: Label, text: String) -> void:
 func _apply_ui_lang() -> void:
 	for e: Array in _loc_labels:
 		_set_fit_text(e[0], tr_ui(e[1]))
+	_refresh_return_label()
 	_refresh_settings()
 	_biome = -1                                              # 바이옴 뱃지 이름 다시 쓰기
 	if _title_plate:
@@ -3381,7 +3428,7 @@ func _on_dex_card_pressed(card: Button, word: String) -> void:
 		_dex_shake[word] = sh
 		for ang in [0.08, -0.08, 0.05, -0.05, 0.0]:
 			sh.tween_property(card, "rotation", ang, 0.06)
-		_show_banner(tr_ui("dex.locked"), FONT_L)
+		_show_banner(tr_ui("dex.locked." + str(WordDatabase.get_word(word).get("theme", "all"))), FONT_L)
 		return
 	_dex_flash[word] = 0.7
 	_open_dex_detail(word)
@@ -3782,6 +3829,7 @@ func _apply_theme(theme: ThemeConfig) -> void:
 	_refresh_pearl_label()                                   # 재화 표시·상점 장비를 테마에 맞게
 	_refresh_shop()
 	_refresh_diff_buttons()                                  # 난이도 버튼: 탱크 ↔ 가방
+	_refresh_return_label()                                  # 보트 복귀 ↔ 캠프 복귀
 	_sync_tool_kind()                                        # 테마별 도구 (작살·뜰채 ↔ 요정 활·잠자리채)
 	for card in _world_cards:
 		card.queue_redraw()
@@ -3792,6 +3840,9 @@ func _apply_theme(theme: ThemeConfig) -> void:
 ## 수중 HUD(미니맵·화살표·복귀 버튼·단어 패널)와 캠프 오버레이를 서로 바꿔 보여 준다.
 func _set_diving_ui(on: bool) -> void:
 	_diving_ui = on
+	_refresh_return_label()
+	if not on:
+		VoiceManager.cancel_group("round")                   # 캠프로 돌아오면 시작 단어 발음은 멈춘다
 	_minimap.visible = on
 	_return_btn.visible = on
 	_close_tool_menu()

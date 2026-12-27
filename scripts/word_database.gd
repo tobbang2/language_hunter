@@ -6,6 +6,7 @@ extends RefCounted
 ## 한 판(라운드)에 나오는 생물은 ROUND_SIZE 마리 = 정답 음절 + 부족한 만큼의 방해 음절.
 
 const ROUND_SIZE := 6
+const MIN_SPAWN_POOL := 6          # 출제 후보가 이보다 적으면 윗단계의 짧은 단어로 채운다
 
 const WORDS: Array[Dictionary] = [
 	# ── 1단계: 단일 음절 (방해 음절 5개). 한·영 중복은 낱말카드 표준어 하나만 남긴다 (꽃게·꿀벌·거북이·복어·배) ──
@@ -161,6 +162,22 @@ static func get_words(tier: int = 0, theme: String = "", lang: String = "ko") ->
 	var out: Array[Dictionary] = []
 	for w in WORDS:
 		if (tier == 0 or tier_of(w, lang) == tier) and matches_theme(w, theme):
+			out.append(w)
+	return out
+
+
+## 출제용 단어 목록: get_words 와 같지만 MIN_SPAWN_POOL 보다 적으면 (영어 바다 1단계 = SEA 하나뿐)
+## 바로 윗단계에서 글자 수가 가장 적은 단어들을 더해 같은 단어만 반복되지 않게 한다.
+static func get_spawn_words(tier: int, theme: String, lang: String = "ko") -> Array[Dictionary]:
+	var out := get_words(tier, theme, lang)
+	if tier <= 0 or out.size() >= MIN_SPAWN_POOL:
+		return out
+	var next := get_words(tier + 1, theme, lang)
+	var shortest := 99
+	for w in next:
+		shortest = mini(shortest, letters_for(w, lang).size())
+	for w in next:
+		if letters_for(w, lang).size() == shortest:
 			out.append(w)
 	return out
 
