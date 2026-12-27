@@ -110,10 +110,10 @@ body {
 		</div>
 
 		<script>
-// ── 캐시 버스팅 (tools/deploy_web.sh 가 3ce2c02d 를 빌드 해시로 바꾼다) ──
+// ── 캐시 버스팅 (tools/deploy_web.sh 가 ac393acd 를 빌드 해시로 바꾼다) ──
 // 온라인이면 시작 전에 version.json 을 서버에서 직접 확인하고, 빌드가 바뀌었으면
 // 모든 Cache Storage·Service Worker 를 지운 뒤 새 버전으로 다시 연다.
-const LH_BUILD = '3ce2c02d';
+const LH_BUILD = 'ac393acd';
 const LH_DEV = LH_BUILD.indexOf('__') === 0; // 로컬 /ipad 빌드(치환 전)는 검사 생략
 
 // ── 페이지를 떠날 때 소리 끄기 ──
@@ -341,9 +341,9 @@ document.addEventListener('visibilitychange', () => {
 	}
 });
 		</script>
-		<script src="index.js?v=3ce2c02d"></script>
+		<script src="index.js?v=ac393acd"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.wasm":39514754,"index-3ce2c02d.pck":18889472},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"mainPack":"index-3ce2c02d.pck"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.wasm":39514754,"index-ac393acd.pck":26010192},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"mainPack":"index-ac393acd.pck"};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
