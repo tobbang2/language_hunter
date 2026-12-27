@@ -66,7 +66,7 @@ fi
 git -C "$WT" commit -q -F - <<EOF
 $MSG (build $HASH)
 
-Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 EOF
 [ -n "${NO_PUSH:-}" ] || git -C "$WT" push origin gh-pages
 git -C "$WT" log --oneline -1
