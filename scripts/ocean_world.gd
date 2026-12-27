@@ -105,6 +105,8 @@ signal word_completed(word: String, word_no: int, goal: int)
 signal course_completed(reward: int, bonus: int)
 ## 보물상자를 열었다 (pearls = 이번 탐험에 더해진 재화 — 바다 진주 / 숲 도토리)
 signal treasure_found(pearls: int)
+## 가만히 있어서 힌트 기포를 보냈다 (HUD 가 숨긴 글자를 다시 보여 준다)
+signal hint_shown
 ## 숲 탐험 제한 시간이 다 됐다 (난이도 = 힙색/백팩/대형 배낭으로 늘어난다)
 signal time_up
 ## 숲 난이도(가방) 1~3단계: 1단어 코스 제한 시간(초). 3단어 코스는 2배.
@@ -277,6 +279,7 @@ func _update_hint(delta: float) -> void:
 	if goal == null:
 		return
 	_diver.show_hint_bubbles(goal.get_aim_point())
+	hint_shown.emit()
 	_hint_cooldown = HINT_REPEAT
 
 

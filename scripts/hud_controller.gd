@@ -181,6 +181,9 @@ const UI_TEXT := {
 	"dex.locked.ocean": ["바다에서 단어를 잡아보세요!", "Catch it in the ocean!"],
 	"dex.locked.forest": ["숲에서 단어를 잡아보세요!", "Catch it in the forest!"],
 	"dex.locked.all": ["탐험에서 단어를 잡아보세요!", "Catch words to unlock!"],
+	"dex.record.ko": ["한글: 완성 %d번 · 오답 %d번", "Korean: %d solved · %d missed"],
+	"dex.record.en": ["영어: 완성 %d번 · 오답 %d번", "English: %d solved · %d missed"],
+	"dex.record.review": ["다시 연습해요", "Practice again"], "dex.record.known": ["잘 알아요!", "Got it!"],
 	"dex.listen": ["전체 듣기", "Listen All"],
 }
 ## 코스튬 카탈로그 등 저장 상수는 스크립트를 preload 해서 읽는다 (Autoload 전역 이름 없이도 컴파일됨)
@@ -328,6 +331,7 @@ var _set_badges := {}                   # set_id → {ctrl, label}
 var _word_panel: Button                 # 상단 단어 조립 패널 (터치 → 힌트 다시 듣기)
 var _progress_label: Label
 var _return_label: Label
+var _guide_hidden := false                # 익숙한 단어: 못 잡은 칸에 흐린 정답 글자 대신 ? (틀리거나 힌트가 나오면 다시 보인다)
 var _pic_side := false                    # 단어 그림이 슬롯 왼쪽(짧은 단어)인지, 윗줄 가운데(긴 단어)인지
 var _slot_labels: Array[Label] = []
 var _slot_size := SLOT                  # 이번 판 슬롯 크기·간격 (글자 수가 많으면 자동 축소)
@@ -384,6 +388,7 @@ func _ready() -> void:
 		_world.round_started.connect(_on_round_started)
 		_world.syllable_captured.connect(_on_syllable_captured)
 		_world.wrong_captured.connect(_on_wrong_captured)
+		_world.hint_shown.connect(_reveal_guide)
 		_world.word_completed.connect(_on_word_completed)
 		_world.course_completed.connect(_on_course_completed)
 		_world.pal_tapped.connect(func(_id: String) -> void: _sfx_pop.play())
@@ -1568,6 +1573,7 @@ func _on_round_started(round_data: Dictionary, word_no: int, goal: int) -> void:
 	var x0 := _slot_x0(w, n)
 	for i in n:
 		var lb := _make_label(syllables[i], font, Color.WHITE, Color.BLACK, 0)
+		lb.set_meta("syl", str(syllables[i]))
 		lb.add_theme_font_override("font", LEARN_FONT)
 		lb.position = Vector2(x0 + i * (_slot_size + _slot_gap), _slot_y())
 		lb.size = Vector2(_slot_size, _slot_size)
@@ -1578,8 +1584,17 @@ func _on_round_started(round_data: Dictionary, word_no: int, goal: int) -> void:
 	_progress_label.add_theme_color_override("font_color", Color("fff3d6"))
 	_word_panel.visible = _diving_ui
 	_finish_btn.visible = false
+	_guide_hidden = _save != null and bool(GameSettings.get_value("hide_known")) \
+			and bool(_save.is_known(round_data.word, str(round_data.get("lang", "ko"))))
 	_refresh_word_panel()
 	_speak_target_word({"delay": ROUND_VOICE_DELAY, "group": "round"})   # 새 단어는 바로 한 번 읽어 준다
+
+
+## 숨겼던 정답 글자를 이번 판 동안 다시 보여 준다
+func _reveal_guide() -> void:
+	if _guide_hidden:
+		_guide_hidden = false
+		_refresh_word_panel()
 
 
 ## 이번 판 목표 단어 전체를 학습 언어로 읽는다 (판 시작 / 단어판 터치). 다시 부르면 끊고 새로 읽는다.
@@ -1631,6 +1646,7 @@ func _refresh_word_panel() -> void:
 	for i in _slot_labels.size():
 		var lb := _slot_labels[i]
 		lb.visible = true
+		lb.text = "?" if _guide_hidden and not _slot_done(i) else str(lb.get_meta("syl"))
 		lb.add_theme_color_override("font_color", Color("0e3a4a") if _slot_done(i) else Color(1, 1, 1, GUIDE_ALPHA))
 	_word_panel.queue_redraw()
 
@@ -1754,6 +1770,7 @@ func _on_syllable_captured(_word: String, index: int) -> void:
 func _on_wrong_captured(caught: String, expected: String) -> void:
 	if expected == "":
 		return
+	_reveal_guide()
 	if caught.unicode_at(0) < 0x80:
 		_show_tip("Oops, that's '%s'! Let's find '%s'!" % [caught, expected])
 	else:
@@ -3399,6 +3416,11 @@ func _draw_dex_card(card: Button, word: String) -> void:
 		_px(card, w - 12, 6, 2, 14, Color("16424a"))
 		_px(card, w - 8, 9, 2, 8, Color("16424a"))
 		_px(card, w - 6, 7, 2, 12, Color("16424a"))
+		if _save and bool(_save.needs_review(word, _dex_lang)):    # 복습할 단어: 왼쪽 위 주황 느낌표
+			_px(card, 6, 6, 16, 18, Color("7a2a08"))
+			_px(card, 7, 7, 14, 16, Color("ff8a3c"))
+			_px(card, 13, 9, 2, 7, Color.WHITE)
+			_px(card, 13, 18, 2, 2, Color.WHITE)
 	else:
 		# 미획득: 어두운 카드 + 검은 실루엣
 		_px(card, 0, 0, w, h, C_SLOT_EDGE)
@@ -3478,6 +3500,7 @@ func _open_dex_detail(word: String) -> void:
 		b.add_child(lb)
 		row.add_child(b)
 	(panel.get_node("Icon") as Control).queue_redraw()
+	_refresh_dex_record(panel.get_node("Record"))
 	_dex_detail.visible = true
 	_root.move_child(_dex_detail, -1)
 	panel.position = ((_dex_detail.size - panel.size) * 0.5).round()
@@ -3551,6 +3574,11 @@ func _build_dex_detail() -> void:
 	row.size = Vector2(psz.x - 40, DEX_LETTER + 8)
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
 	panel.add_child(row)
+	var rec := _make_label("", FONT_S + 1, C_TEXT_DARK, Color(1, 1, 1, 0), 0)
+	rec.name = "Record"
+	rec.position = Vector2(20, 184)
+	rec.size = Vector2(psz.x - 40, 22)
+	panel.add_child(rec)
 	var listen := _shop_button(Vector2((psz.x - 180) * 0.5, psz.y - 52), Vector2(180, 40))
 	listen.name = "Listen"
 	listen.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -3566,6 +3594,21 @@ func _build_dex_detail() -> void:
 			_px(close, 23 - i, 12 + i, 3, 3, Color("fff3d6")))
 	close.pressed.connect(_close_dex_detail)
 	panel.add_child(close)
+
+
+## 학습 기록 한 줄: 지금 발음 언어의 완성·오답 횟수 + 복습 / 익숙함 표시
+func _refresh_dex_record(lb: Label) -> void:
+	var st: Dictionary = _save.word_stat(_dex_detail_word, _dex_detail_lang) if _save else {"done": 0, "wrong": 0, "review": false}
+	var text := tr_ui("dex.record." + _dex_detail_lang) % [int(st.done), int(st.wrong)]
+	var col := C_TEXT_DARK
+	if bool(st.review):
+		text += "  ·  " + tr_ui("dex.record.review")
+		col = Color("b8420f")
+	elif _save and bool(_save.is_known(_dex_detail_word, _dex_detail_lang)):
+		text += "  ·  " + tr_ui("dex.record.known")
+		col = Color("1f6b2e")
+	lb.add_theme_color_override("font_color", col)
+	lb.text = text
 
 
 func _dex_detail_main() -> String:
@@ -3652,6 +3695,7 @@ func _set_dex_lang(lang: String) -> void:
 	_dex_lang = lang
 	for k in _dex_lang_btns:
 		(_dex_lang_btns[k] as Button).queue_redraw()
+	_refresh_dex()                                           # 복습 표시는 언어별 기록을 따른다
 
 
 func _toggle_dex_missing() -> void:
@@ -3842,6 +3886,7 @@ func _set_diving_ui(on: bool) -> void:
 	_diving_ui = on
 	_refresh_return_label()
 	if not on:
+		_refresh_dex()                                       # 이번 탐험의 기록(복습 표시)을 도감 카드에 반영
 		VoiceManager.cancel_group("round")                   # 캠프로 돌아오면 시작 단어 발음은 멈춘다
 	_minimap.visible = on
 	_return_btn.visible = on

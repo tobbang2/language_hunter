@@ -44,8 +44,10 @@ const SCHEMA := {
 		"label": ["오답 글자 읽어주기", "Read wrong letters"]},
 	"hint_bubbles": {"section": "more", "type": "toggle", "default": true,
 		"label": ["가만히 있으면 힌트 기포", "Hint bubbles when idle"]},
+	"hide_known": {"section": "learning", "type": "toggle", "default": true,
+		"label": ["익숙한 단어 글자 숨기기", "Hide letters of known words"]},
 }
-const ORDER := ["difficulty", "letter_density", "muted", "bgm_volume", "sfx_volume", "voice_volume", "voice_speed", "voice_wrong",
+const ORDER := ["difficulty", "letter_density", "hide_known", "muted", "bgm_volume", "sfx_volume", "voice_volume", "voice_speed", "voice_wrong",
 		"hint_bubbles"]
 
 ## 저장된 볼륨이 이보다 낮으면(예전 단위 버그로 0 이 저장된 경우 등) 켤 때 기본값으로 되돌린다

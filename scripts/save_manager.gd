@@ -7,6 +7,7 @@ extends Node
 
 const DEFAULT_PATH := "user://save_data.json"
 const SAVE_VERSION := 1
+const KNOWN_DONE := 2
 const DEFAULT_UPGRADES := {"harpoon": 1, "net": 1, "fins": 1}
 const MAX_UPGRADE_LEVEL := 3
 ## 다음 레벨로 올리는 비용 (도달 레벨 → 진주)
@@ -310,6 +311,12 @@ func record_word_done(word: String, lang: String, clean: bool) -> void:
 		st.review = false
 	word_stats["en" if lang == "en" else "ko"][word] = st
 	save_data()
+
+
+## 익숙한 단어: KNOWN_DONE 번 이상 완성했고 복습 대상이 아니다 → 흐린 정답 글자를 숨긴다.
+func is_known(word: String, lang: String) -> bool:
+	var st := word_stat(word, lang)
+	return st.done >= KNOWN_DONE and not st.review
 
 
 func needs_review(word: String, lang: String) -> bool:
@@ -695,8 +702,13 @@ func save_data() -> bool:
 	if f == null:
 		push_warning("저장 실패: %s (%s)" % [tmp, error_string(FileAccess.get_open_error())])
 		return false
-	f.store_string(JSON.stringify(data, "\t"))
+	var stored := f.store_string(JSON.stringify(data, "\t"))
 	f.close()
+	if not stored:                                 # 저장 공간 부족 등 — 멀쩡한 기존 파일을 덮지 않는다
+		push_warning("저장 실패: %s" % tmp)
+		return false
+	if FileAccess.file_exists(save_path):          # 직전 저장을 백업으로 남긴다 (load_data 가 깨진 파일 대신 읽는다)
+		DirAccess.copy_absolute(save_path, save_path + ".bak")
 	if DirAccess.rename_absolute(tmp, save_path) != OK:
 		# 바꿔치기가 안 되는 환경이면 직접 덮어쓴다
 		var g := FileAccess.open(save_path, FileAccess.WRITE)
@@ -713,15 +725,29 @@ static func _count_of(v: Variant) -> int:
 	return maxi(0, int(v)) if v is int or v is float else 0
 
 
-## 저장 파일을 읽는다. 없거나 깨졌으면 기본값으로 시작한다 (값마다 형식을 확인해 받아들인다).
+## 저장 파일 하나를 읽는다. 없거나 깨졌으면 빈 Dictionary.
+static func _read_save(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(path)) != OK or not (json.data is Dictionary):
+		return {}
+	return json.data
+
+
+## 저장 파일을 읽는다. 없거나 깨졌으면 백업(.bak)으로 되살리고, 그것도 없으면 기본값으로 시작한다
+## (값마다 형식을 확인해 받아들인다). 깨진 파일은 .corrupt 로 옮겨 두어 백업을 덮어쓰지 않는다.
 func load_data() -> void:
-	if not FileAccess.file_exists(save_path):
-		return
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(save_path))
-	if typeof(parsed) != TYPE_DICTIONARY:
-		push_warning("저장 파일을 읽을 수 없어 새로 시작합니다: %s" % save_path)
-		return
-	var d: Dictionary = parsed
+	var d := _read_save(save_path)
+	var recovered := false
+	if d.is_empty():
+		if FileAccess.file_exists(save_path):
+			DirAccess.rename_absolute(save_path, save_path + ".corrupt")
+		d = _read_save(save_path + ".bak")
+		if d.is_empty():
+			return
+		recovered = true
+		push_warning("저장 파일을 읽을 수 없어 백업으로 되살립니다: %s" % save_path)
 	total_pearls = maxi(0, int(d.get("total_pearls", 0)))
 	acorns = maxi(0, int(d.get("acorns", 0)))
 	for g: String in FOREST_GEAR:
@@ -815,3 +841,5 @@ func load_data() -> void:
 		for k: String in upgrade_levels:
 			if (up as Dictionary).has(k):
 				upgrade_levels[k] = clampi(int(up[k]), 1, MAX_UPGRADE_LEVEL)
+	if recovered:
+		save_data()                                # 되살린 내용으로 저장 파일을 다시 만든다
