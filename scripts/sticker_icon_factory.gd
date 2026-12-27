@@ -16,6 +16,7 @@ func create_word_icon(word_key: String) -> ImageTexture:
 	if _draw_ocean_icon(img, word_key) or _draw_forest_icon(img, word_key) or _draw_daily_icon(img, word_key) \
 			or _draw_sea_more_icon(img, word_key) or _draw_wild_more_icon(img, word_key) \
 			or _draw_treasure_more_icon(img, word_key) or _draw_friend_more_icon(img, word_key) \
+			or _draw_daily_more_icon(img, word_key) or _draw_ride_food_icon(img, word_key) \
 			or _draw_basic_icon(img, word_key):
 		_outline(img, ICON_EDGE)
 		return ImageTexture.create_from_image(img)
@@ -1288,6 +1289,351 @@ func _draw_friend_more_icon(img: Image, key: String) -> bool:
 			_rect(img, 8, 11, 2, 2, C_EYE)
 			_rect(img, 5, 17, 6, 2, Color("6b4423"))
 			_rect(img, 6, 19, 4, 3, Color("e0a45a"))
+		_:
+			return false
+	return true
+
+
+## 추가 단어 (몸·바다·생활용품): 손·발·코·입·귀·수달·가재·요트·해적·얼음·우산·신발·가방·시계·침대·오리발·바닷가·수족관
+func _draw_daily_more_icon(img: Image, key: String) -> bool:
+	var skin := Color("ffcfa0")
+	var skin_dk := Color("e8a878")
+	match key:
+		"손":                                 # 쫙 편 손바닥
+			_rect(img, 8, 13, 13, 11, skin)
+			_rect(img, 10, 24, 9, 3, skin)
+			for p: Array in [[8, 5, 9], [11, 2, 12], [15, 3, 11], [19, 6, 9]]:
+				_rect(img, p[0], p[1], 2, p[2], skin)
+				_rect(img, p[0] + (0 if p[0] < 19 else 0), p[1], 2, 2, Color("ffe6cc"))
+			for i in 5:
+				_rect(img, 3 + i, 12 + i, 3, 3, skin)
+			_rect(img, 11, 18, 7, 1, skin_dk)
+			_rect(img, 10, 21, 5, 1, skin_dk)
+		"발":                                 # 맨발 옆모습 + 발가락
+			_rect(img, 5, 2, 8, 17, skin)
+			_rect(img, 5, 17, 17, 8, skin)
+			_disc(img, 22, 21, 4, skin)
+			_rect(img, 13, 14, 4, 4, skin)
+			_rect(img, 16, 16, 4, 2, skin)
+			for x in [17, 20, 23]:
+				_rect(img, x, 19, 1, 4, skin_dk)
+			_rect(img, 24, 19, 2, 2, Color("ffe6cc"))
+			_rect(img, 5, 24, 18, 1, skin_dk)
+		"코":                                 # 코: 콧대 + 콧구멍
+			for i in 14:
+				_rect(img, 12 - i / 4, 3 + i, 5 + (i / 4) * 2, 1, skin)
+			_disc(img, 14, 19, 6, skin)
+			_disc(img, 7, 20, 4, skin)
+			_disc(img, 21, 20, 4, skin)
+			_rect(img, 8, 21, 4, 2, Color("a05a3a"))
+			_rect(img, 17, 21, 4, 2, Color("a05a3a"))
+			_rect(img, 13, 5, 2, 12, Color("ffe6cc"))
+		"입":                                 # 활짝 웃는 입: 이 + 혀
+			_rect(img, 3, 8, 22, 5, Color("e8453a"))
+			_dome(img, 9, 9, 5, 4, Color("e8453a"))
+			_dome(img, 19, 9, 5, 4, Color("e8453a"))
+			for i in 12:
+				var hw := int(sqrt(1.0 - pow(i / 12.0, 2.0)) * 12.0)
+				_rect(img, 14 - hw, 11 + i, hw * 2 + 1, 1, Color("e8453a"))
+			for i in 8:
+				var hw2 := int(sqrt(1.0 - pow(i / 8.0, 2.0)) * 9.0)
+				_rect(img, 14 - hw2, 11 + i, hw2 * 2 + 1, 1, Color("6b1a2a"))
+			_rect(img, 6, 11, 17, 3, Color.WHITE)
+			_ellipse(img, 14, 18, 4, 2, Color("ff8aa0"), NO_EDGE)
+		"귀":                                 # 귀: 바깥귀 + 안쪽 굴곡
+			_ellipse(img, 14, 10, 8, 9, skin, NO_EDGE)
+			_ellipse(img, 12, 19, 6, 7, skin, NO_EDGE)
+			_ellipse(img, 14, 10, 5, 6, skin_dk, NO_EDGE)
+			_ellipse(img, 13, 12, 4, 5, skin, NO_EDGE)
+			_ellipse(img, 13, 16, 3, 4, Color("a05a3a"), NO_EDGE)
+			_rect(img, 9, 12, 3, 5, skin)
+		"수달":                               # 수달: 갈색 얼굴 + 크림색 볼 + 조개
+			_disc(img, 5, 6, 3, Color("7a4e2e"))
+			_disc(img, 23, 6, 3, Color("7a4e2e"))
+			_ellipse(img, 14, 12, 11, 10, Color("8f5f3a"), NO_EDGE)
+			_ellipse(img, 14, 16, 8, 6, Color("f2dcb8"), NO_EDGE)
+			_rect(img, 8, 9, 3, 3, C_EYE)
+			_rect(img, 18, 9, 3, 3, C_EYE)
+			_rect(img, 8, 9, 1, 1, Color.WHITE)
+			_rect(img, 18, 9, 1, 1, Color.WHITE)
+			_rect(img, 12, 12, 5, 3, C_EYE)
+			_rect(img, 14, 15, 1, 3, Color("7a4e2e"))
+			for y in [15, 18]:
+				_rect(img, 1, y, 6, 1, Color("5a3a20"))
+				_rect(img, 22, y, 6, 1, Color("5a3a20"))
+			_dome(img, 14, 27, 6, 6, Color("ff9ab8"))
+			for x in [11, 14, 17]:
+				_rect(img, x, 23, 1, 4, Color("d9527a"))
+		"가재":                               # 빨간 가재: 큰 집게 + 마디 꼬리
+			_disc(img, 5, 6, 4, Color("e8453a"))
+			_disc(img, 23, 6, 4, Color("e8453a"))
+			_rect(img, 4, 1, 3, 5, Color(0, 0, 0, 0))
+			_rect(img, 22, 1, 3, 5, Color(0, 0, 0, 0))
+			_rect(img, 6, 10, 3, 4, Color("e8453a"))
+			_rect(img, 20, 10, 3, 4, Color("e8453a"))
+			_rect(img, 8, 12, 13, 2, Color("e8453a"))
+			_ellipse(img, 14, 13, 5, 6, Color("e8453a"), NO_EDGE)
+			for i in 3:
+				_rect(img, 10 + i / 2, 18 + i * 2, 9 - (i / 2) * 2, 2, Color("ff7a5c") if i % 2 == 0 else Color("e8453a"))
+			_rect(img, 8, 24, 13, 3, Color("b82a2a"))
+			_rect(img, 11, 9, 2, 2, C_EYE)
+			_rect(img, 16, 9, 2, 2, C_EYE)
+			for y in [15, 18]:
+				_rect(img, 5, y, 5, 1, Color("b82a2a"))
+				_rect(img, 19, y, 5, 1, Color("b82a2a"))
+		"요트":                               # 요트: 파란 줄무늬 돛 + 날렵한 흰 배
+			for i in 17:
+				_rect(img, 15, 2 + i, 1 + i * 10 / 17, 1, Color("4dabf7") if (i / 4) % 2 == 0 else Color.WHITE)
+				_rect(img, 12 - i * 8 / 17, 2 + i, 1 + i * 8 / 17, 1, Color("ffd23f"))
+			_rect(img, 13, 1, 2, 20, Color("6b4423"))
+			for i in 5:
+				_rect(img, 1 + i, 20 + i, 26 - i * 2, 1, Color.WHITE if i < 3 else Color("2f7fc0"))
+			_rect(img, 0, 25, 28, 2, Color("3ab4e0"))
+		"해적":                               # 해적: 해골 모자 + 안대 + 수염
+			_disc(img, 14, 16, 8, skin)
+			_dome(img, 14, 11, 12, 9, Color("2b2b3a"))
+			_rect(img, 1, 9, 26, 3, Color("2b2b3a"))
+			_rect(img, 1, 11, 26, 1, Color("ffd23f"))
+			_rect(img, 12, 4, 5, 3, Color.WHITE)
+			_rect(img, 13, 7, 3, 1, Color.WHITE)
+			_px(img, 13, 5, C_EYE)
+			_px(img, 15, 5, C_EYE)
+			_rect(img, 9, 13, 4, 4, C_EYE)
+			_rect(img, 6, 12, 16, 1, C_EYE)
+			_rect(img, 17, 14, 2, 3, C_EYE)
+			_ellipse(img, 14, 23, 7, 4, Color("6b3a1a"), NO_EDGE)
+			_rect(img, 8, 18, 13, 3, Color("6b3a1a"))
+			_rect(img, 12, 21, 5, 1, Color("ff8aa0"))
+		"얼음":                               # 얼음 조각: 비스듬한 정육면체
+			for i in 6:
+				_rect(img, 9 - i, 4 + i, 17, 1, Color("e6faff"))
+				_rect(img, 21 + i - 1, 9 - i, 1, 15, Color("7cc8ea"))
+			_rect(img, 4, 10, 17, 15, Color("a8e4fa"))
+			for i in 6:
+				_rect(img, 21 + i, 9 - i, 1, 16, Color("7cc8ea"))
+			_rect(img, 6, 12, 3, 8, Color.WHITE)
+			_rect(img, 10, 12, 2, 2, Color.WHITE)
+			_rect(img, 14, 19, 4, 2, Color("d6f4ff"))
+		"우산":                               # 무지개색 우산
+			_dome(img, 14, 15, 13, 13, Color("e8453a"))
+			_dome(img, 14, 15, 8, 13, Color("ffd23f"))
+			_dome(img, 14, 15, 3, 13, Color("4dabf7"))
+			for x in [1, 9, 17]:
+				_rect(img, x + 3, 14, 3, 1, Color(0, 0, 0, 0))
+			_rect(img, 13, 15, 2, 10, Color("8a5a2b"))
+			_rect(img, 13, 25, 7, 2, Color("8a5a2b"))
+			_rect(img, 18, 22, 2, 4, Color("8a5a2b"))
+			_rect(img, 13, 0, 2, 3, Color("8a5a2b"))
+		"신발":                               # 빨간 운동화
+			_rect(img, 3, 6, 10, 14, Color("e8453a"))
+			_rect(img, 12, 12, 8, 8, Color("e8453a"))
+			_disc(img, 21, 17, 4, Color("e8453a"))
+			_rect(img, 13, 10, 3, 3, Color("e8453a"))
+			_rect(img, 2, 20, 24, 4, Color.WHITE)
+			_rect(img, 2, 23, 24, 1, Color("c9d3e0"))
+			for i in 3:
+				_rect(img, 11 + i * 3, 9 + i * 2, 4, 1, Color.WHITE)
+			_rect(img, 3, 6, 10, 2, Color("b82a2a"))
+			_rect(img, 5, 13, 4, 4, Color("ffd23f"))
+		"가방":                               # 파란 책가방
+			_ring(img, 14, 5, 4, Color("2f7fc0"))
+			_ring(img, 14, 5, 3, Color("2f7fc0"))
+			_dome(img, 14, 14, 10, 10, Color("4dabf7"))
+			_rect(img, 4, 13, 21, 13, Color("4dabf7"))
+			_rect(img, 2, 15, 3, 9, Color("2f7fc0"))
+			_rect(img, 24, 15, 3, 9, Color("2f7fc0"))
+			_rect(img, 7, 16, 15, 8, Color("ffd23f"))
+			_rect(img, 7, 16, 15, 2, Color("e0a422"))
+			_rect(img, 13, 17, 3, 3, Color("8a5a2b"))
+		"시계":                               # 자명종 시계
+			_disc(img, 6, 5, 4, Color("ffc23a"))
+			_disc(img, 22, 5, 4, Color("ffc23a"))
+			_rect(img, 5, 23, 4, 4, Color("8a5a2b"))
+			_rect(img, 19, 23, 4, 4, Color("8a5a2b"))
+			_disc(img, 14, 15, 11, Color("e8453a"))
+			_disc(img, 14, 15, 8, Color.WHITE)
+			for p: Array in [[13, 8], [13, 21], [7, 14], [20, 14]]:
+				_rect(img, p[0], p[1], 2, 2, Color("8a98ab"))
+			_rect(img, 13, 10, 2, 6, C_EYE)
+			_rect(img, 13, 14, 5, 2, C_EYE)
+		"침대":                               # 침대: 베개 + 파란 이불
+			_rect(img, 1, 5, 3, 21, Color("8a5a2b"))
+			_rect(img, 24, 13, 3, 13, Color("8a5a2b"))
+			_rect(img, 4, 14, 20, 8, Color.WHITE)
+			_rect(img, 4, 21, 20, 2, Color("a0652f"))
+			_rect(img, 5, 10, 7, 5, Color("ffe6a8"))
+			_rect(img, 11, 13, 13, 8, Color("4dabf7"))
+			_rect(img, 11, 13, 3, 8, Color("d6f2ff"))
+			for p: Array in [[16, 15], [20, 17], [17, 19]]:
+				_rect(img, p[0], p[1], 2, 1, Color("ffd23f"))
+		"오리발":                             # 노란 오리발 한 쌍
+			for x0 in [1, 15]:
+				_rect(img, x0 + 3, 2, 6, 8, Color("e0a422"))
+				_rect(img, x0 + 4, 3, 4, 4, Color("3a4a5a"))
+				for i in 16:
+					var ex: int = i / 5
+					_rect(img, x0 + 3 - ex, 10 + i, 6 + ex * 2, 1, Color("ffd23f"))
+				for x in [2, 5, 8]:
+					_rect(img, x0 + x, 15, 1, 10, Color("e0a422"))
+		"바닷가":                             # 바닷가: 파라솔 + 모래 + 파도
+			_rect(img, 1, 13, 26, 6, Color("3ab4e0"))
+			_rect(img, 1, 18, 26, 9, Color("f2dca0"))
+			for x in [2, 9, 16, 23]:
+				_rect(img, x, 17, 4, 2, Color.WHITE)
+			_rect(img, 13, 10, 2, 14, Color("8a5a2b"))
+			_dome(img, 14, 12, 10, 10, Color("e8453a"))
+			_dome(img, 14, 12, 6, 10, Color.WHITE)
+			_dome(img, 14, 12, 2, 10, Color("e8453a"))
+			_disc(img, 21, 23, 2, Color("ff9f1c"))
+			_disc(img, 24, 5, 2, Color("ffd23f"))
+		"수족관":                             # 수족관: 네모 어항 + 물고기 둘 + 물풀
+			_rect(img, 1, 3, 26, 22, Color("5d6878"))
+			_rect(img, 3, 5, 22, 18, Color("8fe0ff"))
+			_rect(img, 3, 5, 22, 2, Color("d6f4ff"))
+			_rect(img, 3, 20, 22, 3, Color("e8cf94"))
+			_ellipse(img, 10, 11, 4, 3, Color("ff9f1c"), NO_EDGE)
+			_rect(img, 14, 9, 2, 5, Color("ff9f1c"))
+			_rect(img, 8, 10, 1, 2, C_EYE)
+			_ellipse(img, 18, 16, 3, 2, Color("ffe04a"), NO_EDGE)
+			_rect(img, 13, 15, 2, 3, Color("ffe04a"))
+			_px(img, 19, 15, C_EYE)
+			for i in 9:
+				_rect(img, 5 + (i % 2), 12 + i, 2, 1, Color("2f9a5a"))
+				_rect(img, 21 + (i % 2), 12 + i, 2, 1, Color("2f9a5a"))
+		_:
+			return false
+	return true
+
+
+## 추가 단어 (음식·타는 것·숲): 밥·꿀·감자·호박·로켓·토마토·햄버거·옥수수·구급차·트랙터·헬리콥터·눈사람
+func _draw_ride_food_icon(img: Image, key: String) -> bool:
+	match key:
+		"밥":                                 # 김 나는 밥공기
+			_dome(img, 14, 15, 10, 8, Color.WHITE)
+			for p: Array in [[9, 11], [14, 9], [18, 12]]:
+				_rect(img, p[0], p[1], 2, 1, Color("d6dde6"))
+			for i in 10:
+				var hw := int(sqrt(1.0 - pow(i / 11.0, 2.0)) * 12.0)
+				_rect(img, 14 - hw, 14 + i, hw * 2 + 1, 1, Color("4dabf7"))
+			_rect(img, 2, 14, 25, 2, Color("2f7fc0"))
+			_rect(img, 9, 24, 11, 2, Color("2f7fc0"))
+			for x in [9, 14, 19]:
+				_rect(img, x, 2, 1, 2, Color("b8c6d6"))
+				_rect(img, x + 1, 4, 1, 2, Color("b8c6d6"))
+		"꿀":                                 # 꿀단지: 흘러내리는 꿀
+			_disc(img, 14, 17, 9, Color("c4703a"))
+			_rect(img, 5, 14, 19, 8, Color("c4703a"))
+			_rect(img, 7, 4, 15, 4, Color("a0522a"))
+			_rect(img, 6, 7, 17, 5, Color("ffc23a"))
+			for p: Array in [[7, 5], [11, 9], [16, 4], [20, 7]]:
+				_rect(img, p[0], 11, 3, p[1], Color("ffc23a"))
+			_rect(img, 8, 8, 5, 1, Color("fff0a8"))
+			_rect(img, 21, 1, 2, 5, Color("8a5a2b"))
+		"감자":                               # 감자: 울퉁불퉁 + 눈 자국
+			_ellipse(img, 12, 14, 10, 8, Color("d9a860"), NO_EDGE)
+			_ellipse(img, 18, 16, 8, 8, Color("d9a860"), NO_EDGE)
+			_ellipse(img, 10, 11, 5, 3, Color("edc68a"), NO_EDGE)
+			for p: Array in [[8, 16], [14, 13], [19, 18], [13, 20], [21, 12]]:
+				_rect(img, p[0], p[1], 2, 1, Color("8a5a2b"))
+		"호박":                               # 주황 호박 + 초록 꼭지
+			_ellipse(img, 7, 17, 6, 8, Color("f08a24"), Color("c4560f"))
+			_ellipse(img, 21, 17, 6, 8, Color("f08a24"), Color("c4560f"))
+			_ellipse(img, 14, 17, 6, 9, Color("ff9f3a"), Color("c4560f"))
+			_rect(img, 13, 3, 3, 6, Color("3f8f4a"))
+			_rect(img, 15, 2, 4, 2, Color("3f8f4a"))
+			_rect(img, 11, 11, 2, 5, Color("ffcf8a"))
+			_ellipse(img, 20, 7, 3, 2, Color("5cc04a"), NO_EDGE)
+		"로켓":                               # 로켓: 흰 몸통 + 빨간 날개 + 불꽃
+			for i in 7:
+				_rect(img, 14 - i * 5 / 7 - 1, 1 + i, 2 + (i * 5 / 7) * 2, 1, Color("e8453a"))
+			_rect(img, 9, 8, 10, 12, Color("f4f7fb"))
+			_disc(img, 14, 12, 3, Color("2f7fc0"))
+			_disc(img, 14, 12, 2, Color("8fe0ff"))
+			for i in 7:
+				_rect(img, 8 - i * 5 / 7, 14 + i, 1 + i * 5 / 7, 1, Color("e8453a"))
+				_rect(img, 19, 14 + i, 1 + i * 5 / 7, 1, Color("e8453a"))
+			_rect(img, 10, 20, 8, 2, Color("8a98ab"))
+			_rect(img, 11, 22, 6, 3, Color("ff9f1c"))
+			_rect(img, 12, 22, 4, 5, Color("ffd23f"))
+		"토마토":                             # 빨간 토마토 + 별 꼭지
+			_ellipse(img, 14, 16, 11, 10, Color("e8402f"), NO_EDGE)
+			_ellipse(img, 9, 13, 3, 3, Color("ff8a7a"), NO_EDGE)
+			_rect(img, 13, 2, 2, 6, Color("2f8f3a"))
+			_rect(img, 7, 7, 14, 2, Color("3fae5a"))
+			for p: Array in [[8, 9], [13, 9], [18, 9]]:
+				_rect(img, p[0], p[1], 2, 3, Color("3fae5a"))
+		"햄버거":                             # 햄버거: 빵·상추·치즈·고기
+			_dome(img, 14, 12, 12, 10, Color("e0a04a"))
+			for p: Array in [[9, 6], [14, 4], [18, 7], [12, 9]]:
+				_rect(img, p[0], p[1], 2, 1, Color("fff0c8"))
+			_rect(img, 1, 12, 26, 3, Color("5cc04a"))
+			for x in [3, 9, 15, 21]:
+				_rect(img, x, 15, 3, 1, Color("5cc04a"))
+			_rect(img, 3, 16, 22, 2, Color("ffd23f"))
+			_rect(img, 2, 18, 24, 3, Color("7a4526"))
+			_rect(img, 3, 21, 22, 5, Color("e0a04a"))
+		"옥수수":                             # 옥수수: 노란 알 + 초록 껍질
+			_ellipse(img, 14, 12, 6, 11, Color("ffd23f"), NO_EDGE)
+			for y in range(3, 22, 3):
+				for x in range(9, 20, 3):
+					if img.get_pixel(x, y).a > 0.5:
+						_px(img, x, y, Color("e0a422"))
+						_px(img, x + 1, y + 1, Color("fff0a8"))
+			_ellipse(img, 7, 20, 4, 7, Color("5cc04a"), NO_EDGE)
+			_ellipse(img, 21, 20, 4, 7, Color("5cc04a"), NO_EDGE)
+			_ellipse(img, 14, 24, 6, 3, Color("3fae5a"), NO_EDGE)
+			_rect(img, 7, 15, 1, 10, Color("2f8f3a"))
+			_rect(img, 21, 15, 1, 10, Color("2f8f3a"))
+		"구급차":                             # 구급차: 흰 차 + 빨간 십자 + 경광등
+			_rect(img, 1, 7, 18, 15, Color.WHITE)
+			_rect(img, 19, 11, 7, 11, Color.WHITE)
+			_rect(img, 20, 12, 5, 5, Color("8fd7ff"))
+			_rect(img, 1, 18, 25, 2, Color("e8453a"))
+			_rect(img, 9, 9, 3, 8, Color("e8453a"))
+			_rect(img, 7, 11, 7, 3, Color("e8453a"))
+			_rect(img, 12, 4, 5, 3, Color("3a7bff"))
+			for x in [7, 20]:
+				_disc(img, x, 22, 4, C_EYE)
+				_disc(img, x, 22, 1, Color("c9d3e0"))
+		"트랙터":                             # 초록 트랙터: 큰 뒷바퀴
+			_rect(img, 5, 3, 12, 2, Color("2f8f4a"))
+			_rect(img, 6, 5, 2, 8, Color("2f8f4a"))
+			_rect(img, 14, 5, 2, 8, Color("2f8f4a"))
+			_rect(img, 8, 5, 6, 7, Color("bfeaff"))
+			_rect(img, 5, 12, 20, 8, Color("3fae5a"))
+			_rect(img, 21, 5, 2, 7, Color("5d6878"))
+			_rect(img, 22, 14, 3, 3, Color("ffd23f"))
+			_disc(img, 8, 19, 7, C_EYE)
+			_disc(img, 8, 19, 3, Color("ffd23f"))
+			_disc(img, 22, 22, 4, C_EYE)
+			_disc(img, 22, 22, 1, Color("ffd23f"))
+		"헬리콥터":                           # 헬리콥터: 프로펠러 + 둥근 창 + 꼬리
+			_rect(img, 1, 3, 23, 2, Color("5d6878"))
+			_rect(img, 11, 5, 2, 4, Color("5d6878"))
+			_ellipse(img, 11, 15, 10, 7, Color("ff9f1c"), NO_EDGE)
+			_rect(img, 18, 12, 8, 3, Color("ff9f1c"))
+			_rect(img, 24, 7, 3, 8, Color("e8453a"))
+			_ellipse(img, 6, 14, 4, 4, Color("bfeaff"), NO_EDGE)
+			_rect(img, 13, 12, 4, 4, Color("bfeaff"))
+			_rect(img, 7, 21, 1, 4, Color("5d6878"))
+			_rect(img, 15, 21, 1, 4, Color("5d6878"))
+			_rect(img, 3, 25, 17, 2, Color("5d6878"))
+		"눈사람":                             # 눈사람: 모자 + 당근 코 + 목도리
+			_disc(img, 14, 20, 7, Color("f4faff"))
+			_disc(img, 14, 11, 5, Color("f4faff"))
+			_rect(img, 10, 1, 9, 5, Color("3a4a6a"))
+			_rect(img, 7, 6, 15, 2, Color("3a4a6a"))
+			_rect(img, 10, 4, 9, 1, Color("e8453a"))
+			_rect(img, 11, 9, 2, 2, C_EYE)
+			_rect(img, 16, 9, 2, 2, C_EYE)
+			_rect(img, 14, 11, 5, 2, Color("ff8a24"))
+			_rect(img, 9, 14, 11, 2, Color("e8453a"))
+			_rect(img, 17, 15, 3, 5, Color("e8453a"))
+			for y in [18, 22]:
+				_rect(img, 13, y, 2, 2, C_EYE)
+			for i in 4:
+				_rect(img, 3 + i, 14 + i, 2, 1, Color("8a5a2b"))
+				_rect(img, 24 - i, 14 + i, 2, 1, Color("8a5a2b"))
 		_:
 			return false
 	return true
