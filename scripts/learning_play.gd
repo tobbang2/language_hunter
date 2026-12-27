@@ -1,13 +1,15 @@
 class_name LearningPlay
 extends Control
-## 캠프 [놀이] 탭: 탐험에서 만난 단어를 다른 방법으로 다시 만난다. 모두 3개 중 하나를 누르는 한 번 터치 놀이.
+## 캠프 [놀이] 탭: 탐험에서 만난 단어를 다른 방법으로 다시 만난다. 아래 넷은 3개 중 하나를 누르는 퀴즈.
 ##   listen   소리 듣고 → 그림 고르기          read   글자 읽고 → 그림 고르기 (고르기 전에는 읽어 주지 않는다)
 ##   build    한글: ㄱ + ㅏ + ㄴ = 간 / 영어: 단어의 첫소리 글자 고르기
 ##   sentence 짧은 문장의 빈칸에 들어갈 단어 고르기
+##   write 따라 쓰기   say 따라 말하기   story 그림 이야기 → 각각 자기 화면이 있다 (_activities)
 ## 틀려도 벌점은 없다. 고른 것이 무엇인지 들려주고 다시 고르게 한다.
 ## 그리기 도구(라벨·버튼·단어 그림)는 HUD 것을 빌려 쓴다.
 
-const MODES := ["listen", "read", "build", "sentence"]
+const ACTIVITIES := ["write", "say", "story"]      # 따로 만든 화면 (TracePlay / SayPlay / StoryPlay)
+const MODES := ["write", "say", "story", "listen", "read", "build", "sentence"]
 const ROUND := 5
 const CHOICES := 3
 const CHOICE_SIZE := Vector2(150, 104)
@@ -32,8 +34,10 @@ var _cards := {}                         # mode → {card, title, sub}
 var _prompt: Control
 var _prompt_label: Label
 var _choice_btns: Array[Button] = []
+var _backs: Array[Button] = []
 var _end_label: Label
 var _again: Button
+var _activities := {}                    # mode → 화면
 var _mode := ""
 var _words: Array[String] = []           # 이번 판 문제 단어
 var _index := 0
@@ -60,6 +64,11 @@ func setup(hud_node: Node, save_node: Node, world_node: OceanWorld) -> void:
 	_rng.randomize()
 	_build_home()
 	_build_game()
+	for a: Array in [["write", TracePlay.new()], ["say", SayPlay.new()], ["story", StoryPlay.new()]]:
+		a[1].name = "Activity_" + a[0]
+		add_child(a[1])
+		a[1].setup(self)
+		_activities[a[0]] = a[1]
 	show_home()
 
 
@@ -74,22 +83,26 @@ func _build_home() -> void:
 	_home.size = size
 	_home.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_home)
-	var sz := Vector2(262, 130)
 	for i in MODES.size():
 		var mode: String = MODES[i]
+		var top := i < ACTIVITIES.size()
+		var n := ACTIVITIES.size() if top else MODES.size() - ACTIVITIES.size()
+		var sz := Vector2(floorf((size.x - 24.0 - (n - 1) * 8.0) / n), 130)
 		var card: Button = hud._make_button(sz)
 		card.name = "Play_" + mode
-		card.position = Vector2(12 + (i % 2) * (sz.x + 12), 4 + floori(i / 2.0) * (sz.y + 8))
+		card.position = Vector2(12 + (i if top else i - ACTIVITIES.size()) * (sz.x + 8), 4.0 if top else sz.y + 12.0)
 		card.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 		card.draw.connect(_draw_mode_card.bind(card, mode))
 		card.pressed.connect(start.bind(mode))
-		var title: Label = hud._make_label("", 20, hud.C_TEXT_DARK, Color(1, 1, 1, 0.6), 3)
-		title.position = Vector2(6, 74)
-		title.size = Vector2(sz.x - 12, 28)
+		var title: Label = hud._make_label("", 18 if top else 15, hud.C_TEXT_DARK, Color(1, 1, 1, 0.6), 3)
+		title.position = Vector2(2, 68)
+		title.size = Vector2(sz.x - 4, 24)
 		card.add_child(title)
-		var sub: Label = hud._make_label("", hud.FONT_S, Color("7a4a22"), Color(1, 1, 1, 0), 0)
-		sub.position = Vector2(6, 102)
-		sub.size = Vector2(sz.x - 12, 20)
+		var sub: Label = hud._make_label("", 12, Color("7a4a22"), Color(1, 1, 1, 0), 0)
+		sub.position = Vector2(6, 92)
+		sub.size = Vector2(sz.x - 12, 34)
+		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sub.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 		card.add_child(sub)
 		_home.add_child(card)
 		_cards[mode] = {"card": card, "title": title, "sub": sub}
@@ -99,6 +112,8 @@ func show_home() -> void:
 	_gen += 1
 	_mode = ""
 	VoiceManager.cancel_group(VOICE_GROUP)
+	for a: Control in _activities.values():
+		a.close()
 	_home.visible = true
 	_game.visible = false
 	refresh()
@@ -110,7 +125,7 @@ func refresh() -> void:
 		return
 	for mode: String in MODES:
 		var key := "play." + mode + (".en" if mode == "build" and _lang() == "en" else "")
-		var open := not _pool(mode).is_empty()
+		var open := is_open(mode)
 		_cards[mode].title.text = hud.tr_ui(key)
 		_cards[mode].sub.text = hud.tr_ui(key + ".sub" if open else "play.locked")
 		_cards[mode].card.queue_redraw()
@@ -124,31 +139,53 @@ func has_new() -> bool:
 func _draw_mode_card(card: Button, mode: String) -> void:
 	var w := int(card.size.x)
 	var h := int(card.size.y)
-	var open := not _pool(mode).is_empty()
+	var open := is_open(mode)
 	if mode == "listen" and has_new():
 		hud._px(card, -2, -2, w + 4, h + 4, hud.C_GOLD)
 	hud._px(card, 0, 0, w, h, hud.C_WOOD_EDGE)
 	hud._px(card, 2, 2, w - 4, h - 4, hud.C_CARD_ON if open else hud.C_CARD_SHADE)
 	var cx := w >> 1
+	var en := _lang() == "en"
 	match mode:
+		"write":
+			_draw_tile(card, Rect2i(cx - 30, 8, 58, 56), "", 10)
+			for st in LetterStrokes.strokes("S" if en else "가"):
+				var pts := PackedVector2Array()
+				for p in st:
+					pts.append(Vector2(cx - 28, 9) + p * 54.0)
+				card.draw_polyline(pts, TracePlay.C_INK, 5.0)
+			for i in 9:                                  # 연필
+				hud._px(card, cx + 26 + i * 3, 46 - i * 3, 7, 7, Color("f0b84a") if i > 1 else hud.C_TEXT_DARK)
+		"say":
+			_draw_word(card, "고래", Rect2(cx - 64, 10, 54, 54))
+			card.draw_circle(Vector2(cx + 28, 37), 25.0, hud.C_WOOD_EDGE)
+			card.draw_circle(Vector2(cx + 28, 37), 23.0, SayPlay.C_MIC)
+			for r: Rect2i in [Rect2i(23, 20, 10, 18), Rect2i(16, 32, 3, 8), Rect2i(37, 32, 3, 8), Rect2i(19, 40, 18, 3), Rect2i(26, 43, 4, 7)]:
+				hud._px(card, cx + r.position.x, r.position.y, r.size.x, r.size.y, Color.WHITE)
+		"story":
+			for side in 2:                               # 펼친 책
+				hud._px(card, cx - 62 + side * 62, 10, 62, 52, hud.C_WOOD_EDGE)
+				hud._px(card, cx - 60 + side * 61, 12, 59, 48, Color.WHITE)
+			_draw_word(card, "토끼", Rect2(cx - 52, 15, 42, 42))
+			for i in 4:
+				hud._px(card, cx + 9, 21 + i * 9, 42 if i < 3 else 26, 3, hud.C_CARD_SHADE)
 		"listen":
-			hud._draw_speaker(card, Vector2i(cx - 62, 16), 2)
-			_draw_word(card, "고래", Rect2(cx + 4, 10, 56, 56))
+			hud._draw_speaker(card, Vector2i(cx - 50, 16), 2)
+			_draw_word(card, "고래", Rect2(cx, 12, 50, 50))
 		"read":
-			_draw_tile(card, Rect2i(cx - 72, 14, 64, 48), "WHALE" if _lang() == "en" else "고래", 18 if _lang() == "en" else 26)
-			_draw_word(card, "고래", Rect2(cx + 8, 10, 56, 56))
+			_draw_tile(card, Rect2i(cx - 56, 16, 54, 42), "WHALE" if en else "고래", 15 if en else 22)
+			_draw_word(card, "고래", Rect2(cx + 4, 12, 50, 50))
 		"build":
-			if _lang() == "en":
-				_draw_tile(card, Rect2i(cx - 72, 14, 48, 48), "S", 28)
-				_draw_word(card, "해", Rect2(cx, 10, 56, 56))
+			if en:
+				_draw_tile(card, Rect2i(cx - 50, 16, 42, 42), "S", 26)
+				_draw_word(card, "해", Rect2(cx, 12, 50, 50))
 			else:
-				for i in 3:
-					_draw_tile(card, Rect2i(cx - 86 + i * 62, 14, 48, 48), ["ㄱ", "ㅏ", "가"][i], 28)
-				_draw_text(card, "+", Rect2(cx - 38, 14, 14, 48), 20, hud.C_TEXT_DARK)
-				_draw_text(card, "=", Rect2(cx + 24, 14, 14, 48), 20, hud.C_TEXT_DARK)
+				_draw_tile(card, Rect2i(cx - 54, 16, 42, 42), "ㄱ", 26)
+				_draw_text(card, "+", Rect2(cx - 12, 16, 24, 42), 20, hud.C_TEXT_DARK)
+				_draw_tile(card, Rect2i(cx + 12, 16, 42, 42), "ㅏ", 26)
 		"sentence":
-			_draw_word(card, "고래", Rect2(cx - 92, 10, 56, 56))
-			_draw_tile(card, Rect2i(cx - 28, 20, 122, 36), "BIG!" if _lang() == "en" else "커요!", 20)
+			_draw_word(card, "고래", Rect2(cx - 56, 13, 46, 46))
+			_draw_tile(card, Rect2i(cx - 8, 20, 62, 32), "BIG!" if en else "커요!", 16)
 
 
 # ───────────────────────── 문제 화면 ─────────────────────────
@@ -159,11 +196,7 @@ func _build_game() -> void:
 	_game.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_game.draw.connect(_draw_game)
 	add_child(_game)
-	var back: Button = hud._shop_button(Vector2(12, 2), Vector2(76, 34))
-	back.name = "PlayBack"
-	back.pressed.connect(show_home)
-	_game.add_child(back)
-	back.set_meta("ui_key", "play.back")
+	make_back(_game)
 	_prompt = hud._make_button(Vector2(size.x - 24, 120))
 	_prompt.name = "PlayPrompt"
 	_prompt.position = Vector2(12, 40)
@@ -183,14 +216,78 @@ func _build_game() -> void:
 		b.pressed.connect(_on_choice.bind(i))
 		_game.add_child(b)
 		_choice_btns.append(b)
-	_end_label = hud._make_label("", 24, Color("fff27a"), hud.C_WOOD_EDGE, 5)
-	_end_label.position = Vector2(12, 120)
-	_end_label.size = Vector2(size.x - 24, 70)
-	_game.add_child(_end_label)
-	_again = hud._shop_button(Vector2(roundf(size.x * 0.5) - 80, 206), Vector2(160, 48))
-	_again.name = "PlayAgain"
+	var end := make_end(_game)
+	_end_label = end[0]
+	_again = end[1]
 	_again.pressed.connect(func() -> void: start(_mode))
-	_game.add_child(_again)
+
+
+# ── 놀이 화면들이 함께 쓰는 조각 ──
+
+## [그만하기]
+func make_back(parent: Control, action: Callable = show_home) -> void:
+	var back: Button = hud._shop_button(Vector2(12, 2), Vector2(76, 34))
+	back.name = "PlayBack"
+	back.pressed.connect(action)
+	parent.add_child(back)
+	_backs.append(back)
+
+
+## 끝 화면의 [칭찬 글, 다시 버튼]
+func make_end(parent: Control) -> Array:
+	var lb: Label = hud._make_label("", 24, Color("fff27a"), hud.C_WOOD_EDGE, 5)
+	lb.position = Vector2(12, 120)
+	lb.size = Vector2(size.x - 24, 70)
+	parent.add_child(lb)
+	var b: Button = hud._shop_button(Vector2(roundf(size.x * 0.5) - 80, 206), Vector2(160, 48))
+	b.name = "PlayAgain"
+	parent.add_child(b)
+	return [lb, b]
+
+
+## 한 판을 마쳤다: 칭찬 + 보상
+func finish_activity(lb: Label, again: Button, text: String, again_text: String = "") -> void:
+	recent.clear()
+	var got: int = save.claim_play_reward(hud._theme_id())
+	lb.text = text
+	if got > 0:
+		lb.text += "\n" + hud.tr_ui("play.reward") % [hud._cur_name(), got]
+	hud._set_shop_button(again, again_text if again_text != "" else hud.tr_ui("play.again"), "green", false)
+	hud._sfx_fanfare.play()
+	hud._refresh_dex()
+	hud._redraw_tabs()
+
+
+## 진행 점 (오른쪽 위) + 끝 화면 별
+func draw_dots(ci: Control, count: int, at: int, done: bool, show_stars: bool = true) -> void:
+	for i in count:
+		var c: Color = hud.C_GOLD if i < at or done else (hud.C_CARD_ON if i == at else hud.C_WOOD_GRAIN)
+		hud._px(ci, int(size.x) - 14 - (count - i) * 20, 12, 14, 14, hud.C_WOOD_EDGE)
+		hud._px(ci, int(size.x) - 12 - (count - i) * 20, 14, 10, 10, c)
+	if done and show_stars:
+		for i in 3:
+			hud._draw_star(ci, Vector2(size.x * 0.5 + (i - 1) * 70.0, 78.0 if i != 1 else 68.0), 26.0)
+
+
+func draw_arrow(ci: CanvasItem, c: Vector2, dir: float) -> void:
+	ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-10 * dir, -16), c + Vector2(14 * dir, 0), c + Vector2(-10 * dir, 16)]), Color.WHITE)
+
+
+## 발음이 끝나고 잠깐 쉰 뒤 true. 그 사이 화면을 나갔으면 false.
+func wait_next() -> bool:
+	var gen := _gen
+	await VoiceManager.wait_idle(6.0)
+	await get_tree().create_timer(NEXT_WAIT).timeout
+	return gen == _gen
+
+
+func cancel_waits() -> void:
+	_gen += 1
+	VoiceManager.cancel_group(VOICE_GROUP)
+
+
+func is_open(mode: String) -> bool:
+	return not StoryPlay.open_stories(save, _lang()).is_empty() if mode == "story" else not _pool(mode).is_empty()
 
 
 func _choice_x(i: int) -> float:
@@ -198,19 +295,25 @@ func _choice_x(i: int) -> float:
 
 
 func start(mode: String) -> void:
-	var pool := _pool(mode)
-	if pool.is_empty():
+	if not is_open(mode):
 		hud._deny(_cards[mode].card)
 		return
+	for back in _backs:
+		hud._set_shop_button(back, hud.tr_ui("play.back"), "blue", false)
 	_gen += 1
 	_mode = mode
+	if _activities.has(mode):
+		_home.visible = false
+		hud._sfx_pop.play()
+		_activities[mode].open()
+		return
+	var pool := _pool(mode)
 	_words = _pick_words(pool)
 	_index = 0
 	_first_try = 0
 	_done = false
 	_home.visible = false
 	_game.visible = true
-	hud._set_shop_button(_game.get_node(^"PlayBack"), hud.tr_ui("play.back"), "blue", false)
 	hud._sfx_pop.play()
 	_show_question()
 
@@ -221,6 +324,8 @@ func _pool(mode: String) -> Array[String]:
 	if save == null:
 		return out
 	for w: String in save.learned_words(_lang()):
+		if mode == "write" and not TracePlay.can_write(w, _lang()):
+			continue
 		if mode == "sentence" and not SentenceDatabase.has(w):
 			continue
 		if mode == "build" and (not first_sound_ok(w) if _lang() == "en" else build_spots(w).is_empty()):
@@ -229,15 +334,15 @@ func _pool(mode: String) -> Array[String]:
 	return out
 
 
-## 방금 탐험한 단어 → 복습 날이 된 단어 → 나머지 순서로 최대 ROUND 개
-func _pick_words(pool: Array[String]) -> Array[String]:
+## 방금 탐험한 단어 → 복습 날이 된 단어 → 나머지 순서로 최대 count 개
+func _pick_words(pool: Array[String], count: int = ROUND) -> Array[String]:
 	var lang := _lang()
 	pool.shuffle()
 	var rank := func(w: String) -> int: return 0 if recent.has(w) else (1 if save.is_due(w, lang) else 2)
 	var out: Array[String] = []
 	for r in 3:
 		for w in pool:
-			if out.size() < ROUND and rank.call(w) == r:
+			if out.size() < count and rank.call(w) == r:
 				out.append(w)
 	out.shuffle()
 	return out
@@ -413,10 +518,7 @@ func _on_right(i: int) -> void:
 	else:
 		_speak(_shown(word), 0.1)
 	_refresh_game()
-	var gen := _gen
-	await VoiceManager.wait_idle(6.0)
-	await get_tree().create_timer(NEXT_WAIT).timeout
-	if gen != _gen:
+	if not await wait_next():
 		return
 	_index += 1
 	if _index < _words.size():
@@ -427,17 +529,9 @@ func _on_right(i: int) -> void:
 
 func _finish() -> void:
 	_done = true
-	recent.clear()
-	var got: int = save.claim_play_reward(hud._theme_id())
-	_end_label.text = hud.tr_ui("play.end") % [_first_try, _words.size()]
-	if got > 0:
-		_end_label.text += "\n" + hud.tr_ui("play.reward") % [hud._cur_name(), got]
-	hud._set_shop_button(_again, hud.tr_ui("play.again"), "green", false)
-	hud._sfx_fanfare.play()
+	finish_activity(_end_label, _again, hud.tr_ui("play.end") % [_first_try, _words.size()])
 	_prompt_label.text = ""
 	_refresh_game()
-	hud._refresh_dex()
-	hud._redraw_tabs()
 
 
 func _refresh_game() -> void:
@@ -453,15 +547,8 @@ func _refresh_game() -> void:
 
 # ───────────────────────── 그리기 ─────────────────────────
 
-## 진행 점 (오른쪽 위) + 끝 화면 별
 func _draw_game() -> void:
-	for i in _words.size():
-		var c: Color = hud.C_GOLD if i < _index or _done else (hud.C_CARD_ON if i == _index else hud.C_WOOD_GRAIN)
-		hud._px(_game, int(size.x) - 14 - (_words.size() - i) * 20, 12, 14, 14, hud.C_WOOD_EDGE)
-		hud._px(_game, int(size.x) - 12 - (_words.size() - i) * 20, 14, 10, 10, c)
-	if _done:
-		for i in 3:
-			hud._draw_star(_game, Vector2(size.x * 0.5 + (i - 1) * 70.0, 78.0 if i != 1 else 68.0), 26.0)
+	draw_dots(_game, _words.size(), _index, _done)
 
 
 func _draw_prompt() -> void:
@@ -532,23 +619,27 @@ static func _jamo_text(step: int, v: int) -> String:
 
 
 func _draw_sentence(word: String, w: int) -> void:
+	draw_sentence(_prompt, word, Rect2(112, 0, w - 156, 120), 30, _locked)
+
+
+## 문장을 r 가운데에 한 줄로. 목표 단어는 칸으로 (filled = 단어를 보여 준다)
+func draw_sentence(ci: CanvasItem, word: String, r: Rect2, fs: int, filled: bool) -> void:
 	var p := SentenceDatabase.parts(word, _lang())
 	var font: Font = hud.LEARN_FONT
-	var room := w - 156.0
-	var fs := 30
-	var blank := func(s: int) -> float: return maxf(s * 2.4, font.get_string_size(p[1], HORIZONTAL_ALIGNMENT_LEFT, -1, s).x + 16.0)
+	var blank := func(s: int) -> float: return maxf(s * (1.2 if filled else 2.4), font.get_string_size(p[1], HORIZONTAL_ALIGNMENT_LEFT, -1, s).x + 16.0)
 	var wide := func(s: int) -> float:
 		return font.get_string_size(p[0], HORIZONTAL_ALIGNMENT_LEFT, -1, s).x + blank.call(s) \
 				+ font.get_string_size(p[2] + ".", HORIZONTAL_ALIGNMENT_LEFT, -1, s).x + 8.0
-	while fs > 16 and wide.call(fs) > room:
+	while fs > 16 and wide.call(fs) > r.size.x:
 		fs -= 1
-	var x := 112.0 + maxf(0.0, (room - wide.call(fs)) * 0.5)
+	var x := r.position.x + maxf(0.0, (r.size.x - wide.call(fs)) * 0.5)
 	var w0 := font.get_string_size(p[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var y := 60.0 + fs * 0.36
-	_prompt.draw_string(font, Vector2(x, y), p[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, hud.C_TEXT_DARK)
+	var mid := r.position.y + r.size.y * 0.5
+	var y := mid + fs * 0.36
+	ci.draw_string(font, Vector2(x, y), p[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, hud.C_TEXT_DARK)
 	var bw: float = blank.call(fs)
-	_draw_tile(_prompt, Rect2i(int(x + w0), int(60 - fs * 0.8), int(bw), int(fs * 1.6)), p[1] if _locked else "", fs, _locked)
-	_prompt.draw_string(font, Vector2(x + w0 + bw + 4, y), p[2] + ".", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, hud.C_TEXT_DARK)
+	_draw_tile(ci, Rect2i(int(x + w0), int(mid - fs * 0.8), int(bw), int(fs * 1.6)), p[1] if filled else "", fs, filled)
+	ci.draw_string(font, Vector2(x + w0 + bw + 4, y), p[2] + ".", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, hud.C_TEXT_DARK)
 
 
 func _draw_choice(b: Button, i: int) -> void:

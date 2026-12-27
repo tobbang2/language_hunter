@@ -40,6 +40,7 @@ var _max_t := 0.0
 var _duck_tween: Tween
 var _fade_tween: Tween
 var _voice_players: Array[AudioStreamPlayer] = []
+var _quiet := false
 var _hidden := false                 # 앱이 백그라운드(웹 visibility hidden / 모바일 일시정지)면 BGM 을 틀지 않는다
 var _js_visibility_cb: JavaScriptObject   # 웹 셸이 부르는 콜백 (참조를 들고 있어야 살아 있다)
 
@@ -225,11 +226,17 @@ func _start() -> void:
 	_fade_tween.tween_property(self, "_fade", 1.0, FADE_IN)
 
 
+## 마이크로 녹음하는 놀이 동안 BGM 을 들리지 않게 (곡은 계속 흐른다)
+func set_quiet(q: bool) -> void:
+	_quiet = q
+	_apply_volume()
+
+
 func _apply_volume() -> void:
 	if _player == null:
 		return
 	var v := float(GameSettings.get_value("bgm_volume"))
-	if v <= 0.01 or bool(GameSettings.get_value("muted")):
+	if _quiet or v <= 0.01 or bool(GameSettings.get_value("muted")):
 		_player.volume_db = -80.0
 		return
 	_player.volume_db = linear_to_db(v) + HEADROOM_DB + linear_to_db(maxf(duck_multiplier * _fade, 0.0001))

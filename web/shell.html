@@ -161,6 +161,293 @@ async function lhForceReload(build) {
 	location.replace(location.pathname + '?v=' + (build || Date.now()));
 }
 
+// ── 학습 기록 백업 창 (scripts/backup_panel.gd) ──
+// 사파리는 파일 창·공유 창을 '진짜 버튼을 누른 순간'에만 열어 주므로 캔버스 대신 HTML 창을 띄운다.
+// open(글 묶음 JSON, 파일 이름, 백업 내용, 콜백(일, 값)) — 일: 'saved' | 'file'(값 = 파일 내용) | 'restore'
+const lhBackup = (function () {
+	let box = null;
+	let text = {};
+	let notify = null;
+	function el(tag, css, content) {
+		const e = document.createElement(tag);
+		e.style.cssText = css;
+		if (content) {
+			e.textContent = content;
+		}
+		return e;
+	}
+	function button(label, color, action) {
+		const b = el('button', 'display:block;width:100%;margin:10px 0 0;padding:14px;border:3px solid #3a2210;border-radius:4px;'
+			+ 'font:bold 18px sans-serif;color:#fff;background:' + color, label);
+		b.addEventListener('click', action);
+		return b;
+	}
+	function show(message, buttons) {
+		close();
+		box = el('div', 'position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:rgba(5,12,30,.75);touch-action:auto');
+		const card = el('div', 'box-sizing:border-box;width:min(440px,92vw);max-height:92vh;overflow:auto;padding:22px;border:4px solid #3a2210;border-radius:6px;'
+			+ 'background:#f9efd6;color:#4a2a12;font:17px/1.5 sans-serif;-webkit-user-select:none;user-select:none');
+		card.setAttribute('role', 'dialog');
+		card.appendChild(el('div', 'font-weight:bold;font-size:22px;margin-bottom:8px', text.title));
+		card.appendChild(el('div', 'white-space:pre-line', message));
+		buttons.forEach((b) => card.appendChild(b));
+		box.appendChild(card);
+		document.body.appendChild(box);
+	}
+	function close() {
+		if (box) {
+			box.remove();
+			box = null;
+		}
+	}
+	async function save(name, data) {
+		const file = new File([data], name, { type: 'text/plain' });
+		if (navigator.maxTouchPoints > 0 && navigator.canShare && navigator.canShare({ files: [file] })) {
+			try {
+				await navigator.share({ files: [file] });
+			} catch (err) {
+				if (err && err.name === 'AbortError') {
+					return; // 공유 창을 그냥 닫음 → 저장한 것으로 치지 않는다
+				}
+				download(file);
+			}
+		} else {
+			download(file);
+		}
+		notify('saved', '');
+		show(text.saved, [button(text.close, '#8a8f98', close)]);
+	}
+	function download(file) {
+		const a = document.createElement('a');
+		a.href = URL.createObjectURL(file);
+		a.download = file.name;
+		document.body.appendChild(a);
+		a.click();
+		a.remove();
+		setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+	}
+	function pick() {
+		const input = document.createElement('input');
+		input.type = 'file';
+		input.accept = '.txt,.json,text/plain,application/json';
+		input.style.display = 'none';
+		input.addEventListener('change', async () => {
+			const f = input.files && input.files[0];
+			input.remove();
+			if (f) {
+				let body = '';
+				try {
+					body = f.size < 4000000 ? await f.text() : '';
+				} catch (err) { /* 못 읽으면 빈 글 → 잘못된 파일 안내 */ }
+				notify('file', body);
+			}
+		});
+		document.body.appendChild(input);
+		input.click();
+	}
+	return {
+		open(textJson, name, data, callback) {
+			text = JSON.parse(textJson);
+			notify = callback;
+			show(text.info + '\n\n' + text.last, [
+				button(text.save, '#3fae49', () => save(name, data)),
+				button(text.load, '#4a90d9', pick),
+				button(text.close, '#8a8f98', close)]);
+		},
+		confirm(message) {
+			show(message, [button(text.do, '#c0503a', () => { close(); notify('restore', ''); }), button(text.cancel, '#8a8f98', close)]);
+		},
+		message(message) {
+			show(message, [button(text.close, '#8a8f98', close)]);
+		},
+	};
+}());
+window.lhBackup = lhBackup;
+// 브라우저가 저장 공간을 비울 때 이 게임 기록은 되도록 남겨 달라고 부탁한다
+if (navigator.storage && navigator.storage.persist) {
+	navigator.storage.persist().catch(() => {});
+}
+
+// ── 따라 말하기 녹음 (scripts/say_play.gd) ──
+// 녹음은 이 페이지 메모리에만 두고, 어디에도 보내거나 저장하지 않는다. clear() 로 지운다.
+// state: idle → asking(허락 창) → recording → working → ready | silent | denied | error. Godot 이 매 프레임 읽는다.
+const lhMic = (function () {
+	const QUIET = 0.02;        // 이보다 작으면 말소리로 보지 않는다
+	const END_SILENCE = 900;   // 말이 끝난 뒤 이만큼 조용하면 스스로 멈춘다 (ms)
+	let ctx = null;
+	let stream = null;
+	let recorder = null;
+	let timer = 0;
+	let source = null;
+	let voice = null;
+	let gain = 1;
+	let heard = false;         // 이번 녹음에서 말소리가 들렸나
+	let run = 0;               // 취소된 뒤 늦게 끝난 일을 버린다
+	const api = {
+		state: 'idle',
+		level: 0,
+		playing: false,
+		supported: () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder),
+		start: start,
+		stop: finish,
+		play: play,
+		clear: clear,
+	};
+	function release() {
+		clearInterval(timer);
+		if (stream) {
+			stream.getTracks().forEach((t) => t.stop());
+			stream = null;
+		}
+		api.level = 0;
+	}
+	function stopVoice() {
+		if (source) {
+			try {
+				source.stop();
+			} catch (err) { /* 이미 멈춤 */ }
+			source = null;
+		}
+		api.playing = false;
+	}
+	function clear() {
+		run++;
+		stopVoice();
+		if (recorder && recorder.state !== 'inactive') {
+			recorder.stop();
+		}
+		recorder = null;
+		release();
+		voice = null;
+		api.state = 'idle';
+	}
+	async function start(maxMs) {
+		clear();
+		const me = run;
+		api.state = 'asking';
+		try {
+			ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+			ctx.resume().catch(() => {});
+			const got = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+			if (me !== run) {
+				got.getTracks().forEach((t) => t.stop());
+				return;
+			}
+			stream = got;
+			const meter = ctx.createAnalyser();
+			meter.fftSize = 1024;
+			ctx.createMediaStreamSource(stream).connect(meter);
+			const wave = new Uint8Array(meter.fftSize);
+			const parts = [];
+			recorder = new MediaRecorder(stream);
+			const mine = recorder;
+			mine.ondataavailable = (e) => parts.push(e.data);
+			mine.onstop = () => {
+				if (me === run) {
+					decode(new Blob(parts, { type: mine.mimeType }), me);
+				}
+			};
+			mine.start();
+			api.state = 'recording';
+			const began = performance.now();
+			let spoke = 0;
+			heard = false;
+			timer = setInterval(() => {
+				meter.getByteTimeDomainData(wave);
+				let top = 0;
+				wave.forEach((v) => { top = Math.max(top, Math.abs(v - 128) / 128); });
+				api.level = top;
+				const now = performance.now();
+				if (top > QUIET * 3) {
+					spoke = now;
+					heard = true;
+				}
+				if (now - began > maxMs || (spoke && now - began > 700 && now - spoke > END_SILENCE)) {
+					finish();
+				}
+			}, 50);
+		} catch (err) {
+			if (me === run) {
+				release();
+				api.state = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError') ? 'denied' : 'error';
+			}
+		}
+	}
+	function finish() {
+		if (api.state !== 'recording') {
+			return;
+		}
+		api.state = 'working';
+		clearInterval(timer);
+		recorder.stop();
+	}
+	async function decode(blob, me) {
+		release();
+		let buf = null;
+		try {
+			buf = await ctx.decodeAudioData(await blob.arrayBuffer());
+		} catch (err) {
+			console.warn('[LH] mic decode', err);
+		}
+		if (me !== run) {
+			return;
+		}
+		lhResumeAudio();       // iOS: 마이크를 쓰는 동안 끊긴 게임 소리를 되살린다
+		if (!buf) {
+			api.state = heard ? 'error' : 'silent';
+			return;
+		}
+		// 앞뒤 조용한 곳을 자르고, 작은 목소리는 키워서 들려준다
+		const d = buf.getChannelData(0);
+		let peak = 0;
+		let from = -1;
+		let to = 0;
+		for (let i = 0; i < d.length; i++) {
+			const a = Math.abs(d[i]);
+			peak = Math.max(peak, a);
+			if (a > QUIET) {
+				from = from < 0 ? i : from;
+				to = i;
+			}
+		}
+		const pad = Math.floor(buf.sampleRate * 0.15);
+		if (peak < QUIET * 1.5 || to - from < buf.sampleRate * 0.08) {
+			api.state = 'silent';
+			return;
+		}
+		from = Math.max(0, from - pad);
+		to = Math.min(d.length, to + pad);
+		voice = ctx.createBuffer(1, to - from, buf.sampleRate);
+		voice.getChannelData(0).set(d.subarray(from, to));
+		gain = Math.min(6, 0.8 / peak);
+		api.state = 'ready';
+	}
+	function play(volume) {
+		stopVoice();
+		if (!voice) {
+			return;
+		}
+		ctx.resume().catch(() => {});
+		const node = ctx.createBufferSource();
+		const amp = ctx.createGain();
+		amp.gain.value = gain * volume;
+		node.buffer = voice;
+		node.connect(amp);
+		amp.connect(ctx.destination);
+		node.onended = () => {
+			if (source === node) {
+				source = null;
+				api.playing = false;
+			}
+		};
+		source = node;
+		api.playing = true;
+		node.start();
+	}
+	return api;
+}());
+window.lhMic = lhMic;
+
 // ── BGM 한 곡만 보장 ──
 // 홈 화면 앱(iPad)은 첫 터치 전에도 소리가 나서, 실행 때 시작한 BGM 위에 같은/다른 BGM 이 겹쳐 들리는 일이 있었다.
 // 10초가 넘는 오디오 버퍼(= BGM 루프, 효과음·발음은 짧다)는 새로 시작될 때 이전 것을 모두 멈춘다 (새 곡 우선).
@@ -291,6 +578,7 @@ function lhNotifyGodot(hidden) {
 }
 
 function lhPauseAudio() {
+	lhMic.clear();
 	lhAudioPausedByHide = true;
 	lhNotifyGodot(true);
 	lhAudioContexts.forEach((ctx) => {
@@ -310,7 +598,7 @@ function lhPauseAudio() {
 function lhResumeAudio() {
 	lhAudioContexts.forEach((ctx) => {
 		try {
-			if (ctx.state === 'suspended') {
+			if (ctx.state !== 'running' && ctx.state !== 'closed') { // iOS 는 마이크·전화 뒤 'interrupted'
 				ctx.resume().catch(() => {});
 			}
 		} catch (err) { /* 무시 */ }

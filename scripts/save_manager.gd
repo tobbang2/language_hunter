@@ -15,7 +15,9 @@ const MASTER_BONUS := 3                       # 단어를 처음 완전히 익�
 const MASTER_MILESTONE := 10                  # 별 10개마다 더 큰 보너스
 const MASTER_MILESTONE_BONUS := 10
 const LOG_DAYS := 28
-const LOG_KEYS := ["new", "again", "wrong", "quiz_ok", "quiz_no"]
+const LOG_KEYS := ["new", "again", "wrong", "quiz_ok", "quiz_no", "write", "say", "story"]
+const BACKUP_APP := "language-hunter"
+const BACKUP_MAX := 2000000                   # 글자 수. 실제 기록은 수백 KB 이하
 const PLAY_REWARD_MAX := 3
 const MIGRATE_PER_DAY := 5                    # 옛 기록의 단어는 하루 5개꼴로 나눠 복습에 넣는다
 const DEFAULT_UPGRADES := {"harpoon": 1, "net": 1, "fins": 1}
@@ -173,6 +175,8 @@ var unlocked_words: Array[String] = []        # 완성한 단어 (WordDatabase �
 ## "level": 0~4 익힌 정도, "due": 다음 복습 날, "first": 처음 완성한 날, "star": 완전히 익힘 보너스를 받았나}}, "en": {...}}
 var word_stats: Dictionary = {"ko": {}, "en": {}}
 var confusions: Dictionary = {"ko": {}, "en": {}}   # "정답>잡은 글자" → 횟수 (부모 화면)
+var stories_done: Dictionary = {"ko": [], "en": []} # 끝까지 읽은 그림 이야기 id
+var last_backup_day := 0                      # 마지막으로 파일에 백업한 날 (0 = 아직)
 var daily_log: Dictionary = {"ko": {}, "en": {}}    # 날짜 번호 → {LOG_KEYS: 횟수}
 var play_reward_day := 0
 var play_reward_count := 0
@@ -813,8 +817,8 @@ func select_character(char_id: String) -> bool:
 
 # ───────────────────────── 파일 ─────────────────────────
 
-func save_data() -> bool:
-	var data := {
+func _snapshot() -> Dictionary:
+	return {
 		"version": SAVE_VERSION,
 		"total_pearls": total_pearls,
 		"acorns": acorns,
@@ -843,13 +847,22 @@ func save_data() -> bool:
 		"camp_theme": camp_theme,
 		"equipped_tools": equipped_tools,
 		"active_tool_mode": active_tool_mode,
+		"stories_done": stories_done,
+		"last_backup_day": last_backup_day,
 	}
+
+
+func save_data() -> bool:
+	return _write_save(JSON.stringify(_snapshot(), "\t"))
+
+
+func _write_save(text: String) -> bool:
 	var tmp := save_path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		push_warning("저장 실패: %s (%s)" % [tmp, error_string(FileAccess.get_open_error())])
 		return false
-	var stored := f.store_string(JSON.stringify(data, "\t"))
+	var stored := f.store_string(text)
 	f.close()
 	if not stored:                                 # 저장 공간 부족 등 — 멀쩡한 기존 파일을 덮지 않는다
 		push_warning("저장 실패: %s" % tmp)
@@ -862,9 +875,62 @@ func save_data() -> bool:
 		if g == null:
 			push_warning("저장 실패: %s" % save_path)
 			return false
-		g.store_string(JSON.stringify(data, "\t"))
+		g.store_string(text)
 		g.close()
 	return true
+
+
+# ───────────────────────── 파일 백업 ─────────────────────────
+
+## 부모님이 파일로 간직할 백업 글. 다른 기기에서 read_backup → restore_backup 으로 되살린다.
+func make_backup() -> String:
+	return JSON.stringify({"app": BACKUP_APP, "backup": 1, "day": today(), "save": _snapshot()})
+
+
+## 백업 파일 내용을 확인한다. 이 앱의 백업이 아니면 빈 Dictionary. (값 하나하나는 load_data 가 다시 거른다)
+func read_backup(text: String) -> Dictionary:
+	if text.length() > BACKUP_MAX:
+		return {}
+	var json := JSON.new()
+	if json.parse(text.strip_edges().trim_prefix("\ufeff")) != OK or not (json.data is Dictionary):
+		return {}
+	var d: Dictionary = json.data
+	var data: Variant = d.get("save")
+	if str(d.get("app", "")) != BACKUP_APP or not (data is Dictionary) or not (data.get("unlocked_words") is Array) \
+			or not (data.get("word_stats") is Dictionary) or _count_of(data.get("version")) > SAVE_VERSION:
+		return {}
+	return {"day": _count_of(d.get("day")), "words": (data.unlocked_words as Array).size(), "save": data}
+
+
+## read_backup 으로 확인한 기록으로 바꾼다. 쓰지 못하면 지금 기록을 그대로 두고 false.
+func restore_backup(backup: Dictionary) -> bool:
+	if not (backup.get("save") is Dictionary) or not _write_save(JSON.stringify(backup.save, "\t")):
+		return false
+	load_data()
+	last_backup_day = maxi(last_backup_day, mini(_count_of(backup.get("day")), today()))
+	return save_data()
+
+
+func mark_backup() -> void:
+	last_backup_day = today()
+	save_data()
+
+
+## 놀이 횟수 기록 (LOG_KEYS 의 write / say / story)
+func count_play(what: String, lang: String) -> void:
+	_count_today(what, lang)
+	save_data()
+
+
+func finish_story(id: String, lang: String) -> void:
+	var done: Array = stories_done[_lang_key(lang)]
+	if not done.has(id):
+		done.append(id)
+	count_play("story", lang)
+
+
+func is_story_done(id: String, lang: String) -> bool:
+	return (stories_done[_lang_key(lang)] as Array).has(id)
 
 
 ## 저장 파일의 횟수 값 (숫자가 아니거나 음수면 0)
@@ -954,6 +1020,15 @@ func load_data() -> void:
 					for what: String in LOG_KEYS:
 						row[what] = _count_of((days[k] as Dictionary).get(what))
 					daily_log[lang][k] = row
+	stories_done = {"ko": [], "en": []}
+	var read: Variant = d.get("stories_done", {})
+	for lang: String in stories_done:
+		var ids: Variant = (read as Dictionary).get(lang) if read is Dictionary else null
+		if ids is Array:
+			for id: Variant in ids:
+				if id is String and StoryDatabase.STORIES.has(id) and not stories_done[lang].has(id):
+					stories_done[lang].append(id)
+	last_backup_day = mini(_count_of(d.get("last_backup_day")), today())
 	play_reward_day = _count_of(d.get("play_reward_day"))
 	play_reward_count = _count_of(d.get("play_reward_count"))
 	words_since_review = _count_of(d.get("words_since_review"))

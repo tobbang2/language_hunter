@@ -100,8 +100,11 @@ func report_text(lang: String) -> String:
 	var due := learned.filter(func(w: String) -> bool: return save.is_due(w, lang))
 	var lines: Array[String] = []
 	lines.append(hud.tr_ui("parent.week") % [int(sum.new), int(sum.again), int(sum.quiz_ok), int(sum.quiz_ok) + int(sum.quiz_no)])
+	lines.append(hud.tr_ui("parent.play") % [int(sum.write), int(sum.say), int(sum.story)])
 	lines.append(hud.tr_ui("parent.level") % [learned.size() - known - stars, known, stars])
 	lines.append(hud.tr_ui("parent.due") % due.size())
+	if BackupPanel.available():
+		lines.append(hud.tr_ui("parent.backup") % hud._backup.last_text())
 	lines.append("")
 	lines.append(hud.tr_ui("parent.home"))
 	# 복습할 단어 → 이번 주 단어 순서로 하나 골라, 그림책·산책에서 바로 쓸 수 있는 말을 건넨다

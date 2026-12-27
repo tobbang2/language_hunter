@@ -201,20 +201,49 @@ const UI_TEXT := {
 	"play.listen.ask": ["소리를 듣고 그림을 골라요", "Listen, then tap the picture"],
 	"play.read": ["글자 읽고 찾기", "Read & Find"], "play.read.sub": ["무슨 글자일까요?", "What does it say?"],
 	"play.read.ask": ["글자를 읽고 그림을 골라요", "Read it, then tap the picture"],
-	"play.build": ["글자 만들기", "Build a Letter"], "play.build.sub": ["소리를 모아 글자를 만들어요", "Put sounds together"],
+	"play.build": ["글자 만들기", "Build a Letter"], "play.build.sub": ["소리를 모아요", "Put sounds together"],
 	"play.build.ask": ["들리는 글자를 만들어요", "Build what you hear"],
 	"play.build.en": ["첫소리 찾기", "First Sounds"], "play.build.en.sub": ["어떤 글자로 시작할까요?", "What letter does it start with?"],
 	"play.build.en.ask": ["첫 글자를 골라요", "Tap the first letter"],
 	"play.sentence": ["문장 놀이", "Sentence Fun"], "play.sentence.sub": ["빈칸에 들어갈 말은?", "Fill in the blank"],
 	"play.sentence.ask": ["문장을 듣고 빈칸을 채워요", "Listen and fill in the blank"],
-	"play.locked": ["탐험에서 단어를 더 배우면 열려요", "Learn more words to open"],
+	"play.write": ["따라 쓰기", "Trace Letters"], "play.write.sub": ["손가락으로 글자를 써요", "Write with your finger"],
+	"play.write.end": ["멋지게 썼어요!", "Beautiful writing!"],
+	"play.say": ["따라 말하기", "Say It"], "play.say.sub": ["말하고 내 목소리를 들어요", "Speak and hear yourself"],
+	"play.say.go": ["듣고, 마이크를 누르고 말해요", "Listen, tap the mic, then say it"],
+	"play.say.allow": ["마이크를 켜고 있어요", "Turning on the mic"], "play.say.now": ["지금 말해요!", "Say it now!"],
+	"play.say.compare": ["들어 봐요: 선생님, 그리고 나!", "Listen: teacher, then you!"],
+	"play.say.good": ["잘했어요! 또 말해 봐도 좋아요", "Nice! You can try again too"],
+	"play.say.silent": ["잘 안 들렸어요. 조금 더 크게 말해 봐요", "I couldn't hear you. Try a bit louder"],
+	"play.say.error": ["마이크를 쓸 수 없어요. 다시 눌러 봐요", "The mic didn't work. Try again"],
+	"play.say.nomic": ["듣고 큰 소리로 따라 말해요", "Listen and say it out loud"],
+	"play.say.end": ["또박또박 잘 말했어요!", "Great speaking!"],
+	"play.story": ["그림 이야기", "Picture Stories"], "play.story.sub": ["짧은 이야기를 읽어요", "Read a short story"],
+	"play.story.pick": ["어떤 이야기를 읽을까요?", "Which story shall we read?"],
+	"play.story.ask": ["듣고 맞는 그림을 골라요", "Listen, then tap the picture"],
+	"play.story.end": ["이야기를 다 읽었어요!", "You finished the story!"], "play.story.more": ["다른 이야기", "More Stories"],
+	"play.locked": ["단어를 더 배우면 열려요", "Learn more words to open"],
 	"play.back": ["그만하기", "Back"], "play.again": ["한 번 더!", "Play Again!"],
 	"play.end": ["참 잘했어요! 한 번에 %d / %d", "Great job! First try: %d / %d"], "play.reward": ["%s +%d개!", "%s +%d!"],
+	"backup.open": ["학습 기록 백업", "Back up progress"], "backup.title": ["학습 기록 백업", "Back Up Progress"],
+	"backup.info": ["기록은 이 기기의 브라우저에만 있어요. 가끔 파일로 저장해 두면 기록이 지워지거나 기기를 바꿔도 이어서 할 수 있어요.",
+			"Progress is kept only in this browser. Save it to a file now and then so you can bring it back later or move to another device."],
+	"backup.last": ["마지막 백업: %s", "Last backup: %s"], "backup.never": ["아직 없음", "none yet"],
+	"backup.today": ["오늘", "today"], "backup.ago": ["%d일 전", "%d day(s) ago"],
+	"backup.save": ["파일로 저장", "Save to a file"], "backup.load": ["파일에서 불러오기", "Restore from a file"],
+	"backup.close": ["닫기", "Close"], "backup.cancel": ["취소", "Cancel"], "backup.saved": ["저장했어요.", "Saved."],
+	"backup.bad": ["이 게임의 백업 파일이 아니에요. 지금 기록은 그대로예요.", "This is not a backup from this game. Nothing was changed."],
+	"backup.fail": ["불러오지 못했어요. 지금 기록은 그대로예요.", "Could not restore. Nothing was changed."],
+	"backup.ask": ["%s에 저장한 기록이에요 (단어 %d개).\n지금 이 기기의 기록(단어 %d개)은 사라지고 이 기록으로 바뀝니다.",
+			"Saved on %s (%d words).\nIt will replace the progress on this device (%d words)."],
+	"backup.do": ["이 기록으로 바꾸기", "Replace with this"],
 	"parent.open": ["부모님 화면 (학습 기록)", "For parents (progress)"], "parent.do": ["열기", "Open"],
 	"parent.title.ko": ["한글 학습 기록 · 최근 7일", "Korean Progress · Last 7 Days"],
 	"parent.title.en": ["영어 학습 기록 · 최근 7일", "English Progress · Last 7 Days"],
 	"parent.today": ["오늘", "Today"], "parent.weekdays": ["일 월 화 수 목 금 토", "Sun Mon Tue Wed Thu Fri Sat"],
 	"parent.week": ["새 단어 %d개 · 다시 푼 단어 %d번 · 놀이 한 번에 정답 %d/%d", "New words: %d · Practiced again: %d · Right on first try: %d/%d"],
+	"parent.play": ["따라 쓰기 %d글자 · 따라 말하기 %d개 · 이야기 %d편", "Letters traced: %d · Words spoken: %d · Stories: %d"],
+	"parent.backup": ["기록 백업: %s (설정 → 학습 기록 백업)", "Backup: %s (Settings → Back up progress)"],
 	"parent.level": ["배우는 중 %d개 · 익숙해짐 %d개 · 완전히 익힘 %d개", "Learning: %d · Familiar: %d · Mastered: %d"],
 	"parent.due": ["지금 복습할 단어 %d개 (탐험에서 저절로 나와요)", "Ready to review: %d (they show up in the game)"],
 	"parent.words": ["[ 이번 주 새 단어 ]", "[ New this week ]"], "parent.mixed": ["[ 자주 헷갈리는 글자 ]", "[ Often mixed up ]"],
@@ -396,6 +425,7 @@ var _secret_taps := 0
 var _secret_last := -10.0
 var _play: LearningPlay                 # [놀이] 탭
 var _report: ParentReport               # 부모님 화면
+var _backup: BackupPanel                 # 학습 기록 백업 (웹 창)
 var _diving_ui := false                 # true = 수중 HUD(미니맵·화살표·복귀 버튼) 표시 중
 
 
@@ -430,6 +460,9 @@ func _ready() -> void:
 	_report = ParentReport.new()
 	_root.add_child(_report)
 	_report.setup(self, _save)
+	_backup = BackupPanel.new()
+	add_child(_backup)
+	_backup.setup(self, _save)
 	_raise_tool_ui()                                         # 나중에 만든 단어판·팁 등이 도구 버튼 터치를 가리지 않게
 	if _diver:
 		_diver.tool_used.connect(_on_tool_used)
@@ -941,7 +974,9 @@ func _build_settings_popup() -> void:
 	list.add_theme_constant_override("separation", 6)
 	list.mouse_filter = Control.MOUSE_FILTER_PASS
 	scroll.add_child(list)
-	_build_parent_row(list)
+	_build_parent_row(list, "parent.open", func() -> void: _report.open())
+	if BackupPanel.available():
+		_build_parent_row(list, "backup.open", func() -> void: _backup.open())
 	for sec: Dictionary in GameSettings.SECTIONS:
 		var keys: Array[String] = GameSettings.keys_in(str(sec.id))
 		if keys.is_empty():
@@ -964,8 +999,8 @@ func _build_settings_popup() -> void:
 	_refresh_settings()
 
 
-## 설정 맨 위: [부모님 화면] 열기
-func _build_parent_row(list: VBoxContainer) -> void:
+## 설정 맨 위: [부모님 화면]·[학습 기록 백업] 열기
+func _build_parent_row(list: VBoxContainer, key: String, action: Callable) -> void:
 	var row := HBoxContainer.new()
 	row.custom_minimum_size = Vector2(0, SETTINGS_ROW_H)
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -975,13 +1010,13 @@ func _build_parent_row(list: VBoxContainer) -> void:
 	name_lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	row.add_child(name_lb)
 	var b := _shop_button(Vector2.ZERO, Vector2(110, 32))
-	b.name = "ParentOpen"
+	b.name = "ParentOpen" if key == "parent.open" else "BackupOpen"
 	b.custom_minimum_size = Vector2(110, 32)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	b.pressed.connect(func() -> void: _report.open())
+	b.pressed.connect(action)
 	row.add_child(b)
 	list.add_child(row)
-	_settings_widgets["parent.open"] = {"type": "parent", "name": name_lb, "button": b}
+	_settings_widgets[key] = {"type": "parent", "name": name_lb, "button": b}
 
 
 ## 설정 맨 아래 [테스트]: 아기 동물 친구 6종 전체 해금 / 잠금 초기화 (도감 단어·코스튬은 건드리지 않는다)
